@@ -4,6 +4,7 @@ import {
   canClosePolygon,
   clamp,
   samePoint,
+  snapStep,
   snapTo,
   type Box,
 } from './geometry'
@@ -23,6 +24,7 @@ import type {
   Point,
   PolygonObject,
   RectObject,
+  SnapMode,
   Tool,
   WallObject,
   WindowObject,
@@ -204,6 +206,19 @@ export function placerFor({
 }): Placer | undefined {
   if (tool !== 'object') return TOOL_PLACERS[tool]
   return libraryItemId ? ITEM_PLACERS.get(libraryItemId) : undefined
+}
+
+/**
+ * 물건을 놓거나 옮길 때의 스냅 간격. itemId는 라이브러리 물건이 아니면 null이다.
+ * 경계 물건은 이어 붙이므로 스냅이 켜져 있으면 늘 0.25격자에 맞춘다.
+ */
+export function stepFor(
+  mode: SnapMode,
+  gridSize: number,
+  itemId: LibraryItemId | null,
+) {
+  const fine = itemId !== null && libraryItem(itemId).category === '경계'
+  return snapStep(fine && mode !== 'off' ? 'quarter' : mode, gridSize)
 }
 
 export const isVertical = (rotation: number) => rotation % 180 === 90

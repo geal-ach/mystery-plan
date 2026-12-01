@@ -10,6 +10,7 @@ interface ItemFields {
     | '욕실'
     | '사무실'
     | '건물 및 시설'
+    | '경계'
     | '식생'
   /** 소속 팩. 'modern'은 현대 기본이다. */
   pack: 'modern'
@@ -20,9 +21,21 @@ interface ItemFields {
   flippable: boolean
   /** 카펫·건물처럼 바닥을 차지하는 영역형인지. 다른 물건보다 아래에 그린다. */
   area: boolean
-  /** 기호의 빈틈을 눌러도 상자 전체에서 선택되는지 */
-  solidHit?: boolean
+  /**
+   * 눌러서 고를 수 있는 영역의 높이. 정하면 기호의 빈틈까지 너비 전체가
+   * 판정 영역이 되고, 물건의 세로 가운데에 맞춘다.
+   */
+  hitHeight?: number
 }
+
+/**
+ * 경계 물건의 상자 높이. 0.5격자와 같아 모서리에서 이어진다.
+ * 그림이 더 얇으면 가운데에 그려 가운데 선이 서로 맞는다.
+ */
+const BOUNDARY_HEIGHT = 20
+
+/** 얇은 경계 물건의 판정 높이. 본체 위아래로 조금 벗어나도 선택된다. */
+const BOUNDARY_HIT_HEIGHT = 24
 
 const ITEMS = [
   {
@@ -304,7 +317,7 @@ const ITEMS = [
     height: 40,
     flippable: false,
     area: false,
-    solidHit: true,
+    hitHeight: 40,
   },
   {
     id: 'house',
@@ -355,6 +368,50 @@ const ITEMS = [
     height: 160,
     flippable: false,
     area: true,
+  },
+  {
+    id: 'stone_wall',
+    name: '담장',
+    category: '경계',
+    pack: 'modern',
+    width: 200,
+    height: BOUNDARY_HEIGHT,
+    flippable: false,
+    area: false,
+    hitHeight: BOUNDARY_HIT_HEIGHT,
+  },
+  {
+    id: 'wood_fence',
+    name: '울타리',
+    category: '경계',
+    pack: 'modern',
+    width: 200,
+    height: BOUNDARY_HEIGHT,
+    flippable: false,
+    area: false,
+    hitHeight: BOUNDARY_HIT_HEIGHT,
+  },
+  {
+    id: 'main_gate',
+    name: '대문',
+    category: '경계',
+    pack: 'modern',
+    width: 160,
+    height: BOUNDARY_HEIGHT,
+    flippable: false,
+    area: false,
+    hitHeight: BOUNDARY_HIT_HEIGHT,
+  },
+  {
+    id: 'iron_gate',
+    name: '철문',
+    category: '경계',
+    pack: 'modern',
+    width: 120,
+    height: BOUNDARY_HEIGHT,
+    flippable: false,
+    area: false,
+    hitHeight: BOUNDARY_HIT_HEIGHT,
   },
   {
     id: 'tree_big',

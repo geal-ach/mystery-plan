@@ -57,8 +57,6 @@ export function CanvasArea() {
       className={`relative min-h-0 min-w-0 flex-1 touch-none select-none overflow-hidden bg-background ${cursor}`}
       // 휠 클릭 자동 스크롤 방지
       onMouseDown={(e) => e.button === 1 && e.preventDefault()}
-      // 우클릭은 취소에 쓰므로 브라우저 메뉴를 띄우지 않는다.
-      onContextMenu={(e) => e.preventDefault()}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
       onPointerMove={trackHover}

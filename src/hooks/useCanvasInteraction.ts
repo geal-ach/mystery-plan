@@ -20,7 +20,6 @@ import {
   drawingToScreen,
   samePoint,
   screenToDrawing,
-  snapStep,
   toInputPoint,
   toMoveDelta,
 } from '../geometry'
@@ -30,6 +29,7 @@ import {
   createWall,
   moveBounds,
   placerFor,
+  stepFor,
 } from '../objects'
 import { useEditorStore } from '../store'
 import type { PlanObject, Point } from '../types'
@@ -94,11 +94,11 @@ function shapeFromDrag(
 
 /** 화면 좌표를 현재 보기와 스냅 설정에 따른 도면 입력 지점으로 바꾼다. */
 function inputPointAt(screen: Point): Point {
-  const { view, project, snapMode } = useEditorStore.getState()
+  const { view, project, snapMode, libraryItemId } = useEditorStore.getState()
   return toInputPoint(
     screenToDrawing(screen, view),
     project.canvas,
-    snapStep(snapMode, project.gridSize),
+    stepFor(snapMode, project.gridSize, libraryItemId),
   )
 }
 
@@ -109,7 +109,11 @@ function moveDeltaAt(object: PlanObject, grab: Point, screen: Point): Point {
     moveBounds(object),
     { x: now.x - grab.x, y: now.y - grab.y },
     project.canvas,
-    snapStep(snapMode, project.gridSize),
+    stepFor(
+      snapMode,
+      project.gridSize,
+      object.type === 'furniture' ? object.symbol : null,
+    ),
   )
 }
 
@@ -241,7 +245,11 @@ export function useCanvasInteraction(
         placer.create(at, {
           direction: placementDirection,
           flipped: placementFlipped,
-          step: snapStep(state.snapMode, state.project.gridSize),
+          step: stepFor(
+            state.snapMode,
+            state.project.gridSize,
+            state.libraryItemId,
+          ),
           canvas: state.project.canvas,
         }),
       )
@@ -339,6 +347,33 @@ export function useCanvasInteraction(
     pressRef.current = null
   }, [setGesture, setPolygon])
 
+  // 캔버스의 우클릭은 취소에 쓰므로 브라우저 메뉴를 띄우지 않는다.
+  // 확장 프로그램 같은 다른 스크립트가 이벤트 전달을 끊어도 막을 수 있게
+  // 창의 캡처 단계에서 받는다.
+  useEffect(() => {
+    /** 캔버스에서 누른 우클릭은 바깥에서 떼도 메뉴를 막는다. */
+    let pressedOnCanvas = false
+    const onCanvas = (e: Event) =>
+      containerRef.current?.contains(e.target as Node) ?? false
+    const press = (e: PointerEvent) => {
+      if (e.button === 2 && e.buttons & 2) pressedOnCanvas = onCanvas(e)
+    }
+    const menu = (e: MouseEvent) => {
+      if (onCanvas(e) || (pressedOnCanvas && e.button === 2)) {
+        e.preventDefault()
+      }
+      pressedOnCanvas = false
+    }
+    window.addEventListener('pointerdown', press, true)
+    window.addEventListener('pointermove', press, true)
+    window.addEventListener('contextmenu', menu, true)
+    return () => {
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointermove', press, true)
+      window.removeEventListener('contextmenu', menu, true)
+    }
+  }, [containerRef])
+
   // 캔버스 우클릭은 진행 중인 것만 취소한다. 선택과 그 밖의 도구는 그대로다.
   useEffect(() => {
     // 다른 버튼을 누른 채의 우클릭은 pointerdown 없이 pointermove로 온다.
@@ -363,11 +398,11 @@ export function useCanvasInteraction(
         state.setTool('select')
       }
     }
-    window.addEventListener('pointerdown', rightPress)
-    window.addEventListener('pointermove', rightPress)
+    window.addEventListener('pointerdown', rightPress, true)
+    window.addEventListener('pointermove', rightPress, true)
     return () => {
-      window.removeEventListener('pointerdown', rightPress)
-      window.removeEventListener('pointermove', rightPress)
+      window.removeEventListener('pointerdown', rightPress, true)
+      window.removeEventListener('pointermove', rightPress, true)
     }
   }, [
     cancelInProgress,
@@ -502,16 +537,18 @@ export function useCanvasInteraction(
   const view = useEditorStore((s) => s.view)
   const project = useEditorStore((s) => s.project)
   const snapMode = useEditorStore((s) => s.snapMode)
+  const itemId = useEditorStore((s) => s.libraryItemId)
   const direction = useEditorStore((s) => s.placementDirection)
   const flipped = useEditorStore((s) => s.placementFlipped)
   const objects = useEditorStore((s) => s.objects)
 
   // 미리보기는 포인터와 현재 보기에서 매번 계산한다. (확대 중에도 따라온다)
+  const step = stepFor(snapMode, project.gridSize, itemId)
   const previewPoint = (screen: Point) =>
     toInputPoint(
       screenToDrawing(screen, view),
       project.canvas,
-      snapStep(snapMode, project.gridSize),
+      step,
     )
   const cursorPoint = pointer && previewPoint(pointer)
 
@@ -525,7 +562,7 @@ export function useCanvasInteraction(
           {
             direction,
             flipped,
-            step: snapStep(snapMode, project.gridSize),
+            step,
             canvas: project.canvas,
           },
           'ghost',

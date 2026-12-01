@@ -84,11 +84,29 @@ const ring = (x: number, y: number, radius: number): SymbolPart => ({
   ...detail,
 })
 
-/** 선 색으로 채운 작은 수도꼭지 */
-const tap = (x: number, y: number): SymbolPart => ({
-  ...ring(x, y, 2.5),
+/** 선 색으로 채운 점. x, y는 중심 */
+const dot = (x: number, y: number, radius: number): SymbolPart => ({
+  ...ring(x, y, radius),
   fill: COLORS.line,
 })
+
+/** 선 색으로 채운 작은 수도꼭지 */
+const tap = (x: number, y: number): SymbolPart => dot(x, y, 2.5)
+
+/** 바깥 윤곽 굵기의 선 */
+const edge = (x1: number, y1: number, x2: number, y2: number): SymbolPart => ({
+  ...line(x1, y1, x2, y2),
+  strokeWidth: OUTLINE_WIDTH,
+})
+
+/** 경계 물건의 기둥 */
+const post = (
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  fill: string = COLORS.background,
+): SymbolPart => ({ shape: 'rect', x, y, width, height, ...body, fill })
 
 /** 카펫은 채움 색으로 다른 물건과 구분한다. */
 const carpet = (width: number, height: number): SymbolPart[] => [
@@ -299,5 +317,29 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     ...GAZEBO_CORNERS.map(([x, y]) => line(80, 80, x, y)),
     // 중심 원. 선이 만나는 곳을 덮는다.
     { ...ring(80, 80, 8), fill: COLORS.background },
+  ],
+  stone_wall: [
+    { ...outline(200, 20), fill: COLORS.fill },
+    ...[0, 93, 186].map((x) => post(x, 0, 14, 20)),
+  ],
+  wood_fence: [
+    line(0, 8, 200, 8), // 가로줄
+    line(0, 12, 200, 12),
+    ...[2, 27, 52, 77, 102, 127, 152, 177, 198].map((x) => edge(x, 5, x, 15)),
+  ],
+  main_gate: [
+    post(0, 4, 12, 12, COLORS.fill),
+    post(148, 4, 12, 12, COLORS.fill),
+    edge(12, 10, 148, 10), // 문짝
+    line(80, 5, 80, 15), // 가운데 나눔
+    dot(72, 10, 1.5), // 손잡이
+    dot(88, 10, 1.5),
+  ],
+  iron_gate: [
+    edge(0, 6, 120, 6), // 가로줄
+    edge(0, 14, 120, 14),
+    ...[12, 24, 36, 48, 60, 72, 84, 96, 108].map((x) => line(x, 6, x, 14)),
+    post(0, 5, 4, 10, COLORS.line), // 양끝 기둥
+    post(116, 5, 4, 10, COLORS.line),
   ],
 }

@@ -101,6 +101,7 @@ function SymbolShape({ part }: { part: SymbolPart }) {
 
 function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
   const item = libraryItem(furniture.symbol)
+  const { hitHeight } = item
 
   // 설계도의 중심을 객체 영역의 중심에 맞추고 그 점을 축으로 돌린다.
   // 반전은 돌리기 전의 설계도를 좌우로 뒤집으므로 앞뒤 방향은 바뀌지 않는다.
@@ -113,13 +114,13 @@ function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
       rotation={furniture.rotation}
       scaleX={furniture.flipped ? -1 : 1}
     >
-      {item.solidHit && (
-        // 화면에는 그리지 않고 클릭 영역만 상자 전체로 넓힌다.
+      {hitHeight && (
+        // 화면에는 그리지 않고 클릭 영역만 넓힌다.
         <Shape
           sceneFunc={() => {}}
           hitFunc={(context, shape) => {
             context.beginPath()
-            context.rect(0, 0, item.width, item.height)
+            context.rect(0, (item.height - hitHeight) / 2, item.width, hitHeight)
             context.closePath()
             context.fillStrokeShape(shape)
           }}
