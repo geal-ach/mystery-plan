@@ -3,7 +3,14 @@
 interface ItemFields {
   id: string
   name: string
-  category: '침실' | '거실' | '주방' | '욕실' | '사무실' | '식생'
+  category:
+    | '침실'
+    | '거실'
+    | '주방'
+    | '욕실'
+    | '사무실'
+    | '건물 및 시설'
+    | '식생'
   /** 소속 팩. 'modern'은 현대 기본이다. */
   pack: 'modern'
   /** 방향 0일 때의 크기(도면 px) */
@@ -11,7 +18,7 @@ interface ItemFields {
   height: number
   /** 반전하면 모양이 달라지는 물건인지(F키) */
   flippable: boolean
-  /** 바닥에 까는 영역형인지. 다른 물건보다 아래에 그린다. */
+  /** 카펫·건물처럼 바닥을 차지하는 영역형인지. 다른 물건보다 아래에 그린다. */
   area: boolean
   /** 기호의 빈틈을 눌러도 상자 전체에서 선택되는지 */
   solidHit?: boolean
@@ -298,6 +305,56 @@ const ITEMS = [
     flippable: false,
     area: false,
     solidHit: true,
+  },
+  {
+    id: 'house',
+    name: '주택',
+    category: '건물 및 시설',
+    pack: 'modern',
+    width: 320,
+    height: 240,
+    flippable: false,
+    area: true,
+  },
+  {
+    id: 'warehouse',
+    name: '창고',
+    category: '건물 및 시설',
+    pack: 'modern',
+    width: 240,
+    height: 160,
+    flippable: false,
+    area: true,
+  },
+  {
+    id: 'garage',
+    name: '차고',
+    category: '건물 및 시설',
+    pack: 'modern',
+    width: 240,
+    height: 200,
+    flippable: false,
+    area: true,
+  },
+  {
+    id: 'annex',
+    name: '별채',
+    category: '건물 및 시설',
+    pack: 'modern',
+    width: 200,
+    height: 160,
+    flippable: false,
+    area: true,
+  },
+  {
+    id: 'gazebo',
+    name: '정자',
+    category: '건물 및 시설',
+    pack: 'modern',
+    width: 160,
+    height: 160,
+    flippable: false,
+    area: true,
   },
   {
     id: 'tree_big',

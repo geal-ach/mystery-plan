@@ -331,6 +331,53 @@ export function useCanvasInteraction(
     }
   }, [gestureRef, polygonRef, setGesture, toLocal])
 
+  /** 그리던 도형이나 드래그 중인 동작을 버린다. */
+  const cancelInProgress = useCallback(() => {
+    // 버튼을 누른 채였어도 떼는 동작으로 확정되지 않는다.
+    setGesture(null)
+    setPolygon([])
+    pressRef.current = null
+  }, [setGesture, setPolygon])
+
+  // 캔버스 우클릭은 진행 중인 것만 취소한다. 선택과 그 밖의 도구는 그대로다.
+  useEffect(() => {
+    // 다른 버튼을 누른 채의 우클릭은 pointerdown 없이 pointermove로 온다.
+    const rightPress = (e: PointerEvent) => {
+      if (e.button !== 2 || !(e.buttons & 2)) return
+      if (!containerRef.current?.contains(e.target as Node)) return
+      const current = gestureRef.current
+      const state = useEditorStore.getState()
+      if (
+        polygonRef.current.length > 0 ||
+        current?.kind === 'draw' ||
+        current?.kind === 'move'
+      ) {
+        cancelInProgress()
+      } else if (
+        // 배치 미리보기가 떠 있으면 선택 도구로 돌아간다.
+        !current &&
+        !spaceRef.current &&
+        placerFor(state) &&
+        hoverRef.current
+      ) {
+        state.setTool('select')
+      }
+    }
+    window.addEventListener('pointerdown', rightPress)
+    window.addEventListener('pointermove', rightPress)
+    return () => {
+      window.removeEventListener('pointerdown', rightPress)
+      window.removeEventListener('pointermove', rightPress)
+    }
+  }, [
+    cancelInProgress,
+    containerRef,
+    gestureRef,
+    hoverRef,
+    polygonRef,
+    spaceRef,
+  ])
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Shift') setShiftDown(true)
@@ -368,10 +415,7 @@ export function useCanvasInteraction(
         e.preventDefault()
         if (e.repeat) return
         if (drafting || current) {
-          // 버튼을 누른 채였어도 떼는 동작으로 확정되지 않는다.
-          setGesture(null)
-          setPolygon([])
-          pressRef.current = null
+          cancelInProgress()
         } else if (selectedId) {
           select(null)
         } else if (tool !== 'select') {
@@ -425,6 +469,7 @@ export function useCanvasInteraction(
       window.removeEventListener('blur', release)
     }
   }, [
+    cancelInProgress,
     finishPolygon,
     gestureRef,
     polygonRef,

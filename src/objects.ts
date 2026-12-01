@@ -208,26 +208,20 @@ export function placerFor({
 
 export const isVertical = (rotation: number) => rotation % 180 === 90
 
-const isAreaItem = (object: PlanObject) =>
-  object.type === 'furniture' && libraryItem(object.symbol).area
-
-/** 사각형·다각형 영역, 영역형 물건, 나머지 순서의 층 */
-const layerOf = (object: PlanObject) => {
-  if (object.type === 'rect' || object.type === 'polygon') return 0
-  return isAreaItem(object) ? 1 : 2
-}
+/** 바닥 층: 사각형·다각형 영역과 영역형 물건 */
+const isGround = (object: PlanObject) =>
+  object.type === 'rect' ||
+  object.type === 'polygon' ||
+  (object.type === 'furniture' && libraryItem(object.symbol).area)
 
 /**
- * 아래에서 위로 그리는 순서. 영역형 물건은 늦게 놓아도 다른 물건 아래에 오고,
- * 먼저 그린 사각형·다각형 영역보다는 위에 온다. 같은 층끼리는 놓인 순서다.
- * 마지막 영역형 물건 뒤에 놓은 객체는 순서를 바꾸지 않는다.
+ * 아래에서 위로 그리는 순서. 바닥 층을 먼저 그리고 나머지를 그 위에 그린다.
+ * 층 안에서는 놓인 순서이므로, 객체를 더해도 기존 객체끼리의 위아래는 같다.
  */
-export function drawOrder(objects: PlanObject[]): PlanObject[] {
-  const end = objects.findLastIndex(isAreaItem) + 1
-  if (end === 0) return objects
-  const lower = objects.slice(0, end).sort((a, b) => layerOf(a) - layerOf(b))
-  return [...lower, ...objects.slice(end)]
-}
+export const drawOrder = (objects: PlanObject[]): PlanObject[] => [
+  ...objects.filter(isGround),
+  ...objects.filter((object) => !isGround(object)),
+]
 
 /**
  * 이동할 때 도면 안에 남아야 하는 영역.

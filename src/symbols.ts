@@ -16,6 +16,8 @@ export type SymbolPart = { strokeWidth: number; fill?: string } & (
       radius?: number
     }
   | { shape: 'line'; points: [number, number, number, number] }
+  /** 점을 차례로 이어 닫은 다각형. x, y를 번갈아 적는다. */
+  | { shape: 'polygon'; points: number[] }
   /** x, y는 중심 */
   | { shape: 'circle'; x: number; y: number; radius: number }
   /** x, y는 중심 */
@@ -88,10 +90,34 @@ const tap = (x: number, y: number): SymbolPart => ({
   fill: COLORS.line,
 })
 
-/** 영역형은 채움 색으로 다른 물건과 구분한다. */
+/** 카펫은 채움 색으로 다른 물건과 구분한다. */
 const carpet = (width: number, height: number): SymbolPart[] => [
   { ...outline(width, height), fill: COLORS.fill },
   inner(8, 8, width - 16, height - 16), // 안쪽 테두리
+]
+
+/** 위에서 본 지붕. 가운데 능선의 양 끝에서 모서리로 사선을 긋는다. */
+const roof = (width: number, height: number, inset: number): SymbolPart[] => {
+  const middle = height / 2
+  const right = width - inset
+  return [
+    outline(width, height),
+    line(inset, middle, right, middle), // 능선
+    line(inset, middle, 0, 0),
+    line(inset, middle, 0, height),
+    line(right, middle, width, 0),
+    line(right, middle, width, height),
+  ]
+}
+
+/** 정자의 육각 꼭짓점. 위에서부터 시계 방향이다. */
+const GAZEBO_CORNERS: [number, number][] = [
+  [80, 4],
+  [146, 42],
+  [146, 118],
+  [80, 156],
+  [14, 118],
+  [14, 42],
 ]
 
 /** 부품은 적힌 순서대로 겹쳐 그린다. */
@@ -250,5 +276,28 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     { shape: 'rect', x: 0, y: 0, width: 40, height: 10, radius: 3, ...body },
     { shape: 'rect', x: 3, y: 13, width: 34, height: 24, radius: 4, ...body },
     ring(20, 25, 2.5), // 중심 원
+  ],
+  house: roof(320, 240, 40),
+  warehouse: [
+    outline(240, 160),
+    inner(105, 10, 30, 20), // 환기창
+    line(75, 140, 165, 140), // 양쪽으로 열리는 문
+    line(120, 140, 120, 160), // 문짝 나눔
+    line(75, 140, 75, 160), // 문 양옆
+    line(165, 140, 165, 160),
+  ],
+  // 셔터가 위
+  garage: [
+    outline(240, 200),
+    line(10, 12, 230, 12), // 셔터 줄
+    line(10, 24, 230, 24),
+    line(10, 36, 230, 36),
+  ],
+  annex: roof(200, 160, 30),
+  gazebo: [
+    { shape: 'polygon', points: GAZEBO_CORNERS.flat(), ...body },
+    ...GAZEBO_CORNERS.map(([x, y]) => line(80, 80, x, y)),
+    // 중심 원. 선이 만나는 곳을 덮는다.
+    { ...ring(80, 80, 8), fill: COLORS.background },
   ],
 }

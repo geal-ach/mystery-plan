@@ -82,6 +82,8 @@ function SymbolShape({ part }: { part: SymbolPart }) {
       )
     case 'line':
       return <Line points={part.points} {...style} />
+    case 'polygon':
+      return <Line points={part.points} closed {...style} />
     case 'circle':
       return <Circle x={part.x} y={part.y} radius={part.radius} {...style} />
     case 'ellipse':

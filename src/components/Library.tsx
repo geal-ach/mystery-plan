@@ -31,6 +31,8 @@ function ThumbnailPart({ part }: { part: SymbolPart }) {
       const [x1, y1, x2, y2] = part.points
       return <line x1={x1} y1={y1} x2={x2} y2={y2} {...style} />
     }
+    case 'polygon':
+      return <polygon points={part.points.join(' ')} {...style} />
     case 'circle':
       return <circle cx={part.x} cy={part.y} r={part.radius} {...style} />
     case 'ellipse':
