@@ -39,6 +39,8 @@ interface EditorState extends DocumentSnapshot {
   selectedId: string | null
   history: { past: DocumentSnapshot[]; future: DocumentSnapshot[] }
   view: View
+  /** 그리기나 이동이 진행 중인지. 그동안에는 실행 취소를 하지 않는다. */
+  interacting: boolean
   /** 캔버스 영역의 화면 크기 */
   viewport: Size
 
@@ -51,6 +53,9 @@ interface EditorState extends DocumentSnapshot {
   addObject: (object: PlanObject) => void
   moveObject: (id: string, delta: Point) => void
   removeObject: (id: string) => void
+  /** 문서를 직전 상태로 되돌린다. 히스토리에 새로 쌓지 않는다. */
+  undo: () => void
+  setInteracting: (interacting: boolean) => void
   setTool: (tool: Exclude<Tool, 'object'>) => void
   /** 물건을 고르고 object 도구로 바꾼다. */
   selectLibraryItem: (id: LibraryItemId) => void
@@ -81,6 +86,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   selectedId: null,
   history: { past: [], future: [] },
   view: { scale: 1, x: 0, y: 0 },
+  interacting: false,
   viewport: { width: 0, height: 0 },
 
   commit: (recipe) =>
@@ -116,6 +122,25 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     }))
     if (get().selectedId === id) set({ selectedId: null })
   },
+
+  undo: () =>
+    set((state) => {
+      const previous = state.history.past.at(-1)
+      if (!previous || state.interacting) return {}
+      const current = { project: state.project, objects: state.objects }
+      // 되돌린 상태에 없는 객체는 선택을 푼다.
+      const kept = previous.objects.some((o) => o.id === state.selectedId)
+      return {
+        ...previous,
+        selectedId: kept ? state.selectedId : null,
+        history: {
+          past: state.history.past.slice(0, -1),
+          future: [current, ...state.history.future],
+        },
+      }
+    }),
+
+  setInteracting: (interacting) => set({ interacting }),
 
   // 다른 도구나 물건으로 바꾸면 배치 방향과 반전은 처음 값으로 돌아간다.
   setTool: (tool) =>

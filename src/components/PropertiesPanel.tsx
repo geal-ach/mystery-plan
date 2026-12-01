@@ -1,8 +1,13 @@
+import { useEditorStore } from '../store'
+import { Button } from './Button'
 import { Panel } from './Panel'
 
 const FIELDS = ['이름', 'X', 'Y', '너비', '높이', '회전']
 
 export function PropertiesPanel() {
+  const selectedId = useEditorStore((s) => s.selectedId)
+  const removeObject = useEditorStore((s) => s.removeObject)
+
   return (
     <Panel title="속성" className="w-56 border-l">
       {FIELDS.map((field) => (
@@ -14,6 +19,11 @@ export function PropertiesPanel() {
           />
         </label>
       ))}
+      {selectedId && (
+        <Button className="mt-1.5" onClick={() => removeObject(selectedId)}>
+          삭제
+        </Button>
+      )}
     </Panel>
   )
 }

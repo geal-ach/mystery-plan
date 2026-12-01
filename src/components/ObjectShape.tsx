@@ -111,6 +111,18 @@ function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
       rotation={furniture.rotation}
       scaleX={furniture.flipped ? -1 : 1}
     >
+      {item.solidHit && (
+        // 화면에는 그리지 않고 클릭 영역만 상자 전체로 넓힌다.
+        <Shape
+          sceneFunc={() => {}}
+          hitFunc={(context, shape) => {
+            context.beginPath()
+            context.rect(0, 0, item.width, item.height)
+            context.closePath()
+            context.fillStrokeShape(shape)
+          }}
+        />
+      )}
       {SYMBOLS[item.id].map((part, index) => (
         <SymbolShape key={index} part={part} />
       ))}

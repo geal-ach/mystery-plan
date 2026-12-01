@@ -1,5 +1,6 @@
 import { Group, Layer, Rect } from 'react-konva'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
+import { drawOrder } from '../objects'
 import { useEditorStore } from '../store'
 import { COLORS } from '../theme'
 import type { PlanObject, Point } from '../types'
@@ -35,7 +36,7 @@ function SelectionBox({ object, offset, scale }: SelectionBoxProps) {
   )
 }
 
-/** objects 배열 순서대로 객체를 그리고 선택 상자를 맨 위에 둔다. */
+/** 그리기 순서대로 객체를 그리고 선택 상자를 맨 위에 둔다. */
 export function ObjectsLayer({
   movePreview,
 }: {
@@ -51,7 +52,7 @@ export function ObjectsLayer({
 
   return (
     <Layer>
-      {objects.map((object) => (
+      {drawOrder(objects).map((object) => (
         <Group
           key={object.id}
           id={object.id}

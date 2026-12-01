@@ -3,7 +3,7 @@
 interface ItemFields {
   id: string
   name: string
-  category: '침실' | '거실' | '주방' | '욕실' | '식생'
+  category: '침실' | '거실' | '주방' | '욕실' | '사무실' | '식생'
   /** 소속 팩. 'modern'은 현대 기본이다. */
   pack: 'modern'
   /** 방향 0일 때의 크기(도면 px) */
@@ -11,6 +11,10 @@ interface ItemFields {
   height: number
   /** 반전하면 모양이 달라지는 물건인지(F키) */
   flippable: boolean
+  /** 바닥에 까는 영역형인지. 다른 물건보다 아래에 그린다. */
+  area: boolean
+  /** 기호의 빈틈을 눌러도 상자 전체에서 선택되는지 */
+  solidHit?: boolean
 }
 
 const ITEMS = [
@@ -22,6 +26,7 @@ const ITEMS = [
     width: 160,
     height: 200,
     flippable: false,
+    area: false,
   },
   {
     id: 'bed_single',
@@ -31,6 +36,7 @@ const ITEMS = [
     width: 100,
     height: 200,
     flippable: false,
+    area: false,
   },
   {
     id: 'wardrobe',
@@ -40,6 +46,7 @@ const ITEMS = [
     width: 120,
     height: 60,
     flippable: false,
+    area: false,
   },
   {
     id: 'nightstand',
@@ -49,6 +56,7 @@ const ITEMS = [
     width: 40,
     height: 40,
     flippable: false,
+    area: false,
   },
   {
     id: 'desk',
@@ -58,6 +66,7 @@ const ITEMS = [
     width: 120,
     height: 60,
     flippable: true,
+    area: false,
   },
   {
     id: 'chair',
@@ -67,6 +76,7 @@ const ITEMS = [
     width: 40,
     height: 40,
     flippable: false,
+    area: false,
   },
   {
     id: 'vanity',
@@ -76,6 +86,7 @@ const ITEMS = [
     width: 100,
     height: 40,
     flippable: false,
+    area: false,
   },
   {
     id: 'sofa_3',
@@ -85,6 +96,7 @@ const ITEMS = [
     width: 200,
     height: 80,
     flippable: false,
+    area: false,
   },
   {
     id: 'table',
@@ -94,6 +106,17 @@ const ITEMS = [
     width: 120,
     height: 60,
     flippable: false,
+    area: false,
+  },
+  {
+    id: 'stool',
+    name: '원형 의자',
+    category: '거실',
+    pack: 'modern',
+    width: 40,
+    height: 40,
+    flippable: false,
+    area: false,
   },
   {
     id: 'tv',
@@ -103,6 +126,7 @@ const ITEMS = [
     width: 120,
     height: 20,
     flippable: false,
+    area: false,
   },
   {
     id: 'bookshelf',
@@ -112,15 +136,37 @@ const ITEMS = [
     width: 120,
     height: 30,
     flippable: false,
+    area: false,
+  },
+  {
+    id: 'carpet_s',
+    name: '카펫(소)',
+    category: '거실',
+    pack: 'modern',
+    width: 120,
+    height: 80,
+    flippable: false,
+    area: true,
   },
   {
     id: 'carpet',
-    name: '카펫',
+    name: '카펫(중)',
     category: '거실',
     pack: 'modern',
     width: 160,
     height: 120,
     flippable: false,
+    area: true,
+  },
+  {
+    id: 'carpet_l',
+    name: '카펫(대)',
+    category: '거실',
+    pack: 'modern',
+    width: 240,
+    height: 160,
+    flippable: false,
+    area: true,
   },
   {
     id: 'fridge',
@@ -130,6 +176,7 @@ const ITEMS = [
     width: 70,
     height: 70,
     flippable: false,
+    area: false,
   },
   {
     id: 'kitchen_sink',
@@ -139,6 +186,7 @@ const ITEMS = [
     width: 120,
     height: 60,
     flippable: false,
+    area: false,
   },
   {
     id: 'cooktop',
@@ -148,6 +196,7 @@ const ITEMS = [
     width: 120,
     height: 60,
     flippable: true,
+    area: false,
   },
   {
     id: 'dining_4',
@@ -157,6 +206,7 @@ const ITEMS = [
     width: 120,
     height: 80,
     flippable: false,
+    area: false,
   },
   {
     id: 'dining_6',
@@ -166,6 +216,7 @@ const ITEMS = [
     width: 180,
     height: 90,
     flippable: false,
+    area: false,
   },
   {
     id: 'bathtub',
@@ -175,6 +226,7 @@ const ITEMS = [
     width: 160,
     height: 80,
     flippable: false,
+    area: false,
   },
   {
     id: 'toilet',
@@ -184,6 +236,7 @@ const ITEMS = [
     width: 40,
     height: 70,
     flippable: false,
+    area: false,
   },
   {
     id: 'sink',
@@ -193,6 +246,7 @@ const ITEMS = [
     width: 60,
     height: 40,
     flippable: false,
+    area: false,
   },
   {
     id: 'shower',
@@ -202,6 +256,48 @@ const ITEMS = [
     width: 80,
     height: 80,
     flippable: false,
+    area: false,
+  },
+  {
+    id: 'office_desk',
+    name: '사무용 책상',
+    category: '사무실',
+    pack: 'modern',
+    width: 140,
+    height: 70,
+    flippable: true,
+    area: false,
+  },
+  {
+    id: 'meeting_table',
+    name: '회의 테이블',
+    category: '사무실',
+    pack: 'modern',
+    width: 240,
+    height: 120,
+    flippable: false,
+    area: false,
+  },
+  {
+    id: 'cabinet',
+    name: '캐비닛',
+    category: '사무실',
+    pack: 'modern',
+    width: 120,
+    height: 45,
+    flippable: false,
+    area: false,
+  },
+  {
+    id: 'office_chair',
+    name: '사무용 의자',
+    category: '사무실',
+    pack: 'modern',
+    width: 40,
+    height: 40,
+    flippable: false,
+    area: false,
+    solidHit: true,
   },
   {
     id: 'tree_big',
@@ -211,6 +307,7 @@ const ITEMS = [
     width: 160,
     height: 160,
     flippable: false,
+    area: false,
   },
 ] as const satisfies readonly ItemFields[]
 

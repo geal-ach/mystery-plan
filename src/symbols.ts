@@ -88,6 +88,12 @@ const tap = (x: number, y: number): SymbolPart => ({
   fill: COLORS.line,
 })
 
+/** 영역형은 채움 색으로 다른 물건과 구분한다. */
+const carpet = (width: number, height: number): SymbolPart[] => [
+  { ...outline(width, height), fill: COLORS.fill },
+  inner(8, 8, width - 16, height - 16), // 안쪽 테두리
+]
+
 /** 부품은 적힌 순서대로 겹쳐 그린다. */
 export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   // 머리쪽이 위
@@ -195,11 +201,13 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(78, 8, 78, 30),
     line(100, 8, 100, 30),
   ],
-  // 영역형은 채움 색으로 다른 물건과 구분한다.
-  carpet: [
-    { ...outline(160, 120), fill: COLORS.fill },
-    inner(8, 8, 144, 104), // 안쪽 테두리
+  stool: [
+    { shape: 'circle', x: 20, y: 20, radius: 19, ...body },
+    ring(20, 20, 11),
   ],
+  carpet_s: carpet(120, 80),
+  carpet: carpet(160, 120),
+  carpet_l: carpet(240, 160),
   fridge: [outline(70, 70), line(0, 70, 70, 0)],
   // 개수대가 가운데, 수도꼭지가 위
   kitchen_sink: [
@@ -217,4 +225,30 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   ],
   dining_4: [outline(120, 80, 4)],
   dining_6: [outline(180, 90, 4)],
+  // 서랍통이 왼쪽
+  office_desk: [
+    outline(140, 70),
+    line(38, 0, 38, 70), // 서랍통 구간
+    line(12, 35, 26, 35), // 손잡이
+    inner(52, 5, 36, 12), // 모니터 받침
+  ],
+  meeting_table: [
+    outline(240, 120, 8),
+    inner(10, 10, 220, 100), // 안쪽 테두리
+  ],
+  // 서랍 앞이 아래
+  cabinet: [
+    outline(120, 45),
+    line(40, 0, 40, 45), // 서랍 나눔
+    line(80, 0, 80, 45),
+    line(15, 34, 25, 34), // 손잡이
+    line(55, 34, 65, 34),
+    line(95, 34, 105, 34),
+  ],
+  // 등받이가 위. 등받이와 좌석이 각각 바깥 윤곽이다.
+  office_chair: [
+    { shape: 'rect', x: 0, y: 0, width: 40, height: 10, radius: 3, ...body },
+    { shape: 'rect', x: 3, y: 13, width: 34, height: 24, radius: 4, ...body },
+    ring(20, 25, 2.5), // 중심 원
+  ],
 }

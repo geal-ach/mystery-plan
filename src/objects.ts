@@ -208,6 +208,27 @@ export function placerFor({
 
 export const isVertical = (rotation: number) => rotation % 180 === 90
 
+const isAreaItem = (object: PlanObject) =>
+  object.type === 'furniture' && libraryItem(object.symbol).area
+
+/** 사각형·다각형 영역, 영역형 물건, 나머지 순서의 층 */
+const layerOf = (object: PlanObject) => {
+  if (object.type === 'rect' || object.type === 'polygon') return 0
+  return isAreaItem(object) ? 1 : 2
+}
+
+/**
+ * 아래에서 위로 그리는 순서. 영역형 물건은 늦게 놓아도 다른 물건 아래에 오고,
+ * 먼저 그린 사각형·다각형 영역보다는 위에 온다. 같은 층끼리는 놓인 순서다.
+ * 마지막 영역형 물건 뒤에 놓은 객체는 순서를 바꾸지 않는다.
+ */
+export function drawOrder(objects: PlanObject[]): PlanObject[] {
+  const end = objects.findLastIndex(isAreaItem) + 1
+  if (end === 0) return objects
+  const lower = objects.slice(0, end).sort((a, b) => layerOf(a) - layerOf(b))
+  return [...lower, ...objects.slice(end)]
+}
+
 /**
  * 이동할 때 도면 안에 남아야 하는 영역.
  * 창문은 배치할 때처럼 긴 방향의 가운데 선을 기준으로 한다.

@@ -377,6 +377,18 @@ export function useCanvasInteraction(
         } else if (tool !== 'select') {
           setTool('select')
         }
+      } else if (
+        e.code === 'KeyZ' &&
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey
+      ) {
+        e.preventDefault()
+        // 누르고 있어도 한 번에 한 건이다. 그리기·이동 중에는 하지 않고,
+        // 진행 중인 동작의 취소는 Esc가 맡는다. 놓기 전의 미리보기는
+        // 진행 중이 아니다.
+        const busy = drafting || (current !== null && current.kind !== 'pan')
+        if (!e.repeat && !busy) state.undo()
       } else if (e.key === 'Backspace' && drafting) {
         e.preventDefault()
         setPolygon(polygonRef.current.slice(0, -1))
@@ -421,6 +433,13 @@ export function useCanvasInteraction(
     setPolygon,
     setSpaceDown,
   ])
+
+  // 상단 막대의 실행 취소 버튼도 진행 중에는 막는다.
+  const interacting =
+    polygon.length > 0 || (gesture !== null && gesture.kind !== 'pan')
+  useEffect(() => {
+    useEditorStore.getState().setInteracting(interacting)
+  }, [interacting])
 
   // 도구를 바꾸면 그리던 것을 버린다.
   useEffect(
