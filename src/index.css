@@ -1,0 +1,52 @@
+﻿@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  /* UI 크롬(상시 다크) */
+  --color-panel: #23262d;
+  --color-deep: #17191f;
+  --color-edge: #3a3e47;
+  --color-ink: #edeef1;
+  --color-muted: #a7abb5;
+  --color-accent: #2563eb;
+  /* 도면 색. background는 눌린 버튼 글자와 썸네일 타일에도 쓴다. */
+  --color-background: #ffffff;
+  --color-line: #222222;
+  --color-subline: #777777;
+  --color-grid: #e8e8e8;
+  --color-fill: #f5f5f5;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo",
+    "Malgun Gothic", sans-serif;
+
+  --text-*: initial;
+  --text-title: 14px;
+  --text-body: 15px;
+}
+
+@layer base {
+  /* 스크롤바와 입력칸의 브라우저 기본 모양도 어둡게 한다. */
+  html {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    background: var(--color-panel);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+  }
+
+  /* 브라우저 기본 제목 크기를 쓰지 않는다. */
+  h1,
+  h2 {
+    font-size: var(--text-body);
+  }
+}

@@ -1,0 +1,29 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# 기획 문서 (저장소에서 제외)
+MYSTERY_PLAN_기획서_및_개발가이드.md
+MYSTERY_PLAN_로드맵_1-9단계.md
+MYSTERY_PLAN_전체_개발_로드맵_1-9단계.md

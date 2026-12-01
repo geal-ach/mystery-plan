@@ -1,0 +1,220 @@
+/**
+ * 라이브러리 기호의 탑뷰 설계도. 좌표는 방향 0일 때의 로컬 도면 px이다.
+ * 캔버스와 라이브러리 썸네일이 같은 설계도를 그린다.
+ */
+import type { LibraryItemId } from './library'
+import { COLORS, DETAIL_WIDTH, OUTLINE_WIDTH } from './theme'
+
+/** 선 색은 모두 같다. fill이 없으면 안쪽을 채우지 않는다. */
+export type SymbolPart = { strokeWidth: number; fill?: string } & (
+  | {
+      shape: 'rect'
+      x: number
+      y: number
+      width: number
+      height: number
+      radius?: number
+    }
+  | { shape: 'line'; points: [number, number, number, number] }
+  /** x, y는 중심 */
+  | { shape: 'circle'; x: number; y: number; radius: number }
+  /** x, y는 중심 */
+  | {
+      shape: 'ellipse'
+      x: number
+      y: number
+      radiusX: number
+      radiusY: number
+    }
+)
+
+/** 바깥 윤곽 */
+const body = { strokeWidth: OUTLINE_WIDTH, fill: COLORS.background }
+/** 안쪽 세부선 */
+const detail = { strokeWidth: DETAIL_WIDTH }
+
+const line = (x1: number, y1: number, x2: number, y2: number): SymbolPart => ({
+  shape: 'line',
+  points: [x1, y1, x2, y2],
+  ...detail,
+})
+
+/** 물건 전체를 두르는 외곽 사각형 */
+const outline = (
+  width: number,
+  height: number,
+  radius?: number,
+): SymbolPart => ({
+  shape: 'rect',
+  x: 0,
+  y: 0,
+  width,
+  height,
+  radius,
+  ...body,
+})
+
+/** 안쪽 사각형 */
+const inner = (
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius?: number,
+): SymbolPart => ({
+  shape: 'rect',
+  x,
+  y,
+  width,
+  height,
+  radius,
+  ...detail,
+})
+
+const pillow = (x: number) => inner(x, 26, 64, 36, 6)
+
+/** 안을 채우지 않는 세부선 원. x, y는 중심 */
+const ring = (x: number, y: number, radius: number): SymbolPart => ({
+  shape: 'circle',
+  x,
+  y,
+  radius,
+  ...detail,
+})
+
+/** 선 색으로 채운 작은 수도꼭지 */
+const tap = (x: number, y: number): SymbolPart => ({
+  ...ring(x, y, 2.5),
+  fill: COLORS.line,
+})
+
+/** 부품은 적힌 순서대로 겹쳐 그린다. */
+export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
+  // 머리쪽이 위
+  bed_double: [
+    { shape: 'rect', x: 0, y: 0, width: 160, height: 200, ...body },
+    line(0, 16, 160, 16), // 머리판
+    pillow(12),
+    pillow(84),
+    line(0, 144, 160, 144), // 이불
+  ],
+  // 등받이가 위
+  sofa_3: [
+    { shape: 'rect', x: 0, y: 0, width: 200, height: 80, radius: 10, ...body },
+    line(0, 20, 200, 20), // 등받이
+    line(25, 20, 25, 80), // 팔걸이
+    line(175, 20, 175, 80),
+    line(75, 20, 75, 80), // 좌석 구분
+    line(125, 20, 125, 80),
+  ],
+  tree_big: [
+    { shape: 'circle', x: 80, y: 80, radius: 76, ...body }, // 수관
+    { shape: 'circle', x: 80, y: 80, radius: 50, ...detail },
+    // 줄기
+    { shape: 'circle', x: 80, y: 80, radius: 9, ...detail, fill: COLORS.fill },
+  ],
+  // 머리쪽이 위
+  bed_single: [
+    outline(100, 200),
+    line(0, 16, 100, 16), // 머리판
+    pillow(18),
+    line(0, 144, 100, 144), // 이불
+  ],
+  // 문짝이 아래
+  wardrobe: [
+    outline(120, 60),
+    line(60, 0, 60, 60), // 문짝 나눔
+  ],
+  nightstand: [
+    outline(40, 40),
+    line(0, 13, 40, 13), // 서랍 앞면
+    line(15, 26, 25, 26), // 손잡이
+  ],
+  // 서랍이 오른쪽
+  desk: [
+    outline(120, 60),
+    line(96, 0, 96, 60), // 서랍 구간
+    line(96, 30, 120, 30), // 서랍 나눔
+  ],
+  // 등받이가 위
+  chair: [outline(40, 40, 4), line(0, 6, 40, 6), line(0, 12, 40, 12)],
+  // 거울이 위
+  vanity: [
+    outline(100, 40),
+    line(0, 8, 100, 8), // 거울
+    line(34, 8, 34, 40), // 서랍 나눔
+    line(67, 8, 67, 40),
+  ],
+  // 수도꼭지가 왼쪽
+  bathtub: [
+    outline(160, 80, 22),
+    inner(10, 10, 140, 60, 16), // 안쪽 테두리
+    { shape: 'circle', x: 22, y: 40, radius: 4, ...detail }, // 수도꼭지
+  ],
+  // 물탱크가 위
+  toilet: [
+    outline(40, 14), // 물탱크
+    { shape: 'ellipse', x: 20, y: 41, radiusX: 17, radiusY: 24, ...body },
+    { shape: 'ellipse', x: 20, y: 43, radiusX: 10.5, radiusY: 16, ...detail },
+  ],
+  // 수도꼭지가 위
+  sink: [
+    outline(60, 40),
+    { shape: 'ellipse', x: 30, y: 22, radiusX: 19, radiusY: 12, ...detail },
+    tap(30, 6),
+  ],
+  shower: [
+    outline(80, 80),
+    line(0, 0, 80, 80),
+    line(80, 0, 0, 80),
+    // 배수구. 대각선이 만나는 곳을 덮는다.
+    {
+      shape: 'circle',
+      x: 40,
+      y: 40,
+      radius: 5,
+      ...detail,
+      fill: COLORS.background,
+    },
+  ],
+  table: [
+    outline(120, 60, 6),
+    inner(8, 8, 104, 44), // 안쪽 테두리
+  ],
+  // 화면이 아래
+  tv: [
+    outline(120, 20),
+    inner(6, 5, 108, 10), // 화면
+  ],
+  // 책등이 아래
+  bookshelf: [
+    outline(120, 30),
+    line(0, 8, 120, 8), // 뒤쪽
+    line(20, 8, 20, 30), // 책 나눔
+    line(44, 8, 44, 30),
+    line(78, 8, 78, 30),
+    line(100, 8, 100, 30),
+  ],
+  // 영역형은 채움 색으로 다른 물건과 구분한다.
+  carpet: [
+    { ...outline(160, 120), fill: COLORS.fill },
+    inner(8, 8, 144, 104), // 안쪽 테두리
+  ],
+  fridge: [outline(70, 70), line(0, 70, 70, 0)],
+  // 개수대가 가운데, 수도꼭지가 위
+  kitchen_sink: [
+    outline(120, 60),
+    inner(32, 13, 56, 34), // 개수대
+    tap(60, 6),
+  ],
+  // 큰 버너가 왼쪽
+  cooktop: [
+    outline(120, 60),
+    ring(36, 30, 13),
+    ring(36, 30, 6),
+    ring(86, 30, 10),
+    ring(86, 30, 4),
+  ],
+  dining_4: [outline(120, 80, 4)],
+  dining_6: [outline(180, 90, 4)],
+}
