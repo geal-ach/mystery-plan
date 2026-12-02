@@ -3,7 +3,12 @@
  * 그대로 새로 그리며, 놓인 객체만 담고 편집 표시는 넣지 않는다.
  */
 import Konva from 'konva'
-import { downloadFile, fileName } from './files'
+import {
+  CANVAS_RANGE,
+  downloadFile,
+  fileName,
+  GRID_RANGE,
+} from './files'
 import { COLORS } from './theme'
 import type { Project } from './types'
 
@@ -13,6 +18,14 @@ export interface ExportOptions {
   grid: boolean
   scale: 1 | 2
 }
+
+/** 그림에 긋는 격자선의 상한. 파일이 허용하는 가장 촘촘한 도면의 선 수다. */
+const MAX_GRID_LINES = 2 * (CANVAS_RANGE.max / GRID_RANGE.min + 1)
+
+const gridLineCount = ({ canvas, gridSize }: Project) =>
+  Math.floor(canvas.width / gridSize) +
+  Math.floor(canvas.height / gridSize) +
+  2
 
 /** 도면 안의 격자. 선이 번지지 않게 픽셀 가운데에 긋는다. */
 function gridLines({ canvas, gridSize }: Project): Konva.Line[] {
@@ -60,16 +73,20 @@ function render(
   return image
 }
 
-/** 그림을 만들지 못하면 false다. */
+/** 내려받았으면 null, 아니면 사용자에게 알릴 말이다. */
 export async function downloadImage(
   project: Project,
   options: ExportOptions,
-): Promise<boolean> {
+): Promise<string | null> {
+  const drawsGrid = options.grid && !options.transparent
+  if (drawsGrid && !(gridLineCount(project) <= MAX_GRID_LINES)) {
+    return '격자선이 너무 많아 내보낼 수 없습니다. 격자를 끄고 내보내세요.'
+  }
   const image = render(project, options)
   const blob = await new Promise<Blob | null>((resolve) =>
     image.toBlob(resolve, 'image/png'),
   )
-  if (!blob) return false
+  if (!blob) return '그림을 만들지 못했습니다.'
   downloadFile(blob, fileName(project.name, 'png'))
-  return true
+  return null
 }

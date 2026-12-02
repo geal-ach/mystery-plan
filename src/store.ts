@@ -21,7 +21,7 @@ import type {
   Tool,
   View,
 } from './types'
-import { DEFAULT_PROJECT_NAME } from './files'
+import { DEFAULT_PROJECT_NAME, MAX_OBJECTS } from './files'
 import { fitView, zoomAt } from './view'
 
 const HISTORY_LIMIT = 100
@@ -77,7 +77,8 @@ interface EditorState extends DocumentSnapshot {
    * recipe는 기존 값을 직접 수정하지 않고 새 값을 돌려줘야 한다.
    */
   commit: (recipe: (doc: DocumentSnapshot) => Partial<DocumentSnapshot>) => void
-  addObject: (object: PlanObject) => void
+  /** 상한에 닿아 더하지 못하면 false다. */
+  addObject: (object: PlanObject) => boolean
   moveObjects: (ids: string[], delta: Point) => void
   removeObjects: (ids: string[]) => void
   resizeObject: (id: string, box: Box) => void
@@ -144,6 +145,13 @@ const CLEARED = {
   panelShift: 0,
 } as const
 
+/** 객체를 count개 더할 수 있는지. 상한을 넘으면 알리고 false다. */
+const hasRoom = (objects: PlanObject[], count: number) => {
+  if (objects.length + count <= MAX_OBJECTS) return true
+  window.alert(`물건은 ${MAX_OBJECTS}개까지 놓을 수 있습니다.`)
+  return false
+}
+
 export const useEditorStore = create<EditorState>()((set, get) => ({
   project: newProject(),
   objects: [],
@@ -178,8 +186,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       }
     }),
 
-  addObject: (object) =>
-    get().commit(({ objects }) => ({ objects: [...objects, object] })),
+  addObject: (object) => {
+    if (!hasRoom(get().objects, 1)) return false
+    get().commit(({ objects }) => ({ objects: [...objects, object] }))
+    return true
+  },
 
   // 바뀌는 것이 없으면 히스토리에 쌓지 않는다. 함께 한 동작은 한 건이다.
   moveObjects: (ids, delta) => {
@@ -233,7 +244,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   duplicateSelected: () => {
     const { objects, selectedIds, project, commit, setTool } = get()
     const targets = objects.filter((object) => selectedIds.includes(object.id))
-    if (!targets.length) return
+    if (!targets.length || !hasRoom(objects, targets.length)) return
     const offset = { x: project.gridSize, y: project.gridSize }
     const copies = cloneObjects(targets, offset, project.canvas)
     commit(() => ({ objects: [...objects, ...copies] }))
@@ -249,7 +260,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
   paste: (at) => {
     const { clipboard, objects, project, snapMode, commit, setTool } = get()
-    if (!clipboard.length) return
+    if (!clipboard.length || !hasRoom(objects, clipboard.length)) return
     const { canvas, gridSize } = project
     const copies = pasteObjects(
       clipboard,

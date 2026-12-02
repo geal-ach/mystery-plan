@@ -17,12 +17,12 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 
   const download = async () => {
     const { project } = useEditorStore.getState()
-    const done = await downloadImage(project, {
+    const error = await downloadImage(project, {
       transparent,
       grid,
       scale,
     })
-    if (!done) window.alert('그림을 만들지 못했습니다.')
+    if (error) window.alert(error)
     onClose()
   }
 

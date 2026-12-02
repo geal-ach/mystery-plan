@@ -147,6 +147,9 @@ function DoorShape({ door }: { door: DoorObject }) {
   )
 }
 
+/** 벽 하나에 그리는 해칭 무늬의 상한. 넘는 부분은 무늬 없이 둔다. */
+const MAX_HATCH = 500
+
 /** 벽 띠 안쪽에 그리는 재료 해칭. 벽을 따라가는 좌표계에서 띠 영역으로 자른다. */
 function WallHatch({ wall }: { wall: WallObject }) {
   const [a, b] = wall.points
@@ -157,7 +160,7 @@ function WallHatch({ wall }: { wall: WallObject }) {
 
   if (wall.material === 'brick') {
     // 45도 사선을 20px 간격으로
-    for (let s = -2 * half; s < length; s += 20) {
+    for (let s = -2 * half; s < length && parts.length < MAX_HATCH; s += 20) {
       parts.push(
         <Line key={s} points={[s, -half, s + 2 * half, half]} {...style} />,
       )
@@ -165,9 +168,13 @@ function WallHatch({ wall }: { wall: WallObject }) {
   } else if (wall.material === 'concrete') {
     // 20px 격자로 어긋나게 찍은 점. 띠 안에 완전히 들어오는 줄만 쓴다.
     const rows = Math.floor((half - 1) / 20)
-    for (let row = -rows; row <= rows; row++) {
+    for (let row = -rows; row <= rows && parts.length < MAX_HATCH; row++) {
       const shift = Math.abs(row) % 2 ? 10 : 0
-      for (let x = 10 + shift; x < length - 1; x += 20) {
+      for (
+        let x = 10 + shift;
+        x < length - 1 && parts.length < MAX_HATCH;
+        x += 20
+      ) {
         parts.push(
           <Circle
             key={`${row}:${x}`}
@@ -182,7 +189,7 @@ function WallHatch({ wall }: { wall: WallObject }) {
   } else if (wall.material === 'block') {
     // 가운데 가로선과 40px 간격의 세로 줄눈
     parts.push(<Line key="c" points={[0, 0, length, 0]} {...style} />)
-    for (let x = 40; x < length; x += 40) {
+    for (let x = 40; x < length && parts.length < MAX_HATCH; x += 40) {
       parts.push(<Line key={x} points={[x, -half, x, half]} {...style} />)
     }
   }

@@ -44,6 +44,7 @@ import {
   stepFor,
   translateObject,
 } from '../objects'
+import { MAX_POLYGON_POINTS } from '../files'
 import { libraryItem } from '../library'
 import { useEditorStore } from '../store'
 import type { FurnitureObject, PlanObject, Point } from '../types'
@@ -277,8 +278,8 @@ export function useCanvasInteraction(
   const finishPolygon = useCallback(() => {
     const object = createPolygon(polygonRef.current)
     if (!object) return
-    setPolygon([])
-    useEditorStore.getState().addObject(object)
+    // 더하지 못하면 그리던 점을 남겨 둔다.
+    if (useEditorStore.getState().addObject(object)) setPolygon([])
   }, [polygonRef, setPolygon])
 
   const addVertex = (screen: Point) => {
@@ -296,6 +297,8 @@ export function useCanvasInteraction(
       }
       if (samePoint(point, first) || samePoint(point, points.at(-1)!)) return
     }
+    // 상한에 닿으면 더 찍지 않는다. 첫 점을 누르거나 Enter로 닫을 수 있다.
+    if (points.length >= MAX_POLYGON_POINTS) return
     setPolygon([...points, point])
   }
 
