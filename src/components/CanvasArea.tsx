@@ -32,11 +32,13 @@ export function CanvasArea() {
 
   useLayoutEffect(() => {
     const container = containerRef.current!
+    const workspace = container.parentElement!
+    const sizeOf = (element: HTMLElement) => ({
+      width: element.clientWidth,
+      height: element.clientHeight,
+    })
     const measure = () =>
-      resizeViewport({
-        width: container.clientWidth,
-        height: container.clientHeight,
-      })
+      resizeViewport(sizeOf(container), sizeOf(workspace))
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(container)

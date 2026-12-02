@@ -114,19 +114,11 @@ const carpet = (width: number, height: number): SymbolPart[] => [
   inner(8, 8, width - 16, height - 16), // 안쪽 테두리
 ]
 
-/** 위에서 본 지붕. 가운데 능선의 양 끝에서 모서리로 사선을 긋는다. */
-const roof = (width: number, height: number, inset: number): SymbolPart[] => {
-  const middle = height / 2
-  const right = width - inset
-  return [
-    outline(width, height),
-    line(inset, middle, right, middle), // 능선
-    line(inset, middle, 0, 0),
-    line(inset, middle, 0, height),
-    line(right, middle, width, 0),
-    line(right, middle, width, height),
-  ]
-}
+/** 위에서 본 지붕. 양끝에서 inset만큼 들어온 가운데 능선을 긋는다. */
+const roof = (width: number, height: number, inset: number): SymbolPart[] => [
+  outline(width, height),
+  line(inset, height / 2, width - inset, height / 2), // 능선
+]
 
 /** 정자의 육각 꼭짓점. 위에서부터 시계 방향이다. */
 const GAZEBO_CORNERS: [number, number][] = [
@@ -137,6 +129,51 @@ const GAZEBO_CORNERS: [number, number][] = [
   [14, 118],
   [14, 42],
 ]
+
+/** 바깥 윤곽 원. x, y는 중심 */
+const disc = (x: number, y: number, radius: number): SymbolPart => ({
+  shape: 'circle',
+  x,
+  y,
+  radius,
+  ...body,
+})
+
+/** 위에서 본 나무. 수관 가운데에서 가지가 뻗고 줄기를 점으로 찍는다. */
+const tree = (
+  center: number,
+  crown: number,
+  trunk: number,
+  branches: [number, number][],
+): SymbolPart[] => [
+  disc(center, center, crown),
+  ...branches.map(([x, y]) => line(center, center, x, y)),
+  dot(center, center, trunk),
+]
+
+/** 풀 두 가닥. x, y는 왼쪽 가닥의 아래 끝 */
+const tuft = (x: number, y: number): SymbolPart[] => [
+  line(x, y, x + 4, y - 6),
+  line(x + 6, y, x + 10, y - 6),
+]
+
+/** 선 색으로 채운 자동차 바퀴 */
+const wheel = (x: number, y: number): SymbolPart => ({
+  shape: 'rect',
+  x,
+  y,
+  width: 20,
+  height: 8,
+  ...body,
+  fill: COLORS.line,
+})
+
+/** 윤곽선 없이 채움만 있는 면. 이어 붙여도 경계선이 생기지 않는다. */
+const surface = (width: number, height: number): SymbolPart => ({
+  ...outline(width, height),
+  strokeWidth: 0,
+  fill: COLORS.fill,
+})
 
 /** 부품은 적힌 순서대로 겹쳐 그린다. */
 export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
@@ -157,11 +194,169 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(75, 20, 75, 80), // 좌석 구분
     line(125, 20, 125, 80),
   ],
-  tree_big: [
-    { shape: 'circle', x: 80, y: 80, radius: 76, ...body }, // 수관
-    { shape: 'circle', x: 80, y: 80, radius: 50, ...detail },
-    // 줄기
-    { shape: 'circle', x: 80, y: 80, radius: 9, ...detail, fill: COLORS.fill },
+  tree_big: tree(80, 76, 4, [
+    [80, 28],
+    [35, 54],
+    [35, 106],
+    [80, 132],
+    [125, 106],
+    [125, 54],
+  ]),
+  tree_small: tree(40, 37, 3, [
+    [40, 16],
+    [19, 28],
+    [24, 55],
+    [56, 55],
+    [61, 28],
+  ]),
+  shrub: [
+    // 물결 윤곽
+    {
+      shape: 'polygon',
+      points: [
+        [6, 16],
+        [13, 6],
+        [25, 9],
+        [33, 3],
+        [45, 8],
+        [53, 4],
+        [65, 8],
+        [74, 14],
+        [72, 25],
+        [63, 32],
+        [51, 29],
+        [42, 35],
+        [30, 30],
+        [19, 34],
+        [9, 27],
+      ].flat(),
+      ...body,
+    },
+    // 안쪽 물결
+    line(28, 20, 36, 15),
+    line(36, 15, 46, 19),
+    line(46, 19, 54, 16),
+  ],
+  flower_bed: [
+    outline(160, 60),
+    inner(6, 6, 148, 48), // 안쪽 테두리
+    // 꽃
+    dot(24, 30, 2.5),
+    dot(53, 19, 2.5),
+    dot(82, 37, 2.5),
+    dot(111, 19, 2.5),
+    dot(140, 30, 2.5),
+  ],
+  grass: [
+    surface(200, 120),
+    ...[
+      [24, 36],
+      [74, 28],
+      [124, 40],
+      [168, 30],
+      [44, 88],
+      [98, 96],
+      [148, 84],
+      [182, 92],
+    ].flatMap(([x, y]) => tuft(x, y)),
+  ],
+  road: [
+    surface(240, 80),
+    // 양끝은 열어 두어 이어 붙이면 한 줄이 된다.
+    edge(0, 0, 240, 0),
+    edge(0, 80, 240, 80),
+    // 가운데 점선
+    ...[16, 64, 112, 160, 208].map((x) => line(x, 40, x + 24, 40)),
+  ],
+  sidewalk: [
+    surface(200, 40),
+    // 양끝은 열어 두어 이어 붙이면 한 줄이 된다. 선은 모두 세부선이다.
+    line(0, 0, 200, 0),
+    line(0, 40, 200, 40),
+    line(0, 20, 200, 20),
+    // 세로 줄눈은 행마다 엇갈린다.
+    // 위쪽 행은 끝을 열어 두어 이음매에서도 50 간격이 이어진다.
+    ...[25, 75, 125, 175].map((x) => line(x, 0, x, 20)),
+    // 아래쪽 행은 양끝을 닫는다.
+    ...[0, 50, 100, 150, 200].map((x) => line(x, 20, x, 40)),
+  ],
+  // 앞이 오른쪽
+  car: [
+    { shape: 'rect', x: 2, y: 8, width: 176, height: 64, radius: 12, ...body },
+    inner(54, 15, 66, 50, 7), // 지붕
+    wheel(24, 2),
+    wheel(136, 2),
+    wheel(24, 70),
+    wheel(136, 70),
+    line(48, 13, 48, 67), // 지붕 앞뒤의 유리 선
+    line(126, 13, 126, 67),
+  ],
+  // 앞이 오른쪽
+  bicycle: [
+    // 위에서 본 납작한 바퀴
+    { shape: 'ellipse', x: 14, y: 14, radiusX: 11, radiusY: 4, ...detail },
+    { shape: 'ellipse', x: 62, y: 14, radiusX: 11, radiusY: 4, ...detail },
+    edge(14, 14, 62, 14), // 프레임
+    // 안장
+    {
+      shape: 'rect',
+      x: 24,
+      y: 10,
+      width: 9,
+      height: 8,
+      radius: 2,
+      ...body,
+      fill: COLORS.line,
+    },
+    line(62, 5, 62, 23), // 핸들 바
+  ],
+  // 열린 쪽이 위
+  parking: [
+    edge(0, 0, 0, 200),
+    edge(0, 200, 120, 200),
+    edge(120, 200, 120, 0),
+    inner(25, 182, 70, 10), // 바퀴 멈춤턱
+  ],
+  curb: [
+    // 가로줄이 상자의 위아래 끝이라, 상자를 붙이면 선이 닿는다.
+    line(0, 0, 200, 0),
+    line(0, 20, 200, 20),
+    ...[0, 50, 100, 150, 200].map((x) => line(x, 0, x, 20)), // 돌 나눔
+  ],
+  // 위에서 본 등. 원 안의 십자와 가운데 점
+  street_lamp: [
+    disc(15, 15, 7),
+    line(15, 9, 15, 21), // 십자
+    line(9, 15, 21, 15),
+    dot(15, 15, 1.5),
+  ],
+  utility_pole: [
+    edge(0, 10, 20, 10), // 가로대. 기둥이 위에 겹친다.
+    disc(10, 10, 5.5),
+    dot(10, 10, 1.5),
+  ],
+  bench: [
+    outline(120, 40),
+    { ...inner(0, 0, 120, 10), fill: COLORS.fill }, // 등받이 띠
+    line(0, 23, 120, 23), // 살 나눔
+    line(0, 33, 120, 33),
+  ],
+  // 카메라가 오른쪽을 본다.
+  cctv: [
+    dot(6, 18, 3), // 기둥
+    line(6, 18, 14, 18), // 팔
+    { shape: 'rect', x: 14, y: 13, width: 16, height: 10, ...body },
+    line(30, 18, 35, 18), // 렌즈
+  ],
+  trash_can: [
+    { shape: 'rect', x: 3, y: 3, width: 30, height: 30, radius: 4, ...body },
+    inner(10, 10, 16, 16), // 안쪽 테두리
+    dot(18, 18, 2),
+  ],
+  mailbox: [
+    outline(40, 30, 6),
+    { ...inner(8, 6, 24, 5), fill: COLORS.line }, // 투입구
+    inner(8, 17, 24, 8), // 문 테두리
   ],
   // 머리쪽이 위
   bed_single: [
@@ -174,6 +369,8 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   wardrobe: [
     outline(120, 60),
     line(60, 0, 60, 60), // 문짝 나눔
+    dot(55, 30, 1.5), // 손잡이
+    dot(65, 30, 1.5),
   ],
   nightstand: [
     outline(40, 40),
@@ -259,13 +456,17 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     inner(32, 13, 56, 34), // 개수대
     tap(60, 6),
   ],
-  // 큰 버너가 왼쪽
+  // 가장 큰 버너가 오른쪽 아래
   cooktop: [
     outline(120, 60),
-    ring(36, 30, 13),
-    ring(36, 30, 6),
-    ring(86, 30, 10),
-    ring(86, 30, 4),
+    ring(30, 17, 8),
+    ring(30, 17, 3.5),
+    ring(30, 43, 6.5),
+    ring(30, 43, 3),
+    ring(88, 17, 6.5),
+    ring(88, 17, 3),
+    ring(88, 43, 10),
+    ring(88, 43, 4.5),
   ],
   dining_4: [outline(120, 80, 4)],
   dining_6: [outline(180, 90, 4)],
@@ -298,7 +499,6 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   house: roof(320, 240, 40),
   warehouse: [
     outline(240, 160),
-    inner(105, 10, 30, 20), // 환기창
     line(75, 140, 165, 140), // 양쪽으로 열리는 문
     line(120, 140, 120, 160), // 문짝 나눔
     line(75, 140, 75, 160), // 문 양옆
@@ -311,7 +511,8 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(10, 24, 230, 24),
     line(10, 36, 230, 36),
   ],
-  annex: roof(200, 160, 30),
+  // 주택과 구분되게 능선이 세로다.
+  annex: [outline(200, 160), line(100, 30, 100, 130)],
   gazebo: [
     { shape: 'polygon', points: GAZEBO_CORNERS.flat(), ...body },
     ...GAZEBO_CORNERS.map(([x, y]) => line(80, 80, x, y)),

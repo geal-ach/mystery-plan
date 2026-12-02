@@ -94,11 +94,13 @@ function shapeFromDrag(
 
 /** 화면 좌표를 현재 보기와 스냅 설정에 따른 도면 입력 지점으로 바꾼다. */
 function inputPointAt(screen: Point): Point {
-  const { view, project, snapMode, libraryItemId } = useEditorStore.getState()
+  const { view, project, snapMode, libraryItemId, tool } =
+    useEditorStore.getState()
   return toInputPoint(
     screenToDrawing(screen, view),
     project.canvas,
-    stepFor(snapMode, project.gridSize, libraryItemId),
+    // 라이브러리 물건은 놓을 때 스냅하므로 지점은 제한만 한다.
+    tool === 'object' ? null : stepFor(snapMode, project.gridSize, libraryItemId),
   )
 }
 
@@ -191,6 +193,8 @@ export function useCanvasInteraction(
     if (tool === 'select') {
       const node = e.target.findAncestor('.plan-object', true)
       if (node) {
+        // 속성 단은 누르고 있는 동안 바뀌지 않으므로 선택보다 먼저 알린다.
+        useEditorStore.getState().setInteracting(true)
         select(node.id())
         setGesture({
           kind: 'move',
@@ -548,7 +552,7 @@ export function useCanvasInteraction(
     toInputPoint(
       screenToDrawing(screen, view),
       project.canvas,
-      step,
+      tool === 'object' ? null : step,
     )
   const cursorPoint = pointer && previewPoint(pointer)
 

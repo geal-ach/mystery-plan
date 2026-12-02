@@ -2,10 +2,9 @@
 import {
   boundingBox,
   canClosePolygon,
-  clamp,
   samePoint,
   snapStep,
-  snapTo,
+  toMoveDelta,
   type Box,
 } from './geometry'
 import {
@@ -143,8 +142,8 @@ export function createWindow(
 }
 
 /**
- * 배치 지점을 중심으로 영역을 잡은 뒤, 이동할 때처럼 왼쪽 위 모서리를
- * 스냅 간격에 맞추고, 영역 전체를 도면 안으로 제한한다.
+ * 배치 지점(스냅 전)을 중심으로 영역을 잡은 뒤, 이동할 때와 같은 규칙으로
+ * 영역 전체를 도면 안으로 제한하고 스냅 간격이나 도면 끝에 맞춘다.
  * 방향 90과 270에서는 너비와 높이가 바뀐다.
  */
 export function createFurniture(
@@ -156,14 +155,19 @@ export function createFurniture(
   const turned = isVertical(direction)
   const width = turned ? item.height : item.width
   const height = turned ? item.width : item.height
-  const corner = (value: number, size: number, limit: number) =>
-    clamp(step === null ? value : snapTo(value, step), 0, limit - size)
+  // at은 스냅하지 않은 배치 지점이다. 이동과 같은 규칙으로 모서리를 잡는다.
+  const { x, y } = toMoveDelta(
+    { x: 0, y: 0, width, height },
+    { x: at.x - width / 2, y: at.y - height / 2 },
+    canvas,
+    step,
+  )
   return {
     id,
     type: 'furniture',
     symbol: item.id,
-    x: corner(at.x - width / 2, width, canvas.width),
-    y: corner(at.y - height / 2, height, canvas.height),
+    x,
+    y,
     width,
     height,
     rotation: direction,
@@ -210,14 +214,14 @@ export function placerFor({
 
 /**
  * 물건을 놓거나 옮길 때의 스냅 간격. itemId는 라이브러리 물건이 아니면 null이다.
- * 경계 물건은 이어 붙이므로 스냅이 켜져 있으면 늘 0.25격자에 맞춘다.
+ * 이어 붙이는 물건(fineSnap)은 스냅이 켜져 있으면 늘 0.25격자에 맞춘다.
  */
 export function stepFor(
   mode: SnapMode,
   gridSize: number,
   itemId: LibraryItemId | null,
 ) {
-  const fine = itemId !== null && libraryItem(itemId).category === '경계'
+  const fine = itemId !== null && libraryItem(itemId).fineSnap
   return snapStep(fine && mode !== 'off' ? 'quarter' : mode, gridSize)
 }
 

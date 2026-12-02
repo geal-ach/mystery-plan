@@ -12,6 +12,8 @@ interface ItemFields {
     | '건물 및 시설'
     | '경계'
     | '식생'
+    | '도로 및 교통'
+    | '시설물'
   /** 소속 팩. 'modern'은 현대 기본이다. */
   pack: 'modern'
   /** 방향 0일 때의 크기(도면 px) */
@@ -19,23 +21,25 @@ interface ItemFields {
   height: number
   /** 반전하면 모양이 달라지는 물건인지(F키) */
   flippable: boolean
-  /** 카펫·건물처럼 바닥을 차지하는 영역형인지. 다른 물건보다 아래에 그린다. */
+  /** 카펫·건물·잔디·도로처럼 바닥을 차지하는 영역형인지. 다른 물건보다 아래에 그린다. */
   area: boolean
   /**
    * 눌러서 고를 수 있는 영역의 높이. 정하면 기호의 빈틈까지 너비 전체가
    * 판정 영역이 되고, 물건의 세로 가운데에 맞춘다.
    */
   hitHeight?: number
+  /** 이어 붙이는 물건인지. 스냅이 켜져 있으면 늘 0.25격자에 맞춘다. */
+  fineSnap?: boolean
 }
 
 /**
- * 경계 물건의 상자 높이. 0.5격자와 같아 모서리에서 이어진다.
+ * 경계 물건과 연석의 상자 높이. 0.5격자와 같아 모서리에서 이어진다.
  * 그림이 더 얇으면 가운데에 그려 가운데 선이 서로 맞는다.
  */
 const BOUNDARY_HEIGHT = 20
 
-/** 얇은 경계 물건의 판정 높이. 본체 위아래로 조금 벗어나도 선택된다. */
-const BOUNDARY_HIT_HEIGHT = 24
+/** 경계·연석 같은 얇은 물건의 판정 높이. 본체 위아래로 조금 벗어나도 선택된다. */
+const THIN_HIT_HEIGHT = 24
 
 const ITEMS = [
   {
@@ -378,7 +382,8 @@ const ITEMS = [
     height: BOUNDARY_HEIGHT,
     flippable: false,
     area: false,
-    hitHeight: BOUNDARY_HIT_HEIGHT,
+    hitHeight: THIN_HIT_HEIGHT,
+    fineSnap: true,
   },
   {
     id: 'wood_fence',
@@ -389,7 +394,8 @@ const ITEMS = [
     height: BOUNDARY_HEIGHT,
     flippable: false,
     area: false,
-    hitHeight: BOUNDARY_HIT_HEIGHT,
+    hitHeight: THIN_HIT_HEIGHT,
+    fineSnap: true,
   },
   {
     id: 'main_gate',
@@ -400,7 +406,8 @@ const ITEMS = [
     height: BOUNDARY_HEIGHT,
     flippable: false,
     area: false,
-    hitHeight: BOUNDARY_HIT_HEIGHT,
+    hitHeight: THIN_HIT_HEIGHT,
+    fineSnap: true,
   },
   {
     id: 'iron_gate',
@@ -411,7 +418,8 @@ const ITEMS = [
     height: BOUNDARY_HEIGHT,
     flippable: false,
     area: false,
-    hitHeight: BOUNDARY_HIT_HEIGHT,
+    hitHeight: THIN_HIT_HEIGHT,
+    fineSnap: true,
   },
   {
     id: 'tree_big',
@@ -423,6 +431,173 @@ const ITEMS = [
     flippable: false,
     area: false,
   },
+  {
+    id: 'tree_small',
+    name: '작은 나무',
+    category: '식생',
+    pack: 'modern',
+    width: 80,
+    height: 80,
+    flippable: false,
+    area: false,
+  },
+  {
+    id: 'shrub',
+    name: '관목',
+    category: '식생',
+    pack: 'modern',
+    width: 80,
+    height: 40,
+    flippable: false,
+    area: false,
+  },
+  {
+    id: 'flower_bed',
+    name: '화단',
+    category: '식생',
+    pack: 'modern',
+    width: 160,
+    height: 60,
+    flippable: false,
+    area: false,
+  },
+  {
+    id: 'grass',
+    name: '잔디 영역',
+    category: '식생',
+    pack: 'modern',
+    width: 200,
+    height: 120,
+    flippable: false,
+    area: true,
+  },
+  {
+    id: 'road',
+    name: '도로',
+    category: '도로 및 교통',
+    pack: 'modern',
+    width: 240,
+    height: 80,
+    flippable: false,
+    area: true,
+  },
+  {
+    id: 'sidewalk',
+    name: '보행로',
+    category: '도로 및 교통',
+    pack: 'modern',
+    width: 200,
+    height: 40,
+    flippable: false,
+    area: true,
+    fineSnap: true,
+  },
+  {
+    id: 'car',
+    name: '자동차',
+    category: '도로 및 교통',
+    pack: 'modern',
+    width: 180,
+    height: 80,
+    flippable: false,
+    area: false,
+  },
+  {
+    id: 'bicycle',
+    name: '자전거',
+    category: '도로 및 교통',
+    pack: 'modern',
+    width: 76,
+    height: 28,
+    flippable: false,
+    area: false,
+    hitHeight: 28,
+  },
+  {
+    id: 'parking',
+    name: '주차 공간',
+    category: '도로 및 교통',
+    pack: 'modern',
+    width: 120,
+    height: 200,
+    flippable: false,
+    area: true,
+    hitHeight: 200,
+  },
+  {
+    id: 'curb',
+    name: '연석',
+    category: '도로 및 교통',
+    pack: 'modern',
+    width: 200,
+    height: BOUNDARY_HEIGHT,
+    flippable: false,
+    area: false,
+    hitHeight: THIN_HIT_HEIGHT,
+    fineSnap: true,
+  },
+  {
+    id: 'street_lamp',
+    name: '가로등',
+    category: '시설물',
+    pack: 'modern',
+    width: 30,
+    height: 30,
+    flippable: false,
+    area: false,
+    hitHeight: 30,
+  },
+  {
+    id: 'utility_pole',
+    name: '전봇대',
+    category: '시설물',
+    pack: 'modern',
+    width: 20,
+    height: 20,
+    flippable: false,
+    area: false,
+  },
+  {
+    id: 'bench',
+    name: '벤치',
+    category: '시설물',
+    pack: 'modern',
+    width: 120,
+    height: 40,
+    flippable: false,
+    area: false,
+  },
+  {
+    id: 'cctv',
+    name: 'CCTV',
+    category: '시설물',
+    pack: 'modern',
+    width: 36,
+    height: 24,
+    flippable: false,
+    area: false,
+    hitHeight: 24,
+  },
+  {
+    id: 'trash_can',
+    name: '쓰레기통',
+    category: '시설물',
+    pack: 'modern',
+    width: 36,
+    height: 36,
+    flippable: false,
+    area: false,
+  },
+  {
+    id: 'mailbox',
+    name: '우체통',
+    category: '시설물',
+    pack: 'modern',
+    width: 40,
+    height: 30,
+    flippable: false,
+    area: false,
+  },
 ] as const satisfies readonly ItemFields[]
 
 export type LibraryItemId = (typeof ITEMS)[number]['id']
@@ -430,6 +605,8 @@ export type LibraryItemId = (typeof ITEMS)[number]['id']
 export interface LibraryItem extends ItemFields {
   id: LibraryItemId
 }
+
+export type LibraryCategory = ItemFields['category']
 
 export const LIBRARY: readonly LibraryItem[] = ITEMS
 

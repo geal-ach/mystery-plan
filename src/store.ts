@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { LibraryItemId } from './library'
+import type { LibraryCategory, LibraryItemId } from './library'
 import { translateObject } from './objects'
 import type {
   DocumentSnapshot,
@@ -32,6 +32,8 @@ interface EditorState extends DocumentSnapshot {
   tool: Tool
   /** object 도구로 놓을 라이브러리 물건. 다른 도구에서는 null이다. */
   libraryItemId: LibraryItemId | null
+  /** 라이브러리에서 접어 둔 분류. 저장하지 않는다. */
+  collapsedCategories: LibraryCategory[]
   gridVisible: boolean
   snapMode: SnapMode
   placementDirection: PlacementDirection
@@ -43,6 +45,10 @@ interface EditorState extends DocumentSnapshot {
   interacting: boolean
   /** 캔버스 영역의 화면 크기 */
   viewport: Size
+  /** 캔버스와 속성 단을 합친 영역의 크기. 속성 단을 접고 펴도 그대로다. */
+  workspace: Size
+  /** 속성 단을 펼칠 때 물건이 가려져 도면을 왼쪽으로 민 만큼 */
+  panelShift: number
 
   /**
    * 문서(project, objects)를 바꾸는 유일한 통로.
@@ -59,6 +65,7 @@ interface EditorState extends DocumentSnapshot {
   setTool: (tool: Exclude<Tool, 'object'>) => void
   /** 물건을 고르고 object 도구로 바꾼다. */
   selectLibraryItem: (id: LibraryItemId) => void
+  toggleCategory: (category: LibraryCategory) => void
   toggleGrid: () => void
   cycleSnap: () => void
   rotatePlacement: () => void
@@ -66,7 +73,7 @@ interface EditorState extends DocumentSnapshot {
   select: (id: string | null) => void
   zoom: (anchor: Point, factor: number) => void
   pan: (dx: number, dy: number) => void
-  resizeViewport: (size: Size) => void
+  resizeViewport: (size: Size, workspace: Size) => void
   fitToView: () => void
 }
 
@@ -79,6 +86,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   objects: [],
   tool: 'select',
   libraryItemId: null,
+  collapsedCategories: [],
   gridVisible: true,
   snapMode: 'full',
   placementDirection: 0,
@@ -88,6 +96,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   view: { scale: 1, x: 0, y: 0 },
   interacting: false,
   viewport: { width: 0, height: 0 },
+  workspace: { width: 0, height: 0 },
+  panelShift: 0,
 
   commit: (recipe) =>
     set((state) => {
@@ -157,6 +167,13 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         : { tool: 'object', libraryItemId: id, ...NEW_PLACEMENT },
     ),
 
+  toggleCategory: (category) =>
+    set(({ collapsedCategories }) => ({
+      collapsedCategories: collapsedCategories.includes(category)
+        ? collapsedCategories.filter((c) => c !== category)
+        : [...collapsedCategories, category],
+    })),
+
   toggleGrid: () => set((state) => ({ gridVisible: !state.gridVisible })),
 
   cycleSnap: () => set((state) => ({ snapMode: NEXT_SNAP[state.snapMode] })),
@@ -180,20 +197,46 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       view: { ...view, x: view.x + dx, y: view.y + dy },
     })),
 
-  // 처음 크기가 정해질 때는 도면을 맞추고, 이후에는 화면 중심을 유지한다.
-  resizeViewport: (size) =>
+  // 처음 크기가 정해질 때는 도면을 맞추고, 창 크기가 바뀌면 화면 중심을
+  // 유지한다. 속성 단을 펼칠 때 고른 물건이 가려지면 그만큼만 도면을 왼쪽으로
+  // 밀고, 접으면 밀었던 만큼만 되돌린다. 배율은 그대로다.
+  resizeViewport: (size, workspace) =>
     set((state) => {
       if (size.width === 0 || size.height === 0) return {}
-      const prev = state.viewport
-      const view =
-        prev.width === 0
-          ? fitView(state.project.canvas, size)
-          : {
-              ...state.view,
-              x: state.view.x + (size.width - prev.width) / 2,
-              y: state.view.y + (size.height - prev.height) / 2,
-            }
-      return { viewport: size, view }
+      const prev = state.workspace
+      // 전체 영역의 변화 없이 캔버스 폭만 달라진 만큼이 속성 단의 폭이다.
+      const resized = workspace.width - prev.width
+      const panel = size.width - state.viewport.width - resized
+      if (state.viewport.width === 0) {
+        return {
+          viewport: size,
+          workspace,
+          view: fitView(state.project.canvas, size),
+          panelShift: 0,
+        }
+      }
+      let x = state.view.x + resized / 2
+      let panelShift = state.panelShift
+      if (panel < 0) {
+        // 펼칠 때: 고른 물건이 가려질 때만, 보이게 할 만큼만 민다.
+        const selected = state.objects.find((o) => o.id === state.selectedId)
+        if (selected) {
+          const right = (selected.x + selected.width) * state.view.scale + x
+          const push = Math.min(Math.max(right - size.width, 0), -panel)
+          x -= push
+          panelShift += push
+        }
+      } else if (panel > 0) {
+        // 접을 때: 밀었던 만큼만 되돌린다.
+        x += panelShift
+        panelShift = 0
+      }
+      const view = {
+        ...state.view,
+        x,
+        y: state.view.y + (workspace.height - prev.height) / 2,
+      }
+      return { viewport: size, workspace, view, panelShift }
     }),
 
   fitToView: () =>

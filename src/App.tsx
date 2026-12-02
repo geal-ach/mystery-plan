@@ -10,8 +10,10 @@ function App() {
       <TopBar />
       <div className="flex min-h-0 flex-1">
         <ToolPanel />
-        <CanvasArea />
-        <PropertiesPanel />
+        <div className="flex min-w-0 flex-1">
+          <CanvasArea />
+          <PropertiesPanel />
+        </div>
       </div>
       <StatusBar />
     </div>

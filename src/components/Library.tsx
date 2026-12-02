@@ -64,26 +64,65 @@ function Thumbnail({ item }: { item: LibraryItem }) {
   )
 }
 
+/** 접힘 표시. 펼쳐져 있으면 아래를, 접혀 있으면 오른쪽을 가리킨다. */
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      className={`size-3 shrink-0 ${open ? 'rotate-90' : ''}`}
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      aria-hidden="true"
+    >
+      <path d="M4 2l4 4-4 4" />
+    </svg>
+  )
+}
+
 /** 카테고리별 물건 목록. 고르면 object 도구가 된다. */
 export function Library() {
   const selectedId = useEditorStore((s) => s.libraryItemId)
   const selectLibraryItem = useEditorStore((s) => s.selectLibraryItem)
+  const collapsed = useEditorStore((s) => s.collapsedCategories)
+  const toggleCategory = useEditorStore((s) => s.toggleCategory)
 
-  return LIBRARY_CATEGORIES.map((category) => (
-    <section key={category} className="flex flex-col gap-1.5">
-      <h3 className="mt-1.5 text-title font-semibold">{category}</h3>
-      {LIBRARY.filter((item) => item.category === category).map((item) => (
-        <Button
-          key={item.id}
-          title={item.name}
-          className="flex items-center gap-3 text-left"
-          aria-pressed={selectedId === item.id}
-          onClick={() => selectLibraryItem(item.id)}
-        >
-          <Thumbnail item={item} />
-          {item.name}
-        </Button>
-      ))}
-    </section>
-  ))
+  return LIBRARY_CATEGORIES.map((category) => {
+    const open = !collapsed.includes(category)
+    return (
+      <section key={category} className="flex flex-col gap-1.5">
+        <h3 className="mt-1.5 text-title font-semibold">
+          <button
+            type="button"
+            className="flex w-full cursor-pointer items-center justify-between rounded px-1 py-0.5 hover:bg-edge"
+            aria-expanded={open}
+            // 클릭 후 포커스가 남으면 스페이스·Enter가 버튼을 누르게 된다.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => toggleCategory(category)}
+          >
+            {category}
+            <Chevron open={open} />
+          </button>
+        </h3>
+        {open && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {LIBRARY.filter((item) => item.category === category).map(
+              (item) => (
+                <Button
+                  key={item.id}
+                  title={item.name}
+                  className="flex min-w-0 flex-col items-center gap-1 overflow-hidden px-0.5! text-title"
+                  aria-pressed={selectedId === item.id}
+                  onClick={() => selectLibraryItem(item.id)}
+                >
+                  <Thumbnail item={item} />
+                  {item.name}
+                </Button>
+              ),
+            )}
+          </div>
+        )}
+      </section>
+    )
+  })
 }
