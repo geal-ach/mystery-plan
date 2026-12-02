@@ -21,6 +21,7 @@ import type {
   Tool,
   View,
 } from './types'
+import { DEFAULT_PROJECT_NAME } from './files'
 import { fitView, zoomAt } from './view'
 
 const HISTORY_LIMIT = 100
@@ -120,14 +121,31 @@ interface EditorState extends DocumentSnapshot {
   pan: (dx: number, dy: number) => void
   resizeViewport: (size: Size, workspace: Size) => void
   fitToView: () => void
+  /** 도면 이름을 바꾼다. 비우면 기본 이름이다. 실행 취소할 수 있다. */
+  renameProject: (name: string) => void
+  /** 파일에서 읽은 도면으로 바꾼다. 실행 취소하면 이전 도면으로 돌아간다. */
+  openDocument: (doc: DocumentSnapshot) => void
+  /** 빈 도면으로 시작한다. 이름과 이력도 처음 상태가 된다. */
+  newDocument: () => void
 }
 
+const newProject = () => ({
+  name: DEFAULT_PROJECT_NAME,
+  canvas: { width: 1200, height: 900 },
+  gridSize: 40,
+})
+
+/** 도면을 통째로 바꿀 때 함께 버리는 편집 상태 */
+const CLEARED = {
+  tool: 'select',
+  libraryItemId: null,
+  selectedIds: [] as string[],
+  lastPlacedId: null,
+  panelShift: 0,
+} as const
+
 export const useEditorStore = create<EditorState>()((set, get) => ({
-  project: {
-    name: '새 프로젝트',
-    canvas: { width: 1200, height: 900 },
-    gridSize: 40,
-  },
+  project: newProject(),
   objects: [],
   tool: 'select',
   libraryItemId: null,
@@ -425,4 +443,27 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set((state) => ({
       view: fitView(state.project.canvas, state.viewport),
     })),
+
+  renameProject: (name) => {
+    const next = name.trim() || DEFAULT_PROJECT_NAME
+    if (next === get().project.name) return
+    get().commit(({ project }) => ({ project: { ...project, name: next } }))
+  },
+
+  openDocument: (doc) => {
+    get().commit(() => doc)
+    set({ ...CLEARED, ...NEW_PLACEMENT })
+    get().fitToView()
+  },
+
+  newDocument: () => {
+    set({
+      ...CLEARED,
+      ...NEW_PLACEMENT,
+      project: newProject(),
+      objects: [],
+      history: { past: [], future: [] },
+    })
+    get().fitToView()
+  },
 }))

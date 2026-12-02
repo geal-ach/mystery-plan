@@ -601,7 +601,9 @@ export function useCanvasInteraction(
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Shift') setShiftDown(true)
       const target = e.target instanceof Element ? e.target : null
-      if (target?.closest('input, textarea, select, [contenteditable]')) return
+      // 입력 칸과 대화 상자 안의 키는 도면 단축키로 쓰지 않는다.
+      const typing = 'input, textarea, select, [contenteditable], dialog'
+      if (target?.closest(typing)) return
       // 포커스가 있는 버튼에서는 스페이스와 Enter의 기본 동작을 유지한다.
       const onButton = Boolean(target?.closest('button'))
 
