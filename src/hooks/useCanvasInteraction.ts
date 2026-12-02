@@ -29,8 +29,11 @@ import {
   createWall,
   moveBounds,
   placerFor,
+  toolKinds,
+  isGround,
   stepFor,
 } from '../objects'
+import { libraryItem } from '../library'
 import { useEditorStore } from '../store'
 import type { PlanObject, Point } from '../types'
 
@@ -87,9 +90,15 @@ function shapeFromDrag(
   end: Point,
   shift: boolean,
   id?: string,
+  kind = 0,
 ): PlanObject | null {
   if (shape === 'rect') return createRect(start, end, id)
-  return createWall(start, shift ? constrainToAxis(start, end) : end, id)
+  return createWall(
+    start,
+    shift ? constrainToAxis(start, end) : end,
+    id,
+    kind,
+  )
 }
 
 /** 화면 좌표를 현재 보기와 스냅 설정에 따른 도면 입력 지점으로 바꾼다. */
@@ -116,6 +125,31 @@ function moveDeltaAt(object: PlanObject, grab: Point, screen: Point): Point {
       project.gridSize,
       object.type === 'furniture' ? object.symbol : null,
     ),
+  )
+}
+
+/**
+ * 화면 지점이 방금 놓은 객체의 영역 안인지.
+ * 방금 놓은 것이 바닥 층이면 그 위에 다른(바닥이 아닌) 물건을 놓는 일을
+ * 막지 않도록, 바닥 층 위에 바닥 층을 놓을 때만 센다.
+ */
+function pressedJustPlaced(
+  state: ReturnType<typeof useEditorStore.getState>,
+  screen: Point,
+): boolean {
+  const last = state.objects.find((o) => o.id === state.lastPlacedId)
+  if (!last) return false
+  const placingGround =
+    state.tool === 'object' &&
+    state.libraryItemId !== null &&
+    libraryItem(state.libraryItemId).area
+  if (isGround(last) && !placingGround) return false
+  const p = screenToDrawing(screen, state.view)
+  return (
+    p.x >= last.x &&
+    p.x <= last.x + last.width &&
+    p.y >= last.y &&
+    p.y <= last.y + last.height
   )
 }
 
@@ -231,32 +265,46 @@ export function useCanvasInteraction(
     if (!tappedRef.current) return
 
     const state = useEditorStore.getState()
-    const { tool, select, addObject, placementDirection, placementFlipped } =
-      state
+    const {
+      tool,
+      select,
+      addObject,
+      placementDirection,
+      placementFlipped,
+      placementKind,
+    } = state
     if (tool === 'select') {
       select(null)
+      return
+    }
+    const placer = placerFor(state)
+    // 방금 놓은 물건을 누르면 배치하지 않고 그 물건을 선택한다.
+    // 빠른 두 번째 클릭도 막히지 않도록 더블클릭 가드보다 먼저 본다.
+    if (placer && pressedJustPlaced(state, hoverRef.current ?? screen)) {
+      state.setTool('select')
+      select(state.lastPlacedId)
       return
     }
     // 더블클릭의 두 번째 클릭은 점이나 객체를 겹쳐 만들지 않는다.
     if (e.detail > 1) return
     if (tool === 'polygon') addVertex(screen)
-    const placer = placerFor(state)
     if (placer) {
       // click 이벤트의 좌표는 정수로 반올림될 수 있어,
       // 미리보기와 같은 포인터 좌표를 쓴다.
       const at = inputPointAt(hoverRef.current ?? screen)
-      addObject(
-        placer.create(at, {
+      const placed = placer.create(at, {
           direction: placementDirection,
           flipped: placementFlipped,
+          kind: placementKind,
           step: stepFor(
             state.snapMode,
             state.project.gridSize,
             state.libraryItemId,
           ),
           canvas: state.project.canvas,
-        }),
-      )
+        })
+      addObject(placed)
+      useEditorStore.setState({ lastPlacedId: placed.id })
     }
   }
 
@@ -319,6 +367,8 @@ export function useCanvasInteraction(
           current.start,
           inputPointAt(screen),
           e.shiftKey,
+          undefined,
+          useEditorStore.getState().placementKind,
         )
         if (object) addObject(object)
       } else {
@@ -435,6 +485,7 @@ export function useCanvasInteraction(
         removeObject,
         rotatePlacement,
         togglePlacementFlip,
+        cyclePlacementKind,
         setTool,
       } = state
       const placer = placerFor(state)
@@ -482,6 +533,14 @@ export function useCanvasInteraction(
       } else if (e.code === 'KeyR' && plain && placer) {
         e.preventDefault()
         rotatePlacement()
+      } else if (
+        e.code === 'Tab' &&
+        plain &&
+        toolKinds(tool).length > 1 &&
+        !target?.closest('input, textarea, select, [contenteditable]')
+      ) {
+        e.preventDefault()
+        cyclePlacementKind()
       } else if (e.code === 'KeyF' && plain && placer?.flippable) {
         e.preventDefault()
         togglePlacementFlip()
@@ -544,6 +603,7 @@ export function useCanvasInteraction(
   const itemId = useEditorStore((s) => s.libraryItemId)
   const direction = useEditorStore((s) => s.placementDirection)
   const flipped = useEditorStore((s) => s.placementFlipped)
+  const kind = useEditorStore((s) => s.placementKind)
   const objects = useEditorStore((s) => s.objects)
 
   // 미리보기는 포인터와 현재 보기에서 매번 계산한다. (확대 중에도 따라온다)
@@ -566,6 +626,7 @@ export function useCanvasInteraction(
           {
             direction,
             flipped,
+            kind,
             step,
             canvas: project.canvas,
           },
@@ -581,6 +642,7 @@ export function useCanvasInteraction(
           cursorPoint,
           shiftDown,
           'draft',
+          kind,
         )
       : null
 

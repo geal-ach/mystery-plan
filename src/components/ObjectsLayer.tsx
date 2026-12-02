@@ -1,3 +1,5 @@
+import type Konva from 'konva'
+import { useLayoutEffect, useRef } from 'react'
 import { Group, Layer, Rect } from 'react-konva'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
 import { drawOrder } from '../objects'
@@ -47,11 +49,19 @@ export function ObjectsLayer({
   const scale = useEditorStore((s) => s.view.scale)
   const selected = objects.find((object) => object.id === selectedId)
 
+  // Konva는 클릭 판정용 그림(히트 그래프)을 다음 프레임에 다시 그린다.
+  // 물건을 놓고 곧바로 누르면 아직 옛 그림이라 눌러도 잡히지 않으므로,
+  // 객체가 바뀌는 즉시 히트 그래프를 먼저 갱신한다.
+  const layerRef = useRef<Konva.Layer>(null)
+  useLayoutEffect(() => {
+    layerRef.current?.drawHit()
+  }, [objects, scale])
+
   const offsetOf = (id: string) =>
     movePreview?.id === id ? movePreview.delta : NO_OFFSET
 
   return (
-    <Layer>
+    <Layer ref={layerRef}>
       {drawOrder(objects).map((object) => (
         <Group
           key={object.id}

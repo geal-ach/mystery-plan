@@ -14,6 +14,7 @@ import {
   type LibraryItemId,
 } from './library'
 import type {
+  DoorKind,
   DoorObject,
   FurnitureObject,
   ObjectType,
@@ -25,13 +26,45 @@ import type {
   RectObject,
   SnapMode,
   Tool,
+  WallMaterial,
   WallObject,
+  WindowKind,
   WindowObject,
 } from './types'
 
 export const WALL_THICKNESS = 8
-export const DOOR_WIDTH = 80
-export const WINDOW_SIZE = { width: 120, height: 12 }
+
+/** 문 종류. 첫째가 기본이다. width는 문틀 길이, depth는 벽에서 나오는 깊이 */
+export const DOOR_KINDS: {
+  kind: DoorKind
+  name: string
+  width: number
+  depth: number
+}[] = [
+  { kind: 'swing', name: '여닫이', width: 80, depth: 80 },
+  { kind: 'double', name: '쌍여닫이', width: 120, depth: 60 },
+  { kind: 'sliding', name: '미닫이', width: 120, depth: 12 },
+  { kind: 'folding', name: '접문', width: 120, depth: 30 },
+]
+
+/** 벽 재료. 첫째가 기본(지금 그림)이다. */
+export const WALL_MATERIALS: { material: WallMaterial; name: string }[] = [
+  { material: 'plain', name: '기본' },
+  { material: 'brick', name: '벽돌' },
+  { material: 'concrete', name: '콘크리트' },
+  { material: 'block', name: '블록' },
+]
+
+/** 창문 종류. 첫째가 기본(지금 그림)이다. */
+export const WINDOW_KINDS: {
+  kind: WindowKind
+  name: string
+  width: number
+  depth: number
+}[] = [
+  { kind: 'sliding', name: '미닫이', width: 120, depth: 12 },
+  { kind: 'casement', name: '여닫이', width: 120, depth: 12 },
+]
 
 export const TYPE_LABELS: Record<ObjectType, string> = {
   rect: '사각형 영역',
@@ -76,6 +109,7 @@ export function createWall(
   start: Point,
   end: Point,
   id: string = newId(),
+  kind = 0,
 ): WallObject | null {
   if (samePoint(start, end)) return null
   const points = [start, end]
@@ -86,6 +120,7 @@ export function createWall(
     rotation: 0,
     points,
     thickness: WALL_THICKNESS,
+    material: (WALL_MATERIALS[kind] ?? WALL_MATERIALS[0]).material,
   }
 }
 
@@ -98,23 +133,28 @@ const DOOR_ROTATION: Record<PlacementDirection, number> = {
 }
 
 /**
- * 배치 지점은 문틀이 오는 변의 시작점이다. 80×80 상자에서
- * 0·90은 왼쪽 위, 180은 왼쪽 아래, 270은 오른쪽 위가 된다.
+ * 배치 지점은 문틀이 오는 변의 시작점이다. 방향 0에서 문틀은 위쪽 변이고
+ * 문이 아래로 나온다. 종류마다 문틀 길이와 깊이가 다르며, 상자는
+ * 방향 0·180은 너비×깊이, 90·270은 깊이×너비다.
+ * 0·90은 왼쪽 위, 180은 왼쪽 아래, 270은 오른쪽 위가 배치 지점이다.
  */
 export function createDoor(
   at: Point,
-  { direction, flipped }: Placement,
+  { direction, flipped, kind }: Placement,
   id: string = newId(),
 ): DoorObject {
+  const spec = DOOR_KINDS[kind] ?? DOOR_KINDS[0]
+  const vertical = isVertical(direction)
   return {
     id,
     type: 'door',
-    x: direction === 270 ? at.x - DOOR_WIDTH : at.x,
-    y: direction === 180 ? at.y - DOOR_WIDTH : at.y,
-    width: DOOR_WIDTH,
-    height: DOOR_WIDTH,
+    kind: spec.kind,
+    x: direction === 270 ? at.x - spec.depth : at.x,
+    y: direction === 180 ? at.y - spec.depth : at.y,
+    width: vertical ? spec.depth : spec.width,
+    height: vertical ? spec.width : spec.depth,
     rotation: DOOR_ROTATION[direction],
-    doorWidth: DOOR_WIDTH,
+    doorWidth: spec.width,
     openDirection: flipped ? 'right' : 'left',
   }
 }
@@ -126,10 +166,11 @@ export function createDoor(
  */
 export function createWindow(
   at: Point,
-  { direction }: Placement,
+  { direction, kind }: Placement,
   id: string = newId(),
 ): WindowObject {
-  const { width: length, height: depth } = WINDOW_SIZE
+  const spec = WINDOW_KINDS[kind] ?? WINDOW_KINDS[0]
+  const { width: length, depth } = spec
   const across = { x: at.x - depth / 2, width: depth, height: length }
   const along = { y: at.y - depth / 2, width: length, height: depth }
   const box = {
@@ -138,7 +179,7 @@ export function createWindow(
     180: { x: at.x - length, ...along },
     270: { y: at.y - length, ...across },
   }[direction]
-  return { id, type: 'window', ...box, rotation: direction }
+  return { id, type: 'window', kind: spec.kind, ...box, rotation: direction }
 }
 
 /**
@@ -180,11 +221,21 @@ export interface Placer {
   create: (at: Point, placement: Placement, id?: string) => PlanObject
   /** 반전하면 모양이 달라지는 객체인지(F키) */
   flippable: boolean
+  /** 종류 이름. 둘 이상이면 Tab으로 순환한다. */
+  kinds: string[]
 }
 
 const TOOL_PLACERS: Partial<Record<Tool, Placer>> = {
-  door: { create: createDoor, flippable: true },
-  window: { create: createWindow, flippable: false },
+  door: {
+    create: createDoor,
+    flippable: true,
+    kinds: DOOR_KINDS.map((k) => k.name),
+  },
+  window: {
+    create: createWindow,
+    flippable: false,
+    kinds: WINDOW_KINDS.map((k) => k.name),
+  },
 }
 
 const ITEM_PLACERS = new Map<LibraryItemId, Placer>(
@@ -193,9 +244,19 @@ const ITEM_PLACERS = new Map<LibraryItemId, Placer>(
     {
       create: (at, placement, id) => createFurniture(item, at, placement, id),
       flippable: item.flippable,
+      kinds: [],
     },
   ]),
 )
+
+/** 지금 도구의 종류(재료) 이름. 문·창문·벽 말고는 비어 있다. */
+export const toolKinds = (tool: Tool): string[] =>
+  tool === 'wall'
+    ? WALL_MATERIALS.map((m) => m.name)
+    : (TOOL_PLACERS[tool]?.kinds ?? [])
+
+/** 지금 도구의 종류 개수. 종류가 없는 도구는 1이다. */
+export const kindCount = (tool: Tool) => toolKinds(tool).length || 1
 
 /**
  * 지금 도구로 놓는 객체. 배치 도구가 아니면 undefined다.
@@ -228,7 +289,7 @@ export function stepFor(
 export const isVertical = (rotation: number) => rotation % 180 === 90
 
 /** 바닥 층: 사각형·다각형 영역과 영역형 물건 */
-const isGround = (object: PlanObject) =>
+export const isGround = (object: PlanObject) =>
   object.type === 'rect' ||
   object.type === 'polygon' ||
   (object.type === 'furniture' && libraryItem(object.symbol).area)

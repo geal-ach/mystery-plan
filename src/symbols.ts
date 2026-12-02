@@ -99,6 +99,13 @@ const edge = (x1: number, y1: number, x2: number, y2: number): SymbolPart => ({
   strokeWidth: OUTLINE_WIDTH,
 })
 
+/** 식탁 세트의 의자 한 줄. 36×30 네모에 등받이 줄 하나 */
+const chairRow = (xs: number[], y: number, top: boolean): SymbolPart[] =>
+  xs.flatMap((x) => [
+    inner(x, y, 36, 30),
+    line(x, top ? y + 7 : y + 23, x + 36, top ? y + 7 : y + 23),
+  ])
+
 /** 경계 물건의 기둥 */
 const post = (
   x: number,
@@ -310,6 +317,52 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     },
     line(62, 5, 62, 23), // 핸들 바
   ],
+  // 작은 원을 흩뿌린 바닥. 테두리가 없어 이어 붙여도 이음매가 보이지 않는다.
+  // 잔디의 점 무늬와 달리 속이 빈 원이다.
+  gravel_path: [
+    surface(200, 120),
+    ...[
+      [14, 8, 3],
+      [43, 16, 2],
+      [81, 7, 3],
+      [112, 7, 2.5],
+      [143, 7, 2.5],
+      [176, 13, 2],
+      [19, 37, 2],
+      [51, 35, 2],
+      [76, 40, 2.5],
+      [115, 36, 3],
+      [147, 40, 2],
+      [177, 37, 2],
+      [15, 61, 2],
+      [51, 61, 2.5],
+      [86, 59, 2.5],
+      [116, 65, 2.5],
+      [147, 64, 3],
+      [188, 55, 2.5],
+      [17, 89, 3],
+      [49, 85, 2],
+      [77, 83, 2.5],
+      [111, 84, 2],
+      [157, 79, 3],
+      [185, 89, 2.5],
+      [14, 106, 2.5],
+      [51, 107, 2],
+      [90, 108, 3],
+      [110, 111, 2.5],
+      [152, 114, 2.5],
+      [180, 107, 3],
+    ].map(([x, y, r]) => ring(x, y, r)),
+  ],
+  // 레일 두 줄과 침목. 양끝을 열어 두면 이어 붙여도 20 간격이 이어진다.
+  railway: [
+    surface(200, 60),
+    ...[10, 30, 50, 70, 90, 110, 130, 150, 170, 190].map((x) =>
+      line(x, 3, x, 57),
+    ),
+    edge(0, 12, 200, 12),
+    edge(0, 48, 200, 48),
+  ],
   // 열린 쪽이 위
   parking: [
     edge(0, 0, 0, 200),
@@ -323,13 +376,58 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(0, 20, 200, 20),
     ...[0, 50, 100, 150, 200].map((x) => line(x, 0, x, 20)), // 돌 나눔
   ],
-  // 위에서 본 등. 원 안의 십자와 가운데 점
+  // 기둥 점에서 팔이 뻗어 타원 머리로 이어지는 도로 등 기호
   street_lamp: [
-    disc(15, 15, 7),
-    line(15, 9, 15, 21), // 십자
-    line(9, 15, 21, 15),
-    dot(15, 15, 1.5),
+    dot(5, 15, 2.5),
+    edge(5, 15, 19, 15), // 팔
+    {
+      shape: 'ellipse',
+      x: 23,
+      y: 15,
+      radiusX: 7,
+      radiusY: 4,
+      strokeWidth: OUTLINE_WIDTH,
+    },
   ],
+  // 디딤판 줄이 20px 간격이고, 오름 방향 화살표가 아래에서 위로 간다.
+  straight_stairs: [
+    outline(100, 200),
+    line(0, 20, 100, 20),
+    line(0, 40, 100, 40),
+    line(0, 60, 100, 60),
+    line(0, 80, 100, 80),
+    line(0, 100, 100, 100),
+    line(0, 120, 100, 120),
+    line(0, 140, 100, 140),
+    line(0, 160, 100, 160),
+    line(0, 180, 100, 180),
+    edge(50, 180, 50, 30),
+    edge(50, 30, 41, 46),
+    edge(50, 30, 59, 46),
+  ],
+  // 중심 기둥에서 30도 간격으로 디딤판이 뻗는다.
+  spiral_stairs: [
+    { shape: 'circle', x: 80, y: 80, radius: 78, ...body },
+    ...Array.from({ length: 12 }, (_, i) => {
+      const angle = (i * Math.PI) / 6
+      return line(
+        80,
+        80,
+        80 + 78 * Math.cos(angle),
+        80 + 78 * Math.sin(angle),
+      )
+    }),
+    dot(80, 80, 6),
+  ],
+  // 대각선 X와 아래쪽 문 표시
+  elevator: [
+    outline(120, 120),
+    line(0, 0, 120, 120),
+    line(120, 0, 0, 120),
+    edge(30, 108, 90, 108),
+  ],
+  pillar_square: [{ ...outline(40, 40), fill: COLORS.line }],
+  pillar_round: [{ ...disc(20, 20, 20), fill: COLORS.line }],
   utility_pole: [
     edge(0, 10, 20, 10), // 가로대. 기둥이 위에 겹친다.
     disc(10, 10, 5.5),
@@ -412,9 +510,8 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   ],
   shower: [
     outline(80, 80),
-    line(0, 0, 80, 80),
-    line(80, 0, 0, 80),
-    // 배수구. 대각선이 만나는 곳을 덮는다.
+    { ...ring(14, 14, 6), strokeWidth: OUTLINE_WIDTH }, // 모서리 샤워기
+    // 가운데 배수구
     {
       shape: 'circle',
       x: 40,
@@ -449,7 +546,7 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   carpet_s: carpet(120, 80),
   carpet: carpet(160, 120),
   carpet_l: carpet(240, 160),
-  fridge: [outline(70, 70), line(0, 70, 70, 0)],
+  fridge: [outline(70, 70), line(0, 20, 70, 20)], // 위쪽 냉동실 나눔
   // 개수대가 가운데, 수도꼭지가 위
   kitchen_sink: [
     outline(120, 60),
@@ -470,6 +567,17 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   ],
   dining_4: [outline(120, 80, 4)],
   dining_6: [outline(180, 90, 4)],
+  // 위아래로 의자가 붙은 식탁. 등받이는 식탁에서 먼 쪽 변 안쪽에 둔다.
+  dining_set_4: [
+    { ...inner(0, 30, 120, 80, 4), ...body },
+    ...chairRow([12, 72], 0, true),
+    ...chairRow([12, 72], 110, false),
+  ],
+  dining_set_6: [
+    { ...inner(0, 30, 180, 90, 4), ...body },
+    ...chairRow([12, 72, 132], 0, true),
+    ...chairRow([12, 72, 132], 120, false),
+  ],
   // 서랍통이 왼쪽
   office_desk: [
     outline(140, 70),

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { LibraryCategory, LibraryItemId } from './library'
-import { translateObject } from './objects'
+import { kindCount, translateObject } from './objects'
 import type {
   DocumentSnapshot,
   PlacementDirection,
@@ -26,6 +26,7 @@ const NEXT_SNAP: Record<SnapMode, SnapMode> = {
 const NEW_PLACEMENT = {
   placementDirection: 0,
   placementFlipped: false,
+  placementKind: 0,
 } as const
 
 interface EditorState extends DocumentSnapshot {
@@ -38,6 +39,8 @@ interface EditorState extends DocumentSnapshot {
   snapMode: SnapMode
   placementDirection: PlacementDirection
   placementFlipped: boolean
+  /** 문·창문 종류 번호 */
+  placementKind: number
   selectedId: string | null
   history: { past: DocumentSnapshot[]; future: DocumentSnapshot[] }
   view: View
@@ -47,6 +50,8 @@ interface EditorState extends DocumentSnapshot {
   viewport: Size
   /** 캔버스와 속성 단을 합친 영역의 크기. 속성 단을 접고 펴도 그대로다. */
   workspace: Size
+  /** 배치 도구로 방금 놓은 객체. 그 객체를 누르면 배치가 아니라 선택이 된다. */
+  lastPlacedId: string | null
   /** 속성 단을 펼칠 때 물건이 가려져 도면을 왼쪽으로 민 만큼 */
   panelShift: number
 
@@ -70,6 +75,7 @@ interface EditorState extends DocumentSnapshot {
   cycleSnap: () => void
   rotatePlacement: () => void
   togglePlacementFlip: () => void
+  cyclePlacementKind: () => void
   select: (id: string | null) => void
   zoom: (anchor: Point, factor: number) => void
   pan: (dx: number, dy: number) => void
@@ -91,6 +97,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   snapMode: 'full',
   placementDirection: 0,
   placementFlipped: false,
+  placementKind: 0,
   selectedId: null,
   history: { past: [], future: [] },
   view: { scale: 1, x: 0, y: 0 },
@@ -98,6 +105,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   viewport: { width: 0, height: 0 },
   workspace: { width: 0, height: 0 },
   panelShift: 0,
+  lastPlacedId: null,
 
   commit: (recipe) =>
     set((state) => {
@@ -157,14 +165,19 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set((state) =>
       tool === state.tool
         ? {}
-        : { tool, libraryItemId: null, ...NEW_PLACEMENT },
+        : { tool, libraryItemId: null, lastPlacedId: null, ...NEW_PLACEMENT },
     ),
 
   selectLibraryItem: (id) =>
     set((state) =>
       id === state.libraryItemId
         ? {}
-        : { tool: 'object', libraryItemId: id, ...NEW_PLACEMENT },
+        : {
+            tool: 'object',
+            libraryItemId: id,
+            lastPlacedId: null,
+            ...NEW_PLACEMENT,
+          },
     ),
 
   toggleCategory: (category) =>
@@ -186,6 +199,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
   togglePlacementFlip: () =>
     set((state) => ({ placementFlipped: !state.placementFlipped })),
+
+  cyclePlacementKind: () =>
+    set((state) => ({
+      placementKind: (state.placementKind + 1) % kindCount(state.tool),
+    })),
 
   select: (id) => set({ selectedId: id }),
 

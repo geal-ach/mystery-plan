@@ -1,4 +1,4 @@
-import { objectLabel, placerFor } from '../objects'
+import { objectLabel, placerFor, toolKinds } from '../objects'
 import { useEditorStore } from '../store'
 import type { SnapMode } from '../types'
 import { Button } from './Button'
@@ -21,9 +21,11 @@ export function StatusBar() {
   const toggleGrid = useEditorStore((s) => s.toggleGrid)
   const snapMode = useEditorStore((s) => s.snapMode)
   const cycleSnap = useEditorStore((s) => s.cycleSnap)
+  const tool = useEditorStore((s) => s.tool)
   const placer = useEditorStore(placerFor)
   const placementDirection = useEditorStore((s) => s.placementDirection)
   const placementFlipped = useEditorStore((s) => s.placementFlipped)
+  const placementKind = useEditorStore((s) => s.placementKind)
 
   return (
     <footer className="flex h-9 shrink-0 items-center gap-4 overflow-x-auto whitespace-nowrap border-t border-edge bg-panel px-3">
@@ -38,6 +40,11 @@ export function StatusBar() {
       <Button className="py-0.5" onClick={cycleSnap}>
         {SNAP_LABELS[snapMode]}
       </Button>
+      {toolKinds(tool).length > 1 && (
+        <span>
+          {tool === 'wall' ? '재료' : '종류'} {toolKinds(tool)[placementKind]}
+        </span>
+      )}
       {placer && <span>배치 방향 {placementDirection}°</span>}
       {placer?.flippable && placementFlipped && <span>반전 켜짐</span>}
       <span className="ml-auto">

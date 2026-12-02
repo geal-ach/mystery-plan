@@ -28,6 +28,8 @@ export interface Placement {
   flipped: boolean
   /** 현재 스냅 간격(px). 스냅이 꺼져 있으면 null이다. */
   step: number | null
+  /** 문·창문의 종류 번호(Tab으로 순환). 종류가 없는 도구에서는 0이다. */
+  kind: number
   /** 도면 크기. 라이브러리 물건은 이 안에만 놓인다. */
   canvas: Size
 }
@@ -61,17 +63,26 @@ export interface PolygonObject extends BaseObject<'polygon'> {
   points: Point[]
 }
 
+export type WallMaterial = 'plain' | 'brick' | 'concrete' | 'block'
+
 export interface WallObject extends BaseObject<'wall'> {
   points: Point[]
   thickness: number
+  material: WallMaterial
 }
 
+export type DoorKind = 'swing' | 'double' | 'sliding' | 'folding'
+export type WindowKind = 'sliding' | 'casement'
+
 export interface DoorObject extends BaseObject<'door'> {
+  kind: DoorKind
   doorWidth: number
   openDirection: 'left' | 'right'
 }
 
-export type WindowObject = BaseObject<'window'>
+export interface WindowObject extends BaseObject<'window'> {
+  kind: WindowKind
+}
 
 /** 라이브러리에서 놓은 물건. 가구뿐 아니라 식생 같은 실외 물건도 포함한다. */
 export interface FurnitureObject extends BaseObject<'furniture'> {
