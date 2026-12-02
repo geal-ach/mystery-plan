@@ -59,6 +59,57 @@ export function toInputPoint(
   return { x: axis(point.x, canvas.width), y: axis(point.y, canvas.height) }
 }
 
+/** 붙을 수 있는 세로선들의 x와 가로선들의 y */
+export interface SnapLines {
+  x: number[]
+  y: number[]
+}
+
+/** 붙임 스냅의 대상과, 붙는 거리(도면 px) */
+export interface Attach {
+  targets: SnapLines
+  threshold: number
+}
+
+/** 한 축에서 영역의 시작 변, 중앙선, 끝 변 */
+export const axisLines = (start: number, size: number) => [
+  start,
+  start + size / 2,
+  start + size,
+]
+
+/**
+ * moving의 선 하나를 targets의 선에 맞추는 가장 작은 이동량.
+ * threshold 안에 맞출 것이 없으면 null이다.
+ */
+export function attachOffset(
+  moving: number[],
+  targets: number[],
+  threshold: number,
+): number | null {
+  let best: number | null = null
+  for (const from of moving) {
+    for (const to of targets) {
+      const offset = to - from
+      const size = Math.abs(offset)
+      if (size <= threshold && (best === null || size < Math.abs(best))) {
+        best = offset
+      }
+    }
+  }
+  return best
+}
+
+/** moving 가운데 대상 선과 겹친 선. 안내선을 긋는 자리다. */
+export function alignedLines(moving: SnapLines, targets: SnapLines): SnapLines {
+  const on = (values: number[], lines: number[]) => [
+    ...new Set(
+      values.filter((v) => lines.some((line) => Math.abs(line - v) < 1e-6)),
+    ),
+  ]
+  return { x: on(moving.x, targets.x), y: on(moving.y, targets.y) }
+}
+
 /**
  * 객체를 옮길 이동량.
  * 경계 상자가 도면 밖으로 나가지 않게 제한하며,
@@ -114,3 +165,114 @@ export function boundingBox(points: Point[]): Box {
 /** 서로 다른 꼭짓점이 3개 이상이어야 다각형이 된다. */
 export const canClosePolygon = (points: Point[]) =>
   new Set(points.map((p) => `${p.x},${p.y}`)).size >= 3
+
+/** 크기를 바꿀 때 끄는 손잡이. -1은 왼쪽·위, 1은 오른쪽·아래, 0은 그 축을 두지 않는다. */
+export interface ResizeHandle {
+  dx: -1 | 0 | 1
+  dy: -1 | 0 | 1
+}
+
+export const MIN_SIZE = 10
+
+/**
+ * 손잡이를 delta만큼 끌었을 때의 영역. 반대쪽 변은 제자리에 둔다.
+ * 끄는 변은 스냅 간격의 배수(또는 도면 끝)에 맞추고 도면 밖으로 나가지 않는다.
+ * keepRatio면 원래 비율을 지키며, 더 많이 끈 축에 스냅을 건다.
+ * attach가 있으면 끄는 변이 대상 선에도 붙고, 격자와 함께 걸리면
+ * 더 가까운 쪽을 택한다.
+ */
+export function resizeBox(
+  box: Box,
+  { dx, dy }: ResizeHandle,
+  delta: Point,
+  canvas: Size,
+  step: number | null,
+  keepRatio: boolean,
+  attach?: Attach,
+): Box {
+  const sizeAlong = (
+    start: number,
+    size: number,
+    dir: number,
+    moved: number,
+    limit: number,
+    targets: number[],
+  ) => {
+    if (dir === 0 || moved === 0) return size
+    const fixed = dir > 0 ? start : start + size
+    const low = dir > 0 ? fixed + MIN_SIZE : 0
+    const high = dir > 0 ? limit : fixed - MIN_SIZE
+    const aim = clamp((dir > 0 ? start + size : start) + moved, low, high)
+    const offset = attach
+      ? attachOffset([aim], targets, attach.threshold)
+      : null
+    const attached =
+      offset !== null && aim + offset >= low && aim + offset <= high
+        ? aim + offset
+        : null
+
+    const first = step === null ? 0 : Math.ceil(low / step) * step
+    const last = step === null ? 0 : Math.floor(high / step) * step
+    if (step === null || first > last) {
+      return Math.abs((attached ?? aim) - fixed)
+    }
+    const onGrid = clamp(snapTo(aim, step), first, last)
+    const grid = gridOrEdge(aim, onGrid, dir > 0 ? limit : 0)
+    const closer =
+      attached !== null && Math.abs(attached - aim) <= Math.abs(grid - aim)
+    return Math.abs((closer ? attached : grid) - fixed)
+  }
+
+  let width = sizeAlong(
+    box.x,
+    box.width,
+    dx,
+    delta.x,
+    canvas.width,
+    attach?.targets.x ?? [],
+  )
+  let height = sizeAlong(
+    box.y,
+    box.height,
+    dy,
+    delta.y,
+    canvas.height,
+    attach?.targets.y ?? [],
+  )
+
+  if (keepRatio) {
+    const byWidth =
+      dy === 0 ||
+      (dx !== 0 &&
+        Math.abs(delta.x) / box.width >= Math.abs(delta.y) / box.height)
+    // 고정한 변(또는 가운데)에서 도면 끝까지 늘릴 수 있는 길이
+    const room = (start: number, size: number, dir: number, limit: number) => {
+      if (dir > 0) return limit - start
+      if (dir < 0) return start + size
+      const center = start + size / 2
+      return 2 * Math.min(center, limit - center)
+    }
+    const scale = clamp(
+      byWidth ? width / box.width : height / box.height,
+      Math.max(MIN_SIZE / box.width, MIN_SIZE / box.height),
+      Math.min(
+        room(box.x, box.width, dx, canvas.width) / box.width,
+        room(box.y, box.height, dy, canvas.height) / box.height,
+      ),
+    )
+    width = box.width * scale
+    height = box.height * scale
+  }
+
+  const origin = (start: number, size: number, next: number, dir: number) => {
+    if (dir > 0) return start
+    if (dir < 0) return start + size - next
+    return start + (size - next) / 2
+  }
+  return {
+    x: origin(box.x, box.width, width, dx),
+    y: origin(box.y, box.height, height, dy),
+    width,
+    height,
+  }
+}

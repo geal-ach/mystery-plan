@@ -1,11 +1,17 @@
 /** 도면 객체의 생성과 변형. 모양이 성립하지 않으면 null을 돌려준다. */
 import {
+  attachOffset,
+  axisLines,
   boundingBox,
   canClosePolygon,
+  clamp,
+  MIN_SIZE,
   samePoint,
   snapStep,
   toMoveDelta,
+  type Attach,
   type Box,
+  type SnapLines,
 } from './geometry'
 import {
   LIBRARY,
@@ -24,15 +30,30 @@ import type {
   Point,
   PolygonObject,
   RectObject,
+  Size,
   SnapMode,
   Tool,
   WallMaterial,
   WallObject,
   WindowKind,
   WindowObject,
+  WindowOpenState,
 } from './types'
+import { SYMBOLS } from './symbols'
+import { COLORS } from './theme'
 
 export const WALL_THICKNESS = 8
+
+/** 속성 단에서 넣을 수 있는 범위 */
+export const WALL_THICKNESS_RANGE = { min: 4, max: 40 }
+export const DOOR_WIDTH_RANGE = { min: 40, max: 200 }
+
+/** 창문 열림 상태. 첫째가 기본이다. */
+export const WINDOW_OPEN_STATES: { state: WindowOpenState; name: string }[] = [
+  { state: 'closed', name: '닫힘' },
+  { state: 'ajar', name: '약간 열림' },
+  { state: 'one', name: '한쪽 열림' },
+]
 
 /** 문 종류. 첫째가 기본이다. width는 문틀 길이, depth는 벽에서 나오는 깊이 */
 export const DOOR_KINDS: {
@@ -75,12 +96,15 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
   furniture: '가구',
 }
 
-/** 화면에 보여 줄 객체 이름. 라이브러리 물건은 물건 이름을 쓴다. */
-export const objectLabel = (object: PlanObject) =>
-  object.name ??
-  (object.type === 'furniture'
+/** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
+const defaultLabel = (object: PlanObject) =>
+  object.type === 'furniture'
     ? libraryItem(object.symbol).name
-    : TYPE_LABELS[object.type])
+    : TYPE_LABELS[object.type]
+
+/** 화면에 보여 줄 객체 이름 */
+export const objectLabel = (object: PlanObject) =>
+  object.name ?? defaultLabel(object)
 
 const newId = () => crypto.randomUUID()
 
@@ -179,7 +203,14 @@ export function createWindow(
     180: { x: at.x - length, ...along },
     270: { y: at.y - length, ...across },
   }[direction]
-  return { id, type: 'window', kind: spec.kind, ...box, rotation: direction }
+  return {
+    id,
+    type: 'window',
+    kind: spec.kind,
+    openState: 'closed',
+    ...box,
+    rotation: direction,
+  }
 }
 
 /**
@@ -333,4 +364,452 @@ export function translateObject(object: PlanObject, delta: Point): PlanObject {
     return { ...object, points, ...boundingBox(points) }
   }
   return { ...object, ...move(object) }
+}
+
+/** 놓인 뒤에 돌리거나 뒤집을 수 있는 객체. 사각형·다각형·벽은 모양이 좌표라 제외한다. */
+type Turnable = DoorObject | WindowObject | FurnitureObject
+
+const isTurnable = (object: PlanObject): object is Turnable =>
+  object.type === 'door' ||
+  object.type === 'window' ||
+  object.type === 'furniture'
+
+/** 영역을 도면 안으로 밀어 넣는 데 필요한 한 축의 이동량 */
+const pushInside = (start: number, size: number, limit: number) =>
+  Math.max(-start, Math.min(0, limit - (start + size)))
+
+/**
+ * 중심을 기준으로 시계 방향 90도 돌린다. 돌릴 수 없는 객체는 null이다.
+ * 도면 밖으로 나가면 안으로 밀어 넣는다(창문은 이동할 때처럼 중심선 기준).
+ */
+export function rotateObject(
+  object: PlanObject,
+  canvas: Size,
+): PlanObject | null {
+  if (!isTurnable(object)) return null
+  const { x, y, width, height } = object
+  const turned = {
+    ...object,
+    x: x + (width - height) / 2,
+    y: y + (height - width) / 2,
+    width: height,
+    height: width,
+    rotation: (object.rotation + 90) % 360,
+  }
+  const box = moveBounds(turned)
+  return translateObject(turned, {
+    x: pushInside(box.x, box.width, canvas.width),
+    y: pushInside(box.y, box.height, canvas.height),
+  })
+}
+
+/** 좌우 반전(문은 열림 방향). 반전을 쓰지 않는 객체는 null이다. */
+export function flipObject(object: PlanObject): PlanObject | null {
+  if (object.type === 'door') {
+    const openDirection = object.openDirection === 'left' ? 'right' : 'left'
+    return { ...object, openDirection }
+  }
+  if (object.type === 'furniture' && libraryItem(object.symbol).flippable) {
+    return { ...object, flipped: !object.flipped }
+  }
+  return null
+}
+
+/*
+ * 속성 단의 편집. 놓인 객체 하나를 바꾼 새 객체를 돌려주며,
+ * 바꿀 수 없는 값이면 null이다. 격자 스냅은 걸지 않는다.
+ */
+
+/** 이름을 비우거나 기본 이름과 같게 넣으면 기본 이름으로 돌아간다. */
+export function renameObject(object: PlanObject, name: string): PlanObject {
+  const next = name.trim()
+  return {
+    ...object,
+    name: next && next !== defaultLabel(object) ? next : undefined,
+  }
+}
+
+/** 위치를 바꾼다. 바꾼 축은 도면 안에 남게 밀어 넣는다. */
+export function positionObject(
+  object: PlanObject,
+  axis: 'x' | 'y',
+  value: number,
+  canvas: Size,
+): PlanObject {
+  const along = (amount: number) =>
+    axis === 'x' ? { x: amount, y: 0 } : { x: 0, y: amount }
+  const moved = translateObject(object, along(value - object[axis]))
+  const box = moveBounds(moved)
+  const push =
+    axis === 'x'
+      ? pushInside(box.x, box.width, canvas.width)
+      : pushInside(box.y, box.height, canvas.height)
+  return translateObject(moved, along(push))
+}
+
+/** 크기를 속성 단에서 직접 고칠 수 있는 축인지 */
+export const canSetSize = (object: PlanObject, side: 'width' | 'height') =>
+  // 문의 상자는 폭에서 정해진다. 폭이 0인 축은 늘릴 비율이 없다.
+  object.type !== 'door' && object[side] > 0
+
+/** 왼쪽 위를 두고 크기를 바꾼다. 도면 끝을 넘지 않는다. */
+export function sizeObject(
+  object: PlanObject,
+  side: 'width' | 'height',
+  value: number,
+  canvas: Size,
+): PlanObject | null {
+  if (!canSetSize(object, side)) return null
+  const axis = side === 'width' ? 'x' : 'y'
+  const room = canvas[side] - object[axis]
+  const size = clamp(value, MIN_SIZE, Math.max(MIN_SIZE, room))
+  if (object.type !== 'polygon' && object.type !== 'wall') {
+    return { ...object, [side]: size }
+  }
+  const start = object[axis]
+  const ratio = size / object[side]
+  const points = object.points.map((p) => ({
+    ...p,
+    [axis]: trimError(start + (p[axis] - start) * ratio),
+  }))
+  return { ...object, points, ...boundingBox(points) }
+}
+
+export function setWallThickness(
+  object: PlanObject,
+  value: number,
+): PlanObject | null {
+  if (object.type !== 'wall') return null
+  const { min, max } = WALL_THICKNESS_RANGE
+  return { ...object, thickness: clamp(value, min, max) }
+}
+
+/**
+ * 문 폭을 바꾼다. 문틀이 오는 변은 제자리에 두고, 여닫이와 쌍여닫이는
+ * 깊이도 폭에 맞춰 바뀐다. 도면 밖으로 나가면 밀어 넣는다.
+ */
+export function setDoorWidth(
+  object: PlanObject,
+  value: number,
+  canvas: Size,
+): PlanObject | null {
+  if (object.type !== 'door') return null
+  const { min, max } = DOOR_WIDTH_RANGE
+  const doorWidth = clamp(value, min, max)
+  if (doorWidth === object.doorWidth) return object
+  const spec =
+    DOOR_KINDS.find((k) => k.kind === object.kind) ?? DOOR_KINDS[0]
+  const swings = object.kind === 'swing' || object.kind === 'double'
+  const depth = swings ? (spec.depth * doorWidth) / spec.width : spec.depth
+  const vertical = isVertical(object.rotation)
+  const width = vertical ? depth : doorWidth
+  const height = vertical ? doorWidth : depth
+  // 문틀은 회전 0에서 위, 90에서 오른쪽, 180에서 아래, 270에서 왼쪽 변이다.
+  const x = object.rotation === 90 ? object.x + object.width - width : object.x
+  const y =
+    object.rotation === 180 ? object.y + object.height - height : object.y
+  return {
+    ...object,
+    doorWidth,
+    width,
+    height,
+    x: x + pushInside(x, width, canvas.width),
+    y: y + pushInside(y, height, canvas.height),
+  }
+}
+
+/** 채우기 색을 줄 면이 있는 객체인지. 선으로만 된 객체는 없다. */
+export function isFillable(object: PlanObject): boolean {
+  switch (object.type) {
+    case 'rect':
+    case 'polygon':
+    case 'window':
+      return true
+    case 'wall':
+      return false
+    case 'door':
+      return object.kind === 'sliding'
+    case 'furniture':
+      return SYMBOLS[object.symbol].some(
+        (part) => part.solid || (part.fill && part.fill !== COLORS.line),
+      )
+  }
+}
+
+/**
+ * 객체를 delta만큼 옮긴 복제본. 이름·색·크기·종류 같은 속성은 그대로이고
+ * id만 새로 만든다. 도면 밖으로 나가면 안으로 밀어 넣는다.
+ */
+export function cloneObject(
+  object: PlanObject,
+  delta: Point,
+  canvas: Size,
+): PlanObject {
+  const moved = translateObject({ ...object, id: newId() }, delta)
+  const box = moveBounds(moved)
+  return translateObject(moved, {
+    x: pushInside(box.x, box.width, canvas.width),
+    y: pushInside(box.y, box.height, canvas.height),
+  })
+}
+
+/** 객체가 차지하는 영역. 벽은 두께의 절반만큼 넓다. */
+function reach(object: PlanObject): Box {
+  const half = object.type === 'wall' ? object.thickness / 2 : 0
+  return {
+    x: object.x - half,
+    y: object.y - half,
+    width: object.width + half * 2,
+    height: object.height + half * 2,
+  }
+}
+
+/** 두 점을 모서리로 하는 범위 상자에 닿은 객체의 id */
+export function objectsTouching(
+  objects: PlanObject[],
+  a: Point,
+  b: Point,
+): string[] {
+  const range = boundingBox([a, b])
+  return objects
+    .filter((object) => {
+      const box = reach(object)
+      return (
+        box.x <= range.x + range.width &&
+        box.x + box.width >= range.x &&
+        box.y <= range.y + range.height &&
+        box.y + box.height >= range.y
+      )
+    })
+    .map((object) => object.id)
+}
+
+/** 여러 객체가 도면 안에 남아야 하는 영역을 모두 감싼 영역 */
+const unionBounds = (objects: PlanObject[]): Box =>
+  boundingBox(
+    objects.map(moveBounds).flatMap((b) => [
+      { x: b.x, y: b.y },
+      { x: b.x + b.width, y: b.y + b.height },
+    ]),
+  )
+
+/**
+ * 고른 객체를 함께 옮길 이동량. 끄는 객체(anchor)를 하나를 옮길 때처럼
+ * 맞추고, 함께 옮기는 객체가 도면 밖으로 나가지 않게 줄인다.
+ */
+export function groupMoveDelta(
+  objects: PlanObject[],
+  anchor: PlanObject,
+  raw: Point,
+  canvas: Size,
+  mode: SnapMode,
+  gridSize: number,
+  attach?: Attach,
+): Point {
+  const step = stepFor(
+    mode,
+    gridSize,
+    anchor.type === 'furniture' ? anchor.symbol : null,
+  )
+  const delta = attach
+    ? attachedDelta(anchor, raw, canvas, step, attach)
+    : toMoveDelta(moveBounds(anchor), raw, canvas, step)
+  return toMoveDelta(unionBounds(objects), delta, canvas, null)
+}
+
+/** 함께 복제한다. 서로의 배치가 유지되도록 모두 같은 만큼 옮긴다. */
+export function cloneObjects(
+  objects: PlanObject[],
+  offset: Point,
+  canvas: Size,
+): PlanObject[] {
+  if (!objects.length) return []
+  const box = unionBounds(objects)
+  const delta = {
+    x: offset.x + pushInside(box.x + offset.x, box.width, canvas.width),
+    y: offset.y + pushInside(box.y + offset.y, box.height, canvas.height),
+  }
+  return objects.map((object) => cloneObject(object, delta, canvas))
+}
+
+/**
+ * 복사한 객체들의 가운데를 at에 두고 붙인 복제본. 상대 위치는 그대로이고,
+ * 첫 객체를 놓을 때처럼 지금 스냅 설정에 맞춘다.
+ */
+export function pasteObjects(
+  objects: PlanObject[],
+  at: Point,
+  canvas: Size,
+  mode: SnapMode,
+  gridSize: number,
+): PlanObject[] {
+  if (!objects.length) return []
+  const box = unionBounds(objects)
+  const delta = groupMoveDelta(
+    objects,
+    objects[0],
+    {
+      x: at.x - (box.x + box.width / 2),
+      y: at.y - (box.y + box.height / 2),
+    },
+    canvas,
+    mode,
+    gridSize,
+  )
+  return cloneObjects(objects, delta, canvas)
+}
+
+export type OrderMove = 'front' | 'forward' | 'backward' | 'back'
+
+/**
+ * 같은 층(바닥, 그 위) 안에서 객체의 그리는 순서를 바꾼 목록.
+ * 더 옮길 수 없으면 null이다. 다른 층 객체의 자리는 그대로다.
+ */
+export function reorderObjects(
+  objects: PlanObject[],
+  id: string,
+  move: OrderMove,
+): PlanObject[] | null {
+  const target = objects.find((object) => object.id === id)
+  if (!target) return null
+  const layer = objects.filter((o) => isGround(o) === isGround(target))
+  const from = layer.indexOf(target)
+  const last = layer.length - 1
+  const to = {
+    front: last,
+    forward: Math.min(from + 1, last),
+    backward: Math.max(from - 1, 0),
+    back: 0,
+  }[move]
+  if (to === from) return null
+  const moved = layer.filter((o) => o !== target)
+  moved.splice(to, 0, target)
+  // 그 층이 차지하던 자리에 새 순서대로 다시 채운다.
+  let next = 0
+  return objects.map((o) =>
+    isGround(o) === isGround(target) ? moved[next++] : o,
+  )
+}
+
+/** 영역들의 변과 중앙선. 벽은 상자의 변이 끝점을 지난다. */
+export const snapLines = (boxes: Box[]): SnapLines => ({
+  x: boxes.flatMap((box) => axisLines(box.x, box.width)),
+  y: boxes.flatMap((box) => axisLines(box.y, box.height)),
+})
+
+/**
+ * 움직이는 객체가 붙임에 맞추는 영역. 벽에 대어 놓는 창문은 긴 방향의
+ * 가운데 선, 문은 문틀 변만 맞추고 나머지는 상자 전체를 맞춘다.
+ */
+export function attachBox(object: PlanObject): Box {
+  if (object.type !== 'door') return moveBounds(object)
+  // 문틀은 회전 0에서 위, 90에서 오른쪽, 180에서 아래, 270에서 왼쪽 변이다.
+  const { x, y, width, height, rotation } = object
+  if (rotation === 0) return { x, y, width, height: 0 }
+  if (rotation === 90) return { x: x + width, y, width: 0, height }
+  if (rotation === 180) return { x, y: y + height, width, height: 0 }
+  return { x, y, width: 0, height }
+}
+
+/** 한 축의 붙임 계산에 쓰는 값 */
+interface Side {
+  /** 맞추는 선들 (loose만큼 옮기기 전의 자리) */
+  lines: number[]
+  /** 도면 안에 남아야 하는 영역 */
+  start: number
+  size: number
+  limit: number
+}
+
+const sides = (object: PlanObject, canvas: Size): { x: Side; y: Side } => {
+  const lines = attachBox(object)
+  const bounds = moveBounds(object)
+  return {
+    x: {
+      lines: axisLines(lines.x, lines.width),
+      start: bounds.x,
+      size: bounds.width,
+      limit: canvas.width,
+    },
+    y: {
+      lines: axisLines(lines.y, lines.height),
+      start: bounds.y,
+      size: bounds.height,
+      limit: canvas.height,
+    },
+  }
+}
+
+/**
+ * 격자(onGrid)와 붙임 가운데 목표에 더 가까운 이동량. loose는 스냅하지 않은
+ * 이동량이다. step이 없으면 붙임만 본다.
+ */
+function nearer(
+  side: Side,
+  loose: number,
+  onGrid: number,
+  step: number | null,
+  targets: number[],
+  threshold: number,
+): number {
+  const offset = attachOffset(
+    side.lines.map((line) => line + loose),
+    targets,
+    threshold,
+  )
+  if (offset === null) return onGrid
+  // 도면 밖으로 더 나가게 하는 붙임은 쓰지 않는다.
+  const start = side.start + loose
+  const next = start + offset
+  const outside =
+    next < Math.min(0, start) ||
+    next + side.size > Math.max(side.limit, start + side.size)
+  if (outside) return onGrid
+  const closer = step === null || Math.abs(offset) <= Math.abs(onGrid - loose)
+  return closer ? loose + offset : onGrid
+}
+
+/** 객체를 옮길 때의 이동량. 격자와 붙임 가운데 가까운 쪽이다. */
+function attachedDelta(
+  object: PlanObject,
+  raw: Point,
+  canvas: Size,
+  step: number | null,
+  { targets, threshold }: Attach,
+): Point {
+  const bounds = moveBounds(object)
+  const loose = toMoveDelta(bounds, raw, canvas, null)
+  const onGrid = toMoveDelta(bounds, raw, canvas, step)
+  const side = sides(object, canvas)
+  return {
+    x: nearer(side.x, loose.x, onGrid.x, step, targets.x, threshold),
+    y: nearer(side.y, loose.y, onGrid.y, step, targets.y, threshold),
+  }
+}
+
+/**
+ * 배치할 객체. raw는 스냅하지 않은 지점, snapped는 격자에 맞춘 지점이다.
+ * attach가 있으면 다른 객체의 변·중앙선에도 붙으며, 격자와 함께 걸리면
+ * 가까운 쪽을 택한다.
+ */
+export function placeObject(
+  create: Placer['create'],
+  raw: Point,
+  snapped: Point,
+  placement: Placement,
+  attach: Attach | undefined,
+  id?: string,
+): PlanObject {
+  const onGrid = create(snapped, placement, id)
+  if (!attach) return onGrid
+  const loose = create(raw, { ...placement, step: null }, onGrid.id)
+  const { canvas, step } = placement
+  const { targets, threshold } = attach
+  const side = sides(loose, canvas)
+  const dx = onGrid.x - loose.x
+  const dy = onGrid.y - loose.y
+  return translateObject(loose, {
+    x: nearer(side.x, 0, dx, step, targets.x, threshold),
+    y: nearer(side.y, 0, dy, step, targets.y, threshold),
+  })
 }

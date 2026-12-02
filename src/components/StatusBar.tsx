@@ -13,8 +13,11 @@ const SNAP_LABELS: Record<SnapMode, string> = {
 export function StatusBar() {
   const scale = useEditorStore((s) => s.view.scale)
   const gridSize = useEditorStore((s) => s.project.gridSize)
+  const count = useEditorStore((s) => s.selectedIds.length)
   const selected = useEditorStore((s) =>
-    s.objects.find((object) => object.id === s.selectedId),
+    s.selectedIds.length === 1
+      ? s.objects.find((object) => object.id === s.selectedIds[0])
+      : undefined,
   )
   const fitToView = useEditorStore((s) => s.fitToView)
   const gridVisible = useEditorStore((s) => s.gridVisible)
@@ -48,7 +51,11 @@ export function StatusBar() {
       {placer && <span>배치 방향 {placementDirection}°</span>}
       {placer?.flippable && placementFlipped && <span>반전 켜짐</span>}
       <span className="ml-auto">
-        {selected ? objectLabel(selected) : '선택 없음'}
+        {selected
+          ? objectLabel(selected)
+          : count > 1
+            ? `${count}개 선택`
+            : '선택 없음'}
       </span>
     </footer>
   )

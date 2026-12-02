@@ -1,4 +1,5 @@
-import { Circle, Group, Layer, Line } from 'react-konva'
+import { Circle, Group, Layer, Line, Rect } from 'react-konva'
+import type { Box, SnapLines } from '../geometry'
 import type { PolygonDraft } from '../hooks/useCanvasInteraction'
 import { useEditorStore } from '../store'
 import { COLORS } from '../theme'
@@ -10,11 +11,27 @@ interface PreviewLayerProps {
   polygon: PolygonDraft | null
   /** 커서 위치에 놓일 객체 */
   ghost: PlanObject | null
+  /** 끌고 있는 범위 선택 상자 */
+  selectionBox: Box | null
+  /** 붙임 안내선을 그을 자리 */
+  guides: SnapLines | null
 }
 
 /** 아직 확정하지 않은 도형 */
-export function PreviewLayer({ draft, polygon, ghost }: PreviewLayerProps) {
+export function PreviewLayer({
+  draft,
+  polygon,
+  ghost,
+  selectionBox,
+  guides,
+}: PreviewLayerProps) {
   const scale = useEditorStore((s) => s.view.scale)
+  const canvas = useEditorStore((s) => s.project.canvas)
+  const guideStyle = {
+    name: 'snap-guide',
+    stroke: COLORS.accent,
+    strokeWidth: 1 / scale,
+  }
 
   let polygonShapes = null
   if (polygon) {
@@ -63,6 +80,22 @@ export function PreviewLayer({ draft, polygon, ghost }: PreviewLayerProps) {
           <ObjectShape object={ghost} scale={scale} />
         </Group>
       )}
+      {selectionBox && (
+        <Rect
+          name="range-box"
+          {...selectionBox}
+          stroke={COLORS.subLine}
+          strokeWidth={1 / scale}
+          dash={[4 / scale, 4 / scale]}
+        />
+      )}
+      {/* 도면 끝에서 끝까지 긋는다. */}
+      {guides?.x.map((x) => (
+        <Line key={`x${x}`} points={[x, 0, x, canvas.height]} {...guideStyle} />
+      ))}
+      {guides?.y.map((y) => (
+        <Line key={`y${y}`} points={[0, y, canvas.width, y]} {...guideStyle} />
+      ))}
     </Layer>
   )
 }

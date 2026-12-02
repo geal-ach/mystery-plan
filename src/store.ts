@@ -1,6 +1,16 @@
 import { create } from 'zustand'
+import type { Box } from './geometry'
 import type { LibraryCategory, LibraryItemId } from './library'
-import { kindCount, translateObject } from './objects'
+import {
+  cloneObjects,
+  flipObject,
+  kindCount,
+  pasteObjects,
+  reorderObjects,
+  type OrderMove,
+  rotateObject,
+  translateObject,
+} from './objects'
 import type {
   DocumentSnapshot,
   PlacementDirection,
@@ -37,11 +47,14 @@ interface EditorState extends DocumentSnapshot {
   collapsedCategories: LibraryCategory[]
   gridVisible: boolean
   snapMode: SnapMode
+  /** 다른 객체의 변·중앙선에 달라붙는 스냅 */
+  attachSnap: boolean
   placementDirection: PlacementDirection
   placementFlipped: boolean
   /** 문·창문 종류 번호 */
   placementKind: number
-  selectedId: string | null
+  /** 고른 객체들. 하나만 골랐을 때만 속성과 손잡이가 보인다. */
+  selectedIds: string[]
   history: { past: DocumentSnapshot[]; future: DocumentSnapshot[] }
   view: View
   /** 그리기나 이동이 진행 중인지. 그동안에는 실행 취소를 하지 않는다. */
@@ -52,6 +65,8 @@ interface EditorState extends DocumentSnapshot {
   workspace: Size
   /** 배치 도구로 방금 놓은 객체. 그 객체를 누르면 배치가 아니라 선택이 된다. */
   lastPlacedId: string | null
+  /** 앱 안 복사판. 문서가 아니라서 실행 취소 대상이 아니다. */
+  clipboard: PlanObject[]
   /** 속성 단을 펼칠 때 물건이 가려져 도면을 왼쪽으로 민 만큼 */
   panelShift: number
 
@@ -62,10 +77,29 @@ interface EditorState extends DocumentSnapshot {
    */
   commit: (recipe: (doc: DocumentSnapshot) => Partial<DocumentSnapshot>) => void
   addObject: (object: PlanObject) => void
-  moveObject: (id: string, delta: Point) => void
-  removeObject: (id: string) => void
+  moveObjects: (ids: string[], delta: Point) => void
+  removeObjects: (ids: string[]) => void
+  resizeObject: (id: string, box: Box) => void
+  /** 속성 단의 편집. edit이 null이거나 같은 값을 주면 아무것도 하지 않는다. */
+  editObject: (
+    id: string,
+    edit: (object: PlanObject, canvas: Size) => PlanObject | null,
+  ) => void
+  rotateSelected: () => void
+  /** 고른 객체를 한 번에 바꾼다. null을 준 객체는 그대로다. */
+  changeSelected: (change: (object: PlanObject) => PlanObject | null) => void
+  /** 고른 객체를 격자 한 칸 대각선 자리에 복제하고 복제본을 고른다. */
+  duplicateSelected: () => void
+  copySelected: () => void
+  /** 하나만 골랐을 때 같은 층 안에서 순서를 바꾼다. */
+  reorderSelected: (move: OrderMove) => void
+  /** 복사한 객체를 도면 좌표 at에 붙인다. null이면 도면 가운데다. */
+  paste: (at: Point | null) => void
+  flipSelected: () => void
   /** 문서를 직전 상태로 되돌린다. 히스토리에 새로 쌓지 않는다. */
   undo: () => void
+  /** 실행 취소한 것을 하나 되돌린다. 새 동작을 하면 되돌릴 것이 없어진다. */
+  redo: () => void
   setInteracting: (interacting: boolean) => void
   setTool: (tool: Exclude<Tool, 'object'>) => void
   /** 물건을 고르고 object 도구로 바꾼다. */
@@ -73,10 +107,15 @@ interface EditorState extends DocumentSnapshot {
   toggleCategory: (category: LibraryCategory) => void
   toggleGrid: () => void
   cycleSnap: () => void
+  toggleAttachSnap: () => void
   rotatePlacement: () => void
   togglePlacementFlip: () => void
   cyclePlacementKind: () => void
+  /** 하나만 고른다. null이면 모두 푼다. */
   select: (id: string | null) => void
+  selectMany: (ids: string[]) => void
+  /** 고른 것에 더하거나, 이미 고른 것이면 뺀다. */
+  toggleSelect: (id: string) => void
   zoom: (anchor: Point, factor: number) => void
   pan: (dx: number, dy: number) => void
   resizeViewport: (size: Size, workspace: Size) => void
@@ -95,10 +134,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   collapsedCategories: [],
   gridVisible: true,
   snapMode: 'full',
+  attachSnap: true,
   placementDirection: 0,
   placementFlipped: false,
   placementKind: 0,
-  selectedId: null,
+  selectedIds: [],
   history: { past: [], future: [] },
   view: { scale: 1, x: 0, y: 0 },
   interacting: false,
@@ -106,6 +146,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   workspace: { width: 0, height: 0 },
   panelShift: 0,
   lastPlacedId: null,
+  clipboard: [],
 
   commit: (recipe) =>
     set((state) => {
@@ -122,23 +163,114 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   addObject: (object) =>
     get().commit(({ objects }) => ({ objects: [...objects, object] })),
 
-  // 바뀌는 것이 없으면 히스토리에 쌓지 않는다.
-  moveObject: (id, delta) => {
+  // 바뀌는 것이 없으면 히스토리에 쌓지 않는다. 함께 한 동작은 한 건이다.
+  moveObjects: (ids, delta) => {
     if (delta.x === 0 && delta.y === 0) return
-    if (!get().objects.some((object) => object.id === id)) return
+    if (!get().objects.some((object) => ids.includes(object.id))) return
     get().commit(({ objects }) => ({
       objects: objects.map((object) =>
-        object.id === id ? translateObject(object, delta) : object,
+        ids.includes(object.id) ? translateObject(object, delta) : object,
       ),
     }))
   },
 
-  removeObject: (id) => {
-    if (!get().objects.some((object) => object.id === id)) return
+  removeObjects: (ids) => {
+    if (!get().objects.some((object) => ids.includes(object.id))) return
     get().commit(({ objects }) => ({
-      objects: objects.filter((object) => object.id !== id),
+      objects: objects.filter((object) => !ids.includes(object.id)),
     }))
-    if (get().selectedId === id) set({ selectedId: null })
+    set(({ selectedIds }) => ({
+      selectedIds: selectedIds.filter((id) => !ids.includes(id)),
+    }))
+  },
+
+  // 크기가 그대로면 히스토리에 쌓지 않는다.
+  resizeObject: (id, box) => {
+    const target = get().objects.find((object) => object.id === id)
+    if (target?.type !== 'furniture') return
+    const same =
+      target.x === box.x &&
+      target.y === box.y &&
+      target.width === box.width &&
+      target.height === box.height
+    if (same) return
+    get().commit(({ objects }) => ({
+      objects: objects.map((object) =>
+        object === target ? { ...target, ...box } : object,
+      ),
+    }))
+  },
+
+  // 값이 그대로면 히스토리에 쌓지 않는다.
+  editObject: (id, edit) => {
+    const { objects, project, commit } = get()
+    const target = objects.find((object) => object.id === id)
+    const next = target && edit(target, project.canvas)
+    if (!next || JSON.stringify(next) === JSON.stringify(target)) return
+    commit(() => ({
+      objects: objects.map((object) => (object === target ? next : object)),
+    }))
+  },
+
+  duplicateSelected: () => {
+    const { objects, selectedIds, project, commit, setTool } = get()
+    const targets = objects.filter((object) => selectedIds.includes(object.id))
+    if (!targets.length) return
+    const offset = { x: project.gridSize, y: project.gridSize }
+    const copies = cloneObjects(targets, offset, project.canvas)
+    commit(() => ({ objects: [...objects, ...copies] }))
+    setTool('select')
+    set({ selectedIds: copies.map((copy) => copy.id) })
+  },
+
+  copySelected: () => {
+    const { objects, selectedIds } = get()
+    const targets = objects.filter((object) => selectedIds.includes(object.id))
+    if (targets.length) set({ clipboard: targets })
+  },
+
+  paste: (at) => {
+    const { clipboard, objects, project, snapMode, commit, setTool } = get()
+    if (!clipboard.length) return
+    const { canvas, gridSize } = project
+    const copies = pasteObjects(
+      clipboard,
+      at ?? { x: canvas.width / 2, y: canvas.height / 2 },
+      canvas,
+      snapMode,
+      gridSize,
+    )
+    commit(() => ({ objects: [...objects, ...copies] }))
+    setTool('select')
+    set({ selectedIds: copies.map((copy) => copy.id) })
+  },
+
+  reorderSelected: (move) => {
+    const { objects, selectedIds, commit } = get()
+    if (selectedIds.length !== 1) return
+    const next = reorderObjects(objects, selectedIds[0], move)
+    if (next) commit(() => ({ objects: next }))
+  },
+
+  // 돌리거나 뒤집을 수 없는 객체는 히스토리에 쌓지 않는다.
+  // 각 객체가 자기 중심으로 돈다.
+  rotateSelected: () => {
+    const { project } = get()
+    get().changeSelected((object) => rotateObject(object, project.canvas))
+  },
+
+  flipSelected: () => get().changeSelected(flipObject),
+
+  changeSelected: (change) => {
+    const { objects, selectedIds, commit } = get()
+    let changed = false
+    const next = objects.map((object) => {
+      const result = selectedIds.includes(object.id) && change(object)
+      if (!result) return object
+      changed = true
+      return result
+    })
+    if (changed) commit(() => ({ objects: next }))
   },
 
   undo: () =>
@@ -147,13 +279,32 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       if (!previous || state.interacting) return {}
       const current = { project: state.project, objects: state.objects }
       // 되돌린 상태에 없는 객체는 선택을 푼다.
-      const kept = previous.objects.some((o) => o.id === state.selectedId)
+      const kept = state.selectedIds.filter((id) =>
+        previous.objects.some((o) => o.id === id),
+      )
       return {
         ...previous,
-        selectedId: kept ? state.selectedId : null,
+        selectedIds: kept,
         history: {
           past: state.history.past.slice(0, -1),
           future: [current, ...state.history.future],
+        },
+      }
+    }),
+
+  redo: () =>
+    set((state) => {
+      const [next, ...rest] = state.history.future
+      if (!next || state.interacting) return {}
+      const current = { project: state.project, objects: state.objects }
+      return {
+        ...next,
+        selectedIds: state.selectedIds.filter((id) =>
+          next.objects.some((o) => o.id === id),
+        ),
+        history: {
+          past: [...state.history.past, current],
+          future: rest,
         },
       }
     }),
@@ -191,6 +342,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
   cycleSnap: () => set((state) => ({ snapMode: NEXT_SNAP[state.snapMode] })),
 
+  toggleAttachSnap: () =>
+    set((state) => ({ attachSnap: !state.attachSnap })),
+
   rotatePlacement: () =>
     set((state) => ({
       placementDirection: ((state.placementDirection + 90) %
@@ -205,7 +359,14 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       placementKind: (state.placementKind + 1) % kindCount(state.tool),
     })),
 
-  select: (id) => set({ selectedId: id }),
+  select: (id) => set({ selectedIds: id === null ? [] : [id] }),
+  selectMany: (ids) => set({ selectedIds: ids }),
+  toggleSelect: (id) =>
+    set(({ selectedIds }) => ({
+      selectedIds: selectedIds.includes(id)
+        ? selectedIds.filter((other) => other !== id)
+        : [...selectedIds, id],
+    })),
 
   zoom: (anchor, factor) =>
     set((state) => ({ view: zoomAt(state.view, anchor, factor) })),
@@ -237,9 +398,12 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       let panelShift = state.panelShift
       if (panel < 0) {
         // 펼칠 때: 고른 물건이 가려질 때만, 보이게 할 만큼만 민다.
-        const selected = state.objects.find((o) => o.id === state.selectedId)
-        if (selected) {
-          const right = (selected.x + selected.width) * state.view.scale + x
+        const selected = state.objects.filter((o) =>
+          state.selectedIds.includes(o.id),
+        )
+        if (selected.length) {
+          const edge = Math.max(...selected.map((o) => o.x + o.width))
+          const right = edge * state.view.scale + x
           const push = Math.min(Math.max(right - size.width, 0), -panel)
           x -= push
           panelShift += push

@@ -28,6 +28,9 @@ export function CanvasArea() {
     polygonDraft,
     ghost,
     movePreview,
+    resizePreview,
+    selectionBox,
+    guides,
   } = useCanvasInteraction(containerRef)
 
   useLayoutEffect(() => {
@@ -77,8 +80,17 @@ export function CanvasArea() {
         onWheel={handleWheel}
       >
         <GridLayer />
-        <ObjectsLayer movePreview={movePreview} />
-        <PreviewLayer draft={draft} polygon={polygonDraft} ghost={ghost} />
+        <ObjectsLayer
+          movePreview={movePreview}
+          resizePreview={resizePreview}
+        />
+        <PreviewLayer
+          draft={draft}
+          polygon={polygonDraft}
+          ghost={ghost}
+          selectionBox={selectionBox}
+          guides={guides}
+        />
       </Stage>
     </main>
   )

@@ -13,6 +13,12 @@ export function TopBar() {
     (s) => s.history.past.length > 0 && !s.interacting,
   )
   const undo = useEditorStore((s) => s.undo)
+  const canRedo = useEditorStore(
+    (s) => s.history.future.length > 0 && !s.interacting,
+  )
+  const redo = useEditorStore((s) => s.redo)
+  const attachSnap = useEditorStore((s) => s.attachSnap)
+  const toggleAttachSnap = useEditorStore((s) => s.toggleAttachSnap)
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-4 overflow-x-auto border-b border-edge bg-deep px-3">
@@ -23,6 +29,9 @@ export function TopBar() {
         {projectName}
       </span>
       <div className="ml-auto flex gap-3">
+        <Button aria-pressed={attachSnap} onClick={toggleAttachSnap}>
+          붙임 스냅
+        </Button>
         {ACTION_GROUPS.map((group) => (
           <div key={group[0]} className="flex gap-1">
             {group.map((label) =>
@@ -32,6 +41,15 @@ export function TopBar() {
                   title="실행 취소 · Ctrl+Z"
                   disabled={!canUndo}
                   onClick={undo}
+                >
+                  {label}
+                </Button>
+              ) : label === '다시 실행' ? (
+                <Button
+                  key={label}
+                  title="다시 실행 · Ctrl+Y, Ctrl+Shift+Z"
+                  disabled={!canRedo}
+                  onClick={redo}
                 >
                   {label}
                 </Button>

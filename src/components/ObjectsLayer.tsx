@@ -2,6 +2,7 @@ import type Konva from 'konva'
 import { useLayoutEffect, useRef } from 'react'
 import { Group, Layer, Rect } from 'react-konva'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
+import type { ResizeHandle } from '../geometry'
 import { drawOrder } from '../objects'
 import { useEditorStore } from '../store'
 import { COLORS } from '../theme'
@@ -38,16 +39,61 @@ function SelectionBox({ object, offset, scale }: SelectionBoxProps) {
   )
 }
 
+/** 손잡이의 화면 크기(px) */
+const HANDLE_SIZE = 9
+
+const HANDLES: ResizeHandle[] = [
+  { dx: -1, dy: -1 },
+  { dx: 0, dy: -1 },
+  { dx: 1, dy: -1 },
+  { dx: -1, dy: 0 },
+  { dx: 1, dy: 0 },
+  { dx: -1, dy: 1 },
+  { dx: 0, dy: 1 },
+  { dx: 1, dy: 1 },
+]
+
+/** 선택 상자의 모서리와 변에 두는 크기 손잡이 */
+function ResizeHandles({ object, offset, scale }: SelectionBoxProps) {
+  const gap = SELECTION_GAP / scale
+  const size = HANDLE_SIZE / scale
+  const along = (start: number, length: number, dir: number) =>
+    start + length / 2 + dir * (length / 2 + gap)
+
+  return HANDLES.map((handle) => (
+    <Rect
+      key={`${handle.dx},${handle.dy}`}
+      name="resize-handle"
+      resizeHandle={handle}
+      x={along(object.x + offset.x, object.width, handle.dx) - size / 2}
+      y={along(object.y + offset.y, object.height, handle.dy) - size / 2}
+      width={size}
+      height={size}
+      fill={COLORS.background}
+      stroke={COLORS.line}
+      strokeWidth={1 / scale}
+    />
+  ))
+}
+
 /** 그리기 순서대로 객체를 그리고 선택 상자를 맨 위에 둔다. */
 export function ObjectsLayer({
   movePreview,
+  resizePreview,
 }: {
   movePreview: MovePreview | null
+  resizePreview: PlanObject | null
 }) {
-  const objects = useEditorStore((s) => s.objects)
-  const selectedId = useEditorStore((s) => s.selectedId)
+  const stored = useEditorStore((s) => s.objects)
+  const tool = useEditorStore((s) => s.tool)
+  // 크기를 바꾸는 중에는 그 객체만 바뀐 크기로 그린다.
+  const objects = resizePreview
+    ? stored.map((o) => (o.id === resizePreview.id ? resizePreview : o))
+    : stored
+  const selectedIds = useEditorStore((s) => s.selectedIds)
   const scale = useEditorStore((s) => s.view.scale)
-  const selected = objects.find((object) => object.id === selectedId)
+  const selected = objects.filter((object) => selectedIds.includes(object.id))
+  const only = selected.length === 1 ? selected[0] : undefined
 
   // Konva는 클릭 판정용 그림(히트 그래프)을 다음 프레임에 다시 그린다.
   // 물건을 놓고 곧바로 누르면 아직 옛 그림이라 눌러도 잡히지 않으므로,
@@ -55,10 +101,10 @@ export function ObjectsLayer({
   const layerRef = useRef<Konva.Layer>(null)
   useLayoutEffect(() => {
     layerRef.current?.drawHit()
-  }, [objects, scale])
+  }, [stored, scale, selectedIds, tool])
 
   const offsetOf = (id: string) =>
-    movePreview?.id === id ? movePreview.delta : NO_OFFSET
+    movePreview?.ids.includes(id) ? movePreview.delta : NO_OFFSET
 
   return (
     <Layer ref={layerRef}>
@@ -73,10 +119,18 @@ export function ObjectsLayer({
           <ObjectShape object={object} scale={scale} />
         </Group>
       ))}
-      {selected && (
+      {selected.map((object) => (
         <SelectionBox
-          object={selected}
-          offset={offsetOf(selected.id)}
+          key={object.id}
+          object={object}
+          offset={offsetOf(object.id)}
+          scale={scale}
+        />
+      ))}
+      {tool === 'select' && only?.type === 'furniture' && (
+        <ResizeHandles
+          object={only}
+          offset={offsetOf(only.id)}
           scale={scale}
         />
       )}

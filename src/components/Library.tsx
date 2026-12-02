@@ -122,7 +122,8 @@ export function Library() {
               <Button
                 key={item.id}
                 title={item.name}
-                className="flex min-w-0 flex-col items-center gap-1 overflow-hidden px-0.5! text-title"
+                // 칸보다 긴 이름은 띄어쓰기에서 줄을 바꾼다.
+                  className="flex min-w-0 flex-col items-center gap-1 overflow-hidden whitespace-normal! break-keep wrap-break-word px-0.5! text-center text-title"
                 aria-pressed={selectedId === item.id}
                 onClick={() => selectLibraryItem(item.id)}
               >

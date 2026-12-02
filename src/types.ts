@@ -55,6 +55,9 @@ export interface BaseObject<T extends ObjectType = ObjectType> {
   width: number
   height: number
   rotation: number
+  /** 속성 단에서 고른 색. 없으면 기본색이다. */
+  strokeColor?: string
+  fillColor?: string
 }
 
 export type RectObject = BaseObject<'rect'>
@@ -80,8 +83,12 @@ export interface DoorObject extends BaseObject<'door'> {
   openDirection: 'left' | 'right'
 }
 
+/** 닫힘, 약간 열림, 한쪽 열림 */
+export type WindowOpenState = 'closed' | 'ajar' | 'one'
+
 export interface WindowObject extends BaseObject<'window'> {
   kind: WindowKind
+  openState: WindowOpenState
 }
 
 /** 라이브러리에서 놓은 물건. 가구뿐 아니라 식생 같은 실외 물건도 포함한다. */

@@ -6,7 +6,12 @@ import type { LibraryItemId } from './library'
 import { COLORS, DETAIL_WIDTH, OUTLINE_WIDTH } from './theme'
 
 /** 선 색은 모두 같다. fill이 없으면 안쪽을 채우지 않는다. */
-export type SymbolPart = { strokeWidth: number; fill?: string } & (
+export type SymbolPart = {
+  strokeWidth: number
+  fill?: string
+  /** 선 색으로 속을 채운 면. 채우기 색을 고르면 그 색을 따른다. */
+  solid?: boolean
+} & (
   | {
       shape: 'rect'
       x: number
@@ -426,8 +431,8 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(120, 0, 0, 120),
     edge(30, 108, 90, 108),
   ],
-  pillar_square: [{ ...outline(40, 40), fill: COLORS.line }],
-  pillar_round: [{ ...disc(20, 20, 20), fill: COLORS.line }],
+  pillar_square: [{ ...outline(40, 40), fill: COLORS.line, solid: true }],
+  pillar_round: [{ ...disc(20, 20, 20), fill: COLORS.line, solid: true }],
   utility_pole: [
     edge(0, 10, 20, 10), // 가로대. 기둥이 위에 겹친다.
     disc(10, 10, 5.5),

@@ -14,33 +14,46 @@ import {
   type RefObject,
 } from 'react'
 import {
+  alignedLines,
+  type Attach,
+  axisLines,
+  boundingBox,
   canClosePolygon,
   constrainToAxis,
   distance,
   drawingToScreen,
+  resizeBox,
+  type ResizeHandle,
   samePoint,
   screenToDrawing,
+  type SnapLines,
   toInputPoint,
-  toMoveDelta,
 } from '../geometry'
 import {
+  attachBox,
   createPolygon,
   createRect,
   createWall,
-  moveBounds,
+  groupMoveDelta,
+  objectsTouching,
   placerFor,
   toolKinds,
   isGround,
+  placeObject,
+  snapLines,
   stepFor,
+  translateObject,
 } from '../objects'
 import { libraryItem } from '../library'
 import { useEditorStore } from '../store'
-import type { PlanObject, Point } from '../types'
+import type { FurnitureObject, PlanObject, Point } from '../types'
 
 /** 이 화면 거리(px) 안에서 누르고 떼면 드래그가 아니라 클릭이다. */
 const CLICK_SLOP = 4
 /** 다각형의 첫 점을 다시 클릭한 것으로 보는 화면 거리(px) */
 const CLOSE_DISTANCE = 10
+/** 붙임 스냅이 걸리는 화면 거리(px) */
+const ATTACH_DISTANCE = 8
 
 type DragShape = 'rect' | 'wall'
 
@@ -55,8 +68,26 @@ type Gesture =
       dragged: boolean
     }
   | {
+      kind: 'box'
+      origin: Point
+      /** 누른 지점의 도면 좌표 */
+      start: Point
+      /** Shift·Ctrl을 누르고 시작했으면 고른 것에 더한다. */
+      additive: boolean
+      dragged: boolean
+    }
+  | {
       kind: 'move'
       id: string
+      origin: Point
+      /** 누른 지점의 도면 좌표 */
+      grab: Point
+      dragged: boolean
+    }
+  | {
+      kind: 'resize'
+      id: string
+      handle: ResizeHandle
       origin: Point
       /** 누른 지점의 도면 좌표 */
       grab: Point
@@ -69,7 +100,7 @@ export interface PolygonDraft {
 }
 
 export interface MovePreview {
-  id: string
+  ids: string[]
   delta: Point
 }
 
@@ -113,19 +144,61 @@ function inputPointAt(screen: Point): Point {
   )
 }
 
-function moveDeltaAt(object: PlanObject, grab: Point, screen: Point): Point {
-  const { view, project, snapMode } = useEditorStore.getState()
+/** 붙임 스냅의 대상. excluded는 움직이는 객체다. 꺼져 있으면 undefined다. */
+function attachFor(excluded: string[]): Attach | undefined {
+  const { objects, view, attachSnap } = useEditorStore.getState()
+  if (!attachSnap) return undefined
+  return {
+    targets: snapLines(objects.filter((o) => !excluded.includes(o.id))),
+    threshold: ATTACH_DISTANCE / view.scale,
+  }
+}
+
+/**
+ * 화면 지점에 놓을 객체. 배치 미리보기와 실제 배치가 같은 함수를 쓴다.
+ * 배치 도구가 아니면 null이다.
+ */
+function placedAt(screen: Point, id?: string): PlanObject | null {
+  const state = useEditorStore.getState()
+  const placer = placerFor(state)
+  if (!placer) return null
+  const { view, project, snapMode, libraryItemId } = state
+  return placeObject(
+    placer.create,
+    toInputPoint(screenToDrawing(screen, view), project.canvas, null),
+    inputPointAt(screen),
+    {
+      direction: state.placementDirection,
+      flipped: state.placementFlipped,
+      kind: state.placementKind,
+      step: stepFor(snapMode, project.gridSize, libraryItemId),
+      canvas: project.canvas,
+    },
+    attachFor([]),
+    id,
+  )
+}
+
+/** 끄는 객체와 함께 고른 객체들의 이동량 */
+function moveAt(id: string, grab: Point, screen: Point): MovePreview | null {
+  const { objects, selectedIds, view, project, snapMode } =
+    useEditorStore.getState()
+  const anchor = objects.find((o) => o.id === id)
+  if (!anchor) return null
   const now = screenToDrawing(screen, view)
-  return toMoveDelta(
-    moveBounds(object),
-    { x: now.x - grab.x, y: now.y - grab.y },
-    project.canvas,
-    stepFor(
+  const moving = objects.filter((o) => selectedIds.includes(o.id))
+  return {
+    ids: moving.map((o) => o.id),
+    delta: groupMoveDelta(
+      moving,
+      anchor,
+      { x: now.x - grab.x, y: now.y - grab.y },
+      project.canvas,
       snapMode,
       project.gridSize,
-      object.type === 'furniture' ? object.symbol : null,
+      attachFor(moving.map((o) => o.id)),
     ),
-  )
+  }
 }
 
 /**
@@ -153,6 +226,28 @@ function pressedJustPlaced(
   )
 }
 
+/** 크기를 바꾸는 중인 가구. 대상이 없으면 null이다. */
+function resizedAt(
+  gesture: Extract<Gesture, { kind: 'resize' }>,
+  screen: Point,
+  keepRatio: boolean,
+): FurnitureObject | null {
+  const { objects, view, project, snapMode } = useEditorStore.getState()
+  const object = objects.find((o) => o.id === gesture.id)
+  if (object?.type !== 'furniture') return null
+  const now = screenToDrawing(screen, view)
+  const box = resizeBox(
+    object,
+    gesture.handle,
+    { x: now.x - gesture.grab.x, y: now.y - gesture.grab.y },
+    project.canvas,
+    stepFor(snapMode, project.gridSize, object.symbol),
+    keepRatio,
+    attachFor([object.id]),
+  )
+  return { ...object, ...box }
+}
+
 export function useCanvasInteraction(
   containerRef: RefObject<HTMLElement | null>,
 ) {
@@ -164,6 +259,8 @@ export function useCanvasInteraction(
   const [pointer, setPointer] = useState<Point | null>(null)
   /** 배치 도구를 든 채 캔버스 위에 있는 포인터. 벗어나면 null이다. */
   const [hover, hoverRef, setHover] = useLiveState<Point | null>(null)
+  /** 붙여 넣을 자리. 캔버스 위에 있는 마우스의 화면 좌표이고, 없으면 null */
+  const mouseRef = useRef<Point | null>(null)
   /** 클릭이 될 수 있는 누름의 시작 위치 */
   const pressRef = useRef<Point | null>(null)
   /** 직전 클릭이 그리기·선택 입력이었는지. 더블클릭 판정에 쓴다. */
@@ -225,11 +322,29 @@ export function useCanvasInteraction(
 
     const { tool, view, select } = useEditorStore.getState()
     if (tool === 'select') {
+      const { selectedIds, toggleSelect } = useEditorStore.getState()
+      const additive = shiftKey || e.evt.ctrlKey || e.evt.metaKey
+      const handle: ResizeHandle | undefined = e.target.attrs.resizeHandle
+      if (handle && selectedIds.length === 1) {
+        useEditorStore.getState().setInteracting(true)
+        setGesture({
+          kind: 'resize',
+          id: selectedIds[0],
+          handle,
+          origin: screen,
+          grab: screenToDrawing(screen, view),
+          dragged: false,
+        })
+        return
+      }
       const node = e.target.findAncestor('.plan-object', true)
-      if (node) {
+      if (node && additive) {
+        toggleSelect(node.id())
+      } else if (node) {
         // 속성 단은 누르고 있는 동안 바뀌지 않으므로 선택보다 먼저 알린다.
         useEditorStore.getState().setInteracting(true)
-        select(node.id())
+        // 이미 고른 것을 누르면 고른 것을 모두 함께 끈다.
+        if (!selectedIds.includes(node.id())) select(node.id())
         setGesture({
           kind: 'move',
           id: node.id(),
@@ -239,7 +354,13 @@ export function useCanvasInteraction(
         })
       } else {
         pressRef.current = screen
-        setGesture({ kind: 'pan', last: screen })
+        setGesture({
+          kind: 'box',
+          origin: screen,
+          start: screenToDrawing(screen, view),
+          additive,
+          dragged: false,
+        })
       }
       return
     }
@@ -265,16 +386,9 @@ export function useCanvasInteraction(
     if (!tappedRef.current) return
 
     const state = useEditorStore.getState()
-    const {
-      tool,
-      select,
-      addObject,
-      placementDirection,
-      placementFlipped,
-      placementKind,
-    } = state
+    const { tool, select, addObject } = state
     if (tool === 'select') {
-      select(null)
+      if (!e.shiftKey && !e.ctrlKey && !e.metaKey) select(null)
       return
     }
     const placer = placerFor(state)
@@ -288,21 +402,10 @@ export function useCanvasInteraction(
     // 더블클릭의 두 번째 클릭은 점이나 객체를 겹쳐 만들지 않는다.
     if (e.detail > 1) return
     if (tool === 'polygon') addVertex(screen)
-    if (placer) {
-      // click 이벤트의 좌표는 정수로 반올림될 수 있어,
-      // 미리보기와 같은 포인터 좌표를 쓴다.
-      const at = inputPointAt(hoverRef.current ?? screen)
-      const placed = placer.create(at, {
-          direction: placementDirection,
-          flipped: placementFlipped,
-          kind: placementKind,
-          step: stepFor(
-            state.snapMode,
-            state.project.gridSize,
-            state.libraryItemId,
-          ),
-          canvas: state.project.canvas,
-        })
+    // click 이벤트의 좌표는 정수로 반올림될 수 있어,
+    // 미리보기와 같은 포인터 좌표를 쓴다.
+    const placed = placedAt(hoverRef.current ?? screen)
+    if (placed) {
       addObject(placed)
       useEditorStore.setState({ lastPlacedId: placed.id })
     }
@@ -310,10 +413,14 @@ export function useCanvasInteraction(
 
   const trackHover = (e: ReactPointerEvent) => {
     const placing = placerFor(useEditorStore.getState())
-    setHover(placing ? toLocal(e) : null)
+    mouseRef.current = toLocal(e)
+    setHover(placing ? mouseRef.current : null)
   }
 
-  const clearHover = () => setHover(null)
+  const clearHover = () => {
+    mouseRef.current = null
+    setHover(null)
+  }
 
   const handleDoubleClick = () => {
     if (tappedRef.current && useEditorStore.getState().tool === 'polygon') {
@@ -358,10 +465,33 @@ export function useCanvasInteraction(
       const screen = toLocal(e)
       const dragged =
         current.dragged || distance(current.origin, screen) > CLICK_SLOP
-      if (!dragged) return
+      if (!dragged) {
+        // 여럿 중 하나를 끌지 않고 눌렀다 떼면 그것만 고른다.
+        if (current.kind === 'move') {
+          useEditorStore.getState().select(current.id)
+        }
+        return
+      }
 
-      const { objects, addObject, moveObject } = useEditorStore.getState()
-      if (current.kind === 'draw') {
+      const state = useEditorStore.getState()
+      const { objects, addObject, moveObjects } = state
+      if (current.kind === 'box') {
+        const touched = objectsTouching(
+          objects,
+          current.start,
+          screenToDrawing(screen, state.view),
+        )
+        const kept = current.additive ? state.selectedIds : []
+        state.selectMany([...new Set([...kept, ...touched])])
+      } else if (current.kind === 'resize') {
+        const next = resizedAt(current, screen, e.shiftKey)
+        if (next) {
+          const { x, y, width, height } = next
+          useEditorStore
+            .getState()
+            .resizeObject(next.id, { x, y, width, height })
+        }
+      } else if (current.kind === 'draw') {
         const object = shapeFromDrag(
           current.shape,
           current.start,
@@ -372,10 +502,8 @@ export function useCanvasInteraction(
         )
         if (object) addObject(object)
       } else {
-        const object = objects.find((o) => o.id === current.id)
-        if (object) {
-          moveObject(object.id, moveDeltaAt(object, current.grab, screen))
-        }
+        const move = moveAt(current.id, current.grab, screen)
+        if (move) moveObjects(move.ids, move.delta)
       }
     }
 
@@ -439,7 +567,9 @@ export function useCanvasInteraction(
       if (
         polygonRef.current.length > 0 ||
         current?.kind === 'draw' ||
-        current?.kind === 'move'
+        current?.kind === 'move' ||
+        current?.kind === 'resize' ||
+        current?.kind === 'box'
       ) {
         cancelInProgress()
       } else if (
@@ -480,9 +610,9 @@ export function useCanvasInteraction(
       const state = useEditorStore.getState()
       const {
         tool,
-        selectedId,
+        selectedIds,
         select,
-        removeObject,
+        removeObjects,
         rotatePlacement,
         togglePlacementFlip,
         cyclePlacementKind,
@@ -506,15 +636,14 @@ export function useCanvasInteraction(
         if (e.repeat) return
         if (drafting || current) {
           cancelInProgress()
-        } else if (selectedId) {
+        } else if (selectedIds.length) {
           select(null)
         } else if (tool !== 'select') {
           setTool('select')
         }
       } else if (
-        e.code === 'KeyZ' &&
+        (e.code === 'KeyZ' || (e.code === 'KeyY' && !e.shiftKey)) &&
         (e.ctrlKey || e.metaKey) &&
-        !e.shiftKey &&
         !e.altKey
       ) {
         e.preventDefault()
@@ -522,14 +651,42 @@ export function useCanvasInteraction(
         // 진행 중인 동작의 취소는 Esc가 맡는다. 놓기 전의 미리보기는
         // 진행 중이 아니다.
         const busy = drafting || (current !== null && current.kind !== 'pan')
-        if (!e.repeat && !busy) state.undo()
+        const forward = e.code === 'KeyY' || e.shiftKey
+        if (e.repeat || busy) return
+        if (forward) state.redo()
+        else state.undo()
+      } else if (
+        (e.code === 'KeyC' || e.code === 'KeyV' || e.code === 'KeyD') &&
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey
+      ) {
+        // 고른 것도 복사한 것도 없으면 브라우저의 복사·붙여넣기를 둔다.
+        // Ctrl+D는 늘 막아 즐겨찾기 창이 뜨지 않게 한다.
+        const busy = drafting || (current !== null && current.kind !== 'pan')
+        const acts =
+          e.code === 'KeyV'
+            ? state.clipboard.length > 0
+            : selectedIds.length > 0
+        if (acts || e.code === 'KeyD') e.preventDefault()
+        if (e.repeat || busy || !acts) return
+        if (e.code === 'KeyC') state.copySelected()
+        else if (e.code === 'KeyD') state.duplicateSelected()
+        else {
+          const mouse = mouseRef.current
+          state.paste(mouse && screenToDrawing(mouse, state.view))
+        }
       } else if (e.key === 'Backspace' && drafting) {
         e.preventDefault()
         setPolygon(polygonRef.current.slice(0, -1))
-      } else if (e.key === 'Delete' && !drafting && selectedId) {
+      } else if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        !drafting &&
+        selectedIds.length
+      ) {
         e.preventDefault()
-        if (current?.kind === 'move') setGesture(null)
-        removeObject(selectedId)
+        if (current && current.kind !== 'pan') setGesture(null)
+        removeObjects(selectedIds)
       } else if (e.code === 'KeyR' && plain && placer) {
         e.preventDefault()
         rotatePlacement()
@@ -544,6 +701,18 @@ export function useCanvasInteraction(
       } else if (e.code === 'KeyF' && plain && placer?.flippable) {
         e.preventDefault()
         togglePlacementFlip()
+      } else if (
+        (e.code === 'KeyR' || e.code === 'KeyF') &&
+        plain &&
+        !placer &&
+        selectedIds.length &&
+        !drafting &&
+        (current === null || current.kind === 'pan')
+      ) {
+        // 배치 도구가 아니면 R·F는 고른 객체를 바꾼다.
+        e.preventDefault()
+        if (e.code === 'KeyR') state.rotateSelected()
+        else state.flipSelected()
       }
     }
     const onKeyUp = (e: KeyboardEvent) => {
@@ -596,15 +765,12 @@ export function useCanvasInteraction(
     [setGesture, setPolygon],
   )
 
-  const tool = useEditorStore((s) => s.tool)
-  const view = useEditorStore((s) => s.view)
-  const project = useEditorStore((s) => s.project)
-  const snapMode = useEditorStore((s) => s.snapMode)
-  const itemId = useEditorStore((s) => s.libraryItemId)
-  const direction = useEditorStore((s) => s.placementDirection)
-  const flipped = useEditorStore((s) => s.placementFlipped)
-  const kind = useEditorStore((s) => s.placementKind)
-  const objects = useEditorStore((s) => s.objects)
+  // 미리보기는 대상 객체와 보기, 배치 값이 바뀔 때마다 다시 계산하므로
+  // 스토어 전체를 구독한다.
+  const store = useEditorStore()
+  const { tool, view, project, snapMode } = store
+  const itemId = store.libraryItemId
+  const kind = store.placementKind
 
   // 미리보기는 포인터와 현재 보기에서 매번 계산한다. (확대 중에도 따라온다)
   const step = stepFor(snapMode, project.gridSize, itemId)
@@ -618,21 +784,7 @@ export function useCanvasInteraction(
 
   // 화면을 옮기는 중에는 놓일 객체를 보여 주지 않는다.
   const panning = spaceDown || gesture?.kind === 'pan'
-  const placer = useEditorStore(placerFor)
-  const ghost =
-    placer && hover && !panning
-      ? placer.create(
-          previewPoint(hover),
-          {
-            direction,
-            flipped,
-            kind,
-            step,
-            canvas: project.canvas,
-          },
-          'ghost',
-        )
-      : null
+  const ghost = hover && !panning ? placedAt(hover, 'ghost') : null
 
   const draft =
     gesture?.kind === 'draw' && gesture.dragged && cursorPoint
@@ -649,15 +801,50 @@ export function useCanvasInteraction(
   const polygonDraft: PolygonDraft | null =
     polygon.length > 0 ? { points: polygon, cursor: cursorPoint } : null
 
-  let movePreview: MovePreview | null = null
-  if (gesture?.kind === 'move' && gesture.dragged && pointer) {
-    const object = objects.find((o) => o.id === gesture.id)
-    if (object) {
-      movePreview = {
-        id: object.id,
-        delta: moveDeltaAt(object, gesture.grab, pointer),
-      }
+  const resizePreview =
+    gesture?.kind === 'resize' && gesture.dragged && pointer
+      ? resizedAt(gesture, pointer, shiftDown)
+      : null
+
+  const movePreview =
+    gesture?.kind === 'move' && gesture.dragged && pointer
+      ? moveAt(gesture.id, gesture.grab, pointer)
+      : null
+
+  const selectionBox =
+    gesture?.kind === 'box' && gesture.dragged && pointer
+      ? boundingBox([gesture.start, screenToDrawing(pointer, view)])
+      : null
+
+  // 움직이거나 놓는 객체의 선 가운데 다른 객체의 선과 겹친 것에 안내선을 긋는다.
+  const guidesFor = (moving: SnapLines, excluded: string[]) =>
+    store.attachSnap
+      ? alignedLines(
+          moving,
+          snapLines(store.objects.filter((o) => !excluded.includes(o.id))),
+        )
+      : null
+  let guides: SnapLines | null = null
+  if (movePreview && gesture?.kind === 'move') {
+    const anchor = store.objects.find((o) => o.id === gesture.id)
+    if (anchor) {
+      const moved = translateObject(anchor, movePreview.delta)
+      guides = guidesFor(snapLines([attachBox(moved)]), movePreview.ids)
     }
+  } else if (resizePreview && gesture?.kind === 'resize') {
+    // 크기 변경은 끄는 변만 본다.
+    const { dx, dy } = gesture.handle
+    const edge = (start: number, size: number, dir: number) =>
+      dir === 0 ? [] : [axisLines(start, size)[dir > 0 ? 2 : 0]]
+    guides = guidesFor(
+      {
+        x: edge(resizePreview.x, resizePreview.width, dx),
+        y: edge(resizePreview.y, resizePreview.height, dy),
+      },
+      [resizePreview.id],
+    )
+  } else if (ghost) {
+    guides = guidesFor(snapLines([attachBox(ghost)]), [])
   }
 
   let cursor = tool === 'select' ? '' : 'cursor-crosshair'
@@ -676,5 +863,8 @@ export function useCanvasInteraction(
     polygonDraft,
     ghost,
     movePreview,
+    resizePreview,
+    selectionBox,
+    guides,
   }
 }

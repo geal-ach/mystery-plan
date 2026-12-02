@@ -11,6 +11,7 @@ import type {
   PlanObject,
   Point,
   WallObject,
+  WindowObject,
 } from '../types'
 
 /** 가는 객체를 클릭할 수 있게 보장하는 최소 화면 폭(px) */
@@ -18,12 +19,14 @@ const MIN_HIT_WIDTH = 10
 
 const flatten = (points: Point[]) => points.flatMap((p) => [p.x, p.y])
 
-const lineStyle = { stroke: COLORS.line, strokeWidth: OUTLINE_WIDTH }
+/** 객체에 고른 선 색. 없으면 기본색이다. */
+const lineColor = (object: PlanObject) => object.strokeColor ?? COLORS.line
 
 /** 문 종류별 기호. 방향 0, 반전 없음 기준으로 0~width, 0~depth 상자 안에 그린다. */
 function DoorSymbol({ door }: { door: DoorObject }) {
   const { doorWidth: w } = door
   const depth = door.rotation % 180 === 0 ? door.height : door.width
+  const lineStyle = { stroke: lineColor(door), strokeWidth: OUTLINE_WIDTH }
 
   switch (door.kind) {
     case 'double': {
@@ -65,7 +68,7 @@ function DoorSymbol({ door }: { door: DoorObject }) {
           <Rect
             width={w}
             height={depth}
-            fill={COLORS.background}
+            fill={door.fillColor ?? COLORS.background}
             {...lineStyle}
           />
           <Rect
@@ -73,7 +76,7 @@ function DoorSymbol({ door }: { door: DoorObject }) {
             y={0}
             width={w * 0.6}
             height={depth / 2}
-            fill={COLORS.fill}
+            fill={door.fillColor ?? COLORS.fill}
             {...lineStyle}
           />
           <Rect
@@ -81,7 +84,7 @@ function DoorSymbol({ door }: { door: DoorObject }) {
             y={depth / 2}
             width={w * 0.6}
             height={depth / 2}
-            fill={COLORS.fill}
+            fill={door.fillColor ?? COLORS.fill}
             {...lineStyle}
           />
         </>
@@ -205,7 +208,7 @@ function WallShape({ wall, hitWidth }: { wall: WallObject; hitWidth: number }) {
     <>
       <Line
         points={flatten(wall.points)}
-        stroke={COLORS.line}
+        stroke={lineColor(wall)}
         strokeWidth={wall.thickness}
         lineCap="round"
         hitStrokeWidth={Math.max(wall.thickness, hitWidth)}
@@ -215,11 +218,28 @@ function WallShape({ wall, hitWidth }: { wall: WallObject; hitWidth: number }) {
   )
 }
 
-function SymbolShape({ part }: { part: SymbolPart }) {
+/**
+ * 부품을 칠할 색. 선 색으로 칠한 점과 바퀴는 선 색을 따르고,
+ * 속까지 칠한 면(solid)과 흰·회색 면은 채우기 색을 따른다.
+ */
+function partFill(part: SymbolPart, furniture: FurnitureObject) {
+  if (part.solid) return furniture.fillColor ?? lineColor(furniture)
+  if (!part.fill) return undefined
+  if (part.fill === COLORS.line) return lineColor(furniture)
+  return furniture.fillColor ?? part.fill
+}
+
+function SymbolShape({
+  part,
+  furniture,
+}: {
+  part: SymbolPart
+  furniture: FurnitureObject
+}) {
   const style = {
-    stroke: COLORS.line,
+    stroke: lineColor(furniture),
     strokeWidth: part.strokeWidth,
-    fill: part.fill,
+    fill: partFill(part, furniture),
   }
   switch (part.shape) {
     case 'rect':
@@ -252,9 +272,63 @@ function SymbolShape({ part }: { part: SymbolPart }) {
   }
 }
 
+/**
+ * 설계도 부품을 가로·세로 배율로 늘린다. 좌표만 바꾸므로 선 굵기는 그대로다.
+ * 배율이 다르면 원은 타원이 된다.
+ */
+function scalePart(part: SymbolPart, sx: number, sy: number): SymbolPart {
+  if (sx === 1 && sy === 1) return part
+  const small = Math.min(sx, sy)
+  switch (part.shape) {
+    case 'rect':
+      return {
+        ...part,
+        x: part.x * sx,
+        y: part.y * sy,
+        width: part.width * sx,
+        height: part.height * sy,
+        radius: part.radius && part.radius * small,
+      }
+    case 'line': {
+      const [x1, y1, x2, y2] = part.points
+      return { ...part, points: [x1 * sx, y1 * sy, x2 * sx, y2 * sy] }
+    }
+    case 'polygon':
+      return {
+        ...part,
+        points: part.points.map((v, i) => v * (i % 2 ? sy : sx)),
+      }
+    case 'circle': {
+      const { radius, ...rest } = part
+      return {
+        ...rest,
+        shape: 'ellipse',
+        x: part.x * sx,
+        y: part.y * sy,
+        radiusX: radius * sx,
+        radiusY: radius * sy,
+      }
+    }
+    case 'ellipse':
+      return {
+        ...part,
+        x: part.x * sx,
+        y: part.y * sy,
+        radiusX: part.radiusX * sx,
+        radiusY: part.radiusY * sy,
+      }
+  }
+}
+
 function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
   const item = libraryItem(furniture.symbol)
-  const { hitHeight } = item
+  // 크기를 바꾼 물건은 돌리기 전 기준의 가로·세로 배율로 설계도를 늘린다.
+  const turned = isVertical(furniture.rotation)
+  const width = turned ? furniture.height : furniture.width
+  const height = turned ? furniture.width : furniture.height
+  const sx = width / item.width
+  const sy = height / item.height
+  const hitHeight = item.hitHeight && item.hitHeight * sy
 
   // 설계도의 중심을 객체 영역의 중심에 맞추고 그 점을 축으로 돌린다.
   // 반전은 돌리기 전의 설계도를 좌우로 뒤집으므로 앞뒤 방향은 바뀌지 않는다.
@@ -262,8 +336,8 @@ function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
     <Group
       x={furniture.x + furniture.width / 2}
       y={furniture.y + furniture.height / 2}
-      offsetX={item.width / 2}
-      offsetY={item.height / 2}
+      offsetX={width / 2}
+      offsetY={height / 2}
       rotation={furniture.rotation}
       scaleX={furniture.flipped ? -1 : 1}
     >
@@ -273,15 +347,102 @@ function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
           sceneFunc={() => {}}
           hitFunc={(context, shape) => {
             context.beginPath()
-            context.rect(0, (item.height - hitHeight) / 2, item.width, hitHeight)
+            context.rect(0, (height - hitHeight) / 2, width, hitHeight)
             context.closePath()
             context.fillStrokeShape(shape)
           }}
         />
       )}
       {SYMBOLS[item.id].map((part, index) => (
-        <SymbolShape key={index} part={part} />
+        <SymbolShape
+          key={index}
+          part={scalePart(part, sx, sy)}
+          furniture={furniture}
+        />
       ))}
+    </Group>
+  )
+}
+
+/** 여닫이창의 열린 짝. 경첩에서 띠 바깥으로 뻗는 선이다. */
+const openLeaf = (hinge: number, toward: number, degree: number) => {
+  const angle = (degree * Math.PI) / 180
+  const leaf = Math.abs(toward - hinge)
+  const x = hinge + Math.sign(toward - hinge) * leaf * Math.cos(angle)
+  return [hinge, 0, x, -leaf * Math.sin(angle)]
+}
+
+/**
+ * 창문. 방향 0 기준으로 그리고 상자 중심을 축으로 돌린다.
+ * 닫힘은 미닫이가 가운데 줄, 여닫이가 기둥선과 사선 둘이다. 열리면
+ * 미닫이는 겹친 판의 위치가, 여닫이는 띠 밖으로 뻗은 짝이 달라진다.
+ */
+function WindowShape({
+  window: pane,
+  hitWidth,
+}: {
+  window: WindowObject
+  hitWidth: number
+}) {
+  const vertical = isVertical(pane.rotation)
+  const length = vertical ? pane.height : pane.width
+  const depth = vertical ? pane.width : pane.height
+  const half = length / 2
+  const lineStyle = { stroke: lineColor(pane), strokeWidth: OUTLINE_WIDTH }
+  const { openState } = pane
+
+  let inside
+  if (pane.kind === 'casement') {
+    const leaves =
+      openState === 'ajar'
+        ? [openLeaf(0, half, 25), openLeaf(length, half, 25)]
+        : openState === 'one'
+          ? [openLeaf(0, half, 65)]
+          : []
+    inside = (
+      <>
+        <Line points={[half, 0, half, depth]} {...lineStyle} />
+        <Line points={[0, 0, half, depth / 2, length, 0]} {...lineStyle} />
+        {leaves.map((points, index) => (
+          <Line key={index} points={points} {...lineStyle} />
+        ))}
+      </>
+    )
+  } else if (openState === 'closed') {
+    inside = <Line points={[0, depth / 2, length, depth / 2]} {...lineStyle} />
+  } else {
+    // 두 줄에 판 하나씩. 아래 판이 위 판 밑으로 들어간 만큼 열린다.
+    const slid = openState === 'ajar' ? (length * 3) / 8 : 0
+    const panel = {
+      width: half,
+      height: depth / 2,
+      fill: pane.fillColor ?? COLORS.fill,
+      ...lineStyle,
+    }
+    inside = (
+      <>
+        <Rect x={0} y={0} {...panel} />
+        <Rect x={slid} y={depth / 2} {...panel} />
+      </>
+    )
+  }
+
+  return (
+    <Group
+      x={pane.x + pane.width / 2}
+      y={pane.y + pane.height / 2}
+      offsetX={half}
+      offsetY={depth / 2}
+      rotation={pane.rotation}
+    >
+      <Rect
+        width={length}
+        height={depth}
+        fill={pane.fillColor ?? COLORS.background}
+        {...lineStyle}
+        hitStrokeWidth={Math.max(OUTLINE_WIDTH, hitWidth)}
+      />
+      {inside}
     </Group>
   )
 }
@@ -302,8 +463,8 @@ export function ObjectShape({ object, scale }: ObjectShapeProps) {
           y={object.y}
           width={object.width}
           height={object.height}
-          fill={COLORS.fill}
-          stroke={COLORS.line}
+          fill={object.fillColor ?? COLORS.fill}
+          stroke={lineColor(object)}
           strokeWidth={OUTLINE_WIDTH}
         />
       )
@@ -312,8 +473,8 @@ export function ObjectShape({ object, scale }: ObjectShapeProps) {
         <Line
           points={flatten(object.points)}
           closed
-          fill={COLORS.fill}
-          stroke={COLORS.line}
+          fill={object.fillColor ?? COLORS.fill}
+          stroke={lineColor(object)}
           strokeWidth={OUTLINE_WIDTH}
         />
       )
@@ -323,67 +484,8 @@ export function ObjectShape({ object, scale }: ObjectShapeProps) {
       )
     case 'door':
       return <DoorShape door={object} />
-    case 'window': {
-      const { x, y, width, height } = object
-      const vertical = isVertical(object.rotation)
-      const length = vertical ? height : width
-      const depth = vertical ? width : height
-      // 긴 방향을 따라가는 중심선
-      const centerLine = vertical
-        ? [x + width / 2, y, x + width / 2, y + height]
-        : [x, y + height / 2, x + width, y + height / 2]
-      if (object.kind === 'casement') {
-        // 상자 중심을 축으로 돌린다. 가운데 기둥선과 열린 짝을 나타내는 사선 둘
-        const half = length / 2
-        return (
-          <Group
-            x={x + width / 2}
-            y={y + height / 2}
-            offsetX={half}
-            offsetY={depth / 2}
-            rotation={object.rotation}
-          >
-            <Rect
-              width={length}
-              height={depth}
-              fill={COLORS.background}
-              stroke={COLORS.line}
-              strokeWidth={OUTLINE_WIDTH}
-              hitStrokeWidth={Math.max(OUTLINE_WIDTH, hitWidth)}
-            />
-            <Line
-              points={[half, 0, half, depth]}
-              stroke={COLORS.line}
-              strokeWidth={OUTLINE_WIDTH}
-            />
-            <Line
-              points={[0, 0, half, depth / 2, length, 0]}
-              stroke={COLORS.line}
-              strokeWidth={OUTLINE_WIDTH}
-            />
-          </Group>
-        )
-      }
-      return (
-        <Group>
-          <Rect
-            x={object.x}
-            y={object.y}
-            width={object.width}
-            height={object.height}
-            fill={COLORS.background}
-            stroke={COLORS.line}
-            strokeWidth={OUTLINE_WIDTH}
-            hitStrokeWidth={Math.max(OUTLINE_WIDTH, hitWidth)}
-          />
-          <Line
-            points={centerLine}
-            stroke={COLORS.line}
-            strokeWidth={OUTLINE_WIDTH}
-          />
-        </Group>
-      )
-    }
+    case 'window':
+      return <WindowShape window={object} hitWidth={hitWidth} />
     case 'furniture':
       return <FurnitureShape furniture={object} />
   }
