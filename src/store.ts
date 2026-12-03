@@ -44,8 +44,8 @@ interface EditorState extends DocumentSnapshot {
   tool: Tool
   /** object 도구로 놓을 라이브러리 물건. 다른 도구에서는 null이다. */
   libraryItemId: LibraryItemId | null
-  /** 라이브러리에서 접어 둔 분류. 저장하지 않는다. */
-  collapsedCategories: LibraryCategory[]
+  /** 라이브러리에서 골라 보는 분류. null이면 전체다. 저장하지 않는다. */
+  libraryCategory: LibraryCategory | null
   gridVisible: boolean
   snapMode: SnapMode
   /** 다른 객체의 변·중앙선에 달라붙는 스냅 */
@@ -106,7 +106,7 @@ interface EditorState extends DocumentSnapshot {
   setTool: (tool: Exclude<Tool, 'object'>) => void
   /** 물건을 고르고 object 도구로 바꾼다. */
   selectLibraryItem: (id: LibraryItemId) => void
-  toggleCategory: (category: LibraryCategory) => void
+  showCategory: (category: LibraryCategory | null) => void
   toggleGrid: () => void
   cycleSnap: () => void
   toggleAttachSnap: () => void
@@ -157,7 +157,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   objects: [],
   tool: 'select',
   libraryItemId: null,
-  collapsedCategories: [],
+  libraryCategory: null,
   gridVisible: true,
   snapMode: 'full',
   attachSnap: true,
@@ -360,12 +360,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           },
     ),
 
-  toggleCategory: (category) =>
-    set(({ collapsedCategories }) => ({
-      collapsedCategories: collapsedCategories.includes(category)
-        ? collapsedCategories.filter((c) => c !== category)
-        : [...collapsedCategories, category],
-    })),
+  showCategory: (libraryCategory) => set({ libraryCategory }),
 
   toggleGrid: () => set((state) => ({ gridVisible: !state.gridVisible })),
 

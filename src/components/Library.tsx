@@ -1,4 +1,4 @@
-import { ChevronRight, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useState } from "react";
 import { LIBRARY, LIBRARY_CATEGORIES, type LibraryItem } from "../library";
 import { useEditorStore } from "../store";
@@ -66,66 +66,48 @@ function Thumbnail({ item }: { item: LibraryItem }) {
   );
 }
 
-/** 카테고리별 물건 목록. 고르면 object 도구가 된다. */
+/** 분류 하나를 고르는 캡슐 버튼 */
+function Chip({
+  label,
+  selected,
+  onClick,
+}: {
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="h-8 cursor-pointer whitespace-nowrap rounded-full px-3 text-title bg-elevated text-ink not-aria-pressed:hover:bg-hover aria-pressed:bg-accent aria-pressed:text-on-accent"
+      aria-pressed={selected}
+      // 클릭 후 포커스가 남으면 스페이스·Enter가 버튼을 누르게 된다.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+}
+
+/** 분류를 골라 보는 물건 목록. 물건을 고르면 object 도구가 된다. */
 export function Library() {
   const selectedId = useEditorStore((s) => s.libraryItemId);
   const selectLibraryItem = useEditorStore((s) => s.selectLibraryItem);
-  const collapsed = useEditorStore((s) => s.collapsedCategories);
-  const toggleCategory = useEditorStore((s) => s.toggleCategory);
+  const category = useEditorStore((s) => s.libraryCategory);
+  const showCategory = useEditorStore((s) => s.showCategory);
 
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
   const searching = term !== "";
-  const matches = (item: LibraryItem) => item.name.toLowerCase().includes(term);
-  const found = LIBRARY.filter(matches).length;
-
-  const sections = LIBRARY_CATEGORIES.map((category) => {
-    const items = LIBRARY.filter(
-      (item) => item.category === category && matches(item),
-    );
-    if (items.length === 0) return null;
-    // 검색 중에는 접어 둔 분류도 펼쳐 보인다. 접기 상태 자체는 바꾸지 않는다.
-    const open = searching || !collapsed.includes(category);
-    return (
-      <section key={category} className="flex flex-col gap-2">
-        <h3 className="text-title font-semibold">
-          <button
-            type="button"
-            className="flex h-(--button-height) w-full cursor-pointer items-center gap-1.5 rounded-(--radius) border border-transparent pl-2 hover:bg-hover"
-            aria-expanded={open}
-            // 클릭 후 포커스가 남으면 스페이스·Enter가 버튼을 누르게 된다.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => toggleCategory(category)}
-          >
-            {/* 접혀 있으면 오른쪽, 펼쳐져 있으면 아래를 가리킨다. */}
-            <ChevronRight
-              className={open ? "rotate-90" : ""}
-              aria-hidden="true"
-            />
-            {category}
-          </button>
-        </h3>
-        {open && (
-          <div className="grid grid-cols-[repeat(2,100px)] justify-between gap-y-3">
-            {items.map((item) => (
-              <Button
-                key={item.id}
-                size="custom"
-                title={item.name}
-                // 칸보다 긴 이름은 띄어쓰기에서 줄을 바꾼다.
-                className="h-27 w-25 flex-col overflow-hidden break-keep wrap-break-word p-1 text-center text-title"
-                aria-pressed={selectedId === item.id}
-                onClick={() => selectLibraryItem(item.id)}
-              >
-                <Thumbnail item={item} />
-                <span className="flex flex-1 items-center">{item.name}</span>
-              </Button>
-            ))}
-          </div>
-        )}
-      </section>
-    );
-  });
+  // 검색 중에는 고른 분류와 상관없이 전체에서 찾는다.
+  const items = LIBRARY_CATEGORIES.flatMap((name) =>
+    LIBRARY.filter((item) => item.category === name),
+  ).filter((item) =>
+    searching
+      ? item.name.toLowerCase().includes(term)
+      : category === null || item.category === category,
+  );
 
   return (
     <>
@@ -140,10 +122,35 @@ export function Library() {
           className="min-w-0 flex-1 bg-transparent text-title text-ink outline-none placeholder:text-muted"
         />
       </label>
-      {searching && found === 0 ? (
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="분류">
+        {[null, ...LIBRARY_CATEGORIES].map((name) => (
+          <Chip
+            key={name ?? "전체"}
+            label={name ?? "전체"}
+            selected={category === name}
+            onClick={() => showCategory(name)}
+          />
+        ))}
+      </div>
+      {items.length === 0 ? (
         <p className="py-2 text-center">검색 결과 없음</p>
       ) : (
-        sections
+        <div className="grid grid-cols-[repeat(2,100px)] justify-between gap-y-3">
+          {items.map((item) => (
+            <Button
+              key={item.id}
+              size="custom"
+              title={item.name}
+              // 칸보다 긴 이름은 띄어쓰기에서 줄을 바꾼다.
+              className="h-27 w-25 flex-col overflow-hidden break-keep wrap-break-word p-1 text-center text-title"
+              aria-pressed={selectedId === item.id}
+              onClick={() => selectLibraryItem(item.id)}
+            >
+              <Thumbnail item={item} />
+              <span className="flex flex-1 items-center">{item.name}</span>
+            </Button>
+          ))}
+        </div>
       )}
     </>
   );
