@@ -2,7 +2,7 @@ import type Konva from 'konva'
 import type { ReactNode } from 'react'
 import { Circle, Ellipse, Group, Line, Rect, Shape } from 'react-konva'
 import { libraryItem } from '../library'
-import { isVertical } from '../objects'
+import { isVertical, wallGaps } from '../objects'
 import { SYMBOLS, type SymbolPart } from '../symbols'
 import { COLORS, DETAIL_WIDTH, OUTLINE_WIDTH } from '../theme'
 import type {
@@ -210,9 +210,47 @@ function WallHatch({ wall }: { wall: WallObject }) {
   )
 }
 
-function WallShape({ wall, hitWidth }: { wall: WallObject; hitWidth: number }) {
+/** 문 구간을 뺀 나머지만 남기는 자르기 영역. 문은 가로·세로 벽에만 걸린다. */
+function openingClip(
+  wall: WallObject,
+  gaps: [number, number][],
+  reach: number,
+) {
+  const [a, b] = wall.points
+  const horizontal = a.y === b.y
+  const length = Math.hypot(b.x - a.x, b.y - a.y)
+  const sign = Math.sign(horizontal ? b.x - a.x : b.y - a.y)
+  // 남는 구간의 시작과 끝. 둥근 끝이 잘리지 않게 양 끝은 reach만큼 넓힌다.
+  const edges = [-reach, ...gaps.flat(), length + reach]
+
+  return (context: Konva.Context) => {
+    for (let i = 0; i < edges.length; i += 2) {
+      const size = edges[i + 1] - edges[i]
+      if (size <= 0) continue
+      const start = sign > 0 ? edges[i] : -edges[i + 1]
+      if (horizontal) context.rect(a.x + start, a.y - reach, size, reach * 2)
+      else context.rect(a.x - reach, a.y + start, reach * 2, size)
+    }
+  }
+}
+
+function WallShape({
+  wall,
+  doors,
+  hitWidth,
+}: {
+  wall: WallObject
+  doors: DoorObject[]
+  hitWidth: number
+}) {
+  const gaps = wallGaps(wall, doors)
+  const reach = Math.max(wall.thickness, hitWidth)
+
   return (
-    <>
+    <Group
+      // 속성을 undefined로 두면 앞서 준 자르기가 지워져 벽선이 돌아온다.
+      clipFunc={gaps.length ? openingClip(wall, gaps, reach) : undefined}
+    >
       <Line
         points={flatten(wall.points)}
         stroke={lineColor(wall)}
@@ -221,7 +259,7 @@ function WallShape({ wall, hitWidth }: { wall: WallObject; hitWidth: number }) {
         hitStrokeWidth={Math.max(wall.thickness, hitWidth)}
       />
       {wall.material !== 'plain' && <WallHatch wall={wall} />}
-    </>
+    </Group>
   )
 }
 
@@ -457,9 +495,11 @@ function WindowShape({
 interface ObjectShapeProps {
   object: PlanObject
   scale: number
+  /** 벽을 뚫는 문. 벽에만 쓰며, 좌표는 이 벽과 같은 기준이다. */
+  doors?: DoorObject[]
 }
 
-export function ObjectShape({ object, scale }: ObjectShapeProps) {
+export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
   const hitWidth = MIN_HIT_WIDTH / scale
 
   switch (object.type) {
@@ -486,9 +526,7 @@ export function ObjectShape({ object, scale }: ObjectShapeProps) {
         />
       )
     case 'wall':
-      return (
-        <WallShape wall={object} hitWidth={hitWidth} />
-      )
+      return <WallShape wall={object} doors={doors} hitWidth={hitWidth} />
     case 'door':
       return <DoorShape door={object} />
     case 'window':

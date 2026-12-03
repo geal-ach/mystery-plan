@@ -711,6 +711,49 @@ export function attachBox(object: PlanObject): Box {
   return { x, y, width: 0, height }
 }
 
+/**
+ * 벽에서 문이 차지해 그리지 않는 구간. 벽 첫 점에서 끝 점 쪽으로 잰 거리이며,
+ * 겹치는 구간은 합쳐 앞에서부터 늘어놓는다.
+ * 문틀 변이 벽 띠 안에 나란히 놓인 문이 벽 위의 문이다. 미닫이는 상자가 얇아
+ * 벽 중심선이 상자 안에 들어와도 벽 위로 본다. 문은 네 방향뿐이라
+ * 비스듬한 벽에는 구간이 없다.
+ */
+export function wallGaps(
+  wall: WallObject,
+  doors: DoorObject[],
+): [number, number][] {
+  const [a, b] = wall.points
+  const axis = a.y === b.y ? 'x' : a.x === b.x ? 'y' : null
+  if (!axis) return []
+  const [cross, size] =
+    axis === 'x' ? (['y', 'width'] as const) : (['x', 'height'] as const)
+  const sign = Math.sign(b[axis] - a[axis])
+  const length = Math.abs(b[axis] - a[axis])
+  const half = wall.thickness / 2
+
+  const spans: [number, number][] = []
+  for (const door of doors) {
+    if (isVertical(door.rotation) !== (axis === 'y')) continue
+    const onFrame = Math.abs(attachBox(door)[cross] - a[cross]) <= half
+    const across = a[cross] - door[cross]
+    const depth = cross === 'x' ? door.width : door.height
+    const inside = door.kind === 'sliding' && across >= 0 && across <= depth
+    if (!onFrame && !inside) continue
+    const from = (door[axis] - a[axis]) * sign
+    const to = (door[axis] + door[size] - a[axis]) * sign
+    const span: [number, number] = [Math.min(from, to), Math.max(from, to)]
+    if (span[1] > 0 && span[0] < length) spans.push(span)
+  }
+
+  const merged: [number, number][] = []
+  for (const [start, end] of spans.sort((p, q) => p[0] - q[0])) {
+    const last = merged[merged.length - 1]
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
+    else merged.push([start, end])
+  }
+  return merged
+}
+
 /** 한 축의 붙임 계산에 쓰는 값 */
 interface Side {
   /** 맞추는 선들 (loose만큼 옮기기 전의 자리) */

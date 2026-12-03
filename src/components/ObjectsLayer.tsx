@@ -3,10 +3,10 @@ import { useLayoutEffect, useRef } from 'react'
 import { Group, Layer, Rect } from 'react-konva'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
 import type { ResizeHandle } from '../geometry'
-import { drawOrder } from '../objects'
+import { drawOrder, translateObject } from '../objects'
 import { useEditorStore } from '../store'
 import { COLORS } from '../theme'
-import type { PlanObject, Point } from '../types'
+import type { DoorObject, PlanObject, Point } from '../types'
 import { ObjectShape } from './ObjectShape'
 
 /** 선택 상자와 객체 사이의 화면 간격(px) */
@@ -106,6 +106,22 @@ export function ObjectsLayer({
   const offsetOf = (id: string) =>
     movePreview?.ids.includes(id) ? movePreview.delta : NO_OFFSET
 
+  // 끄는 중인 문은 보이는 자리에서 벽을 뚫는다.
+  const doors = objects.flatMap((o) =>
+    o.type === 'door' ? [{ door: o, offset: offsetOf(o.id) }] : [],
+  )
+  /** 문들을 id인 객체의 좌표 기준으로 옮긴 목록 */
+  const doorsFor = (id: string) => {
+    const own = offsetOf(id)
+    return doors.map(
+      ({ door, offset }) =>
+        translateObject(door, {
+          x: offset.x - own.x,
+          y: offset.y - own.y,
+        }) as DoorObject,
+    )
+  }
+
   return (
     <Layer ref={layerRef}>
       {drawOrder(objects).map((object) => (
@@ -116,7 +132,11 @@ export function ObjectsLayer({
           x={offsetOf(object.id).x}
           y={offsetOf(object.id).y}
         >
-          <ObjectShape object={object} scale={scale} />
+          <ObjectShape
+            object={object}
+            scale={scale}
+            doors={object.type === 'wall' ? doorsFor(object.id) : undefined}
+          />
         </Group>
       ))}
       {selected.map((object) => (
