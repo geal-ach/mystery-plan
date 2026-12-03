@@ -136,7 +136,7 @@ const ROTATE_STEM = 22
 
 const CORNERS = HANDLES.filter((handle) => handle.dx && handle.dy)
 
-/** 마커의 손잡이: 비율을 지키는 모서리 넷과 머리 쪽의 회전 손잡이 */
+/** 마커의 손잡이: 비율을 지키는 모서리 넷. 시신 마커는 회전 손잡이도 둔다. */
 function MarkerHandles({
   object,
   offset,
@@ -151,23 +151,28 @@ function MarkerHandles({
 
   return (
     <Group {...turnedFrame(object, offset)}>
-      <Line
-        points={[middle, -gap, middle, knob]}
-        stroke={COLORS.selection}
-        strokeWidth={1 / scale}
-        listening={false}
-      />
-      <Circle
-        name="rotate-handle"
-        rotateHandle
-        x={middle}
-        y={knob}
-        radius={size / 2 + 1 / scale}
-        fill={COLORS.background}
-        stroke={COLORS.selection}
-        strokeWidth={1.5 / scale}
-        hitStrokeWidth={6 / scale}
-      />
+      {/* 회전 손잡이는 머리 쪽에 둔다. */}
+      {object.kind === 'body' && (
+        <>
+          <Line
+            points={[middle, -gap, middle, knob]}
+            stroke={COLORS.selection}
+            strokeWidth={1 / scale}
+            listening={false}
+          />
+          <Circle
+            name="rotate-handle"
+            rotateHandle
+            x={middle}
+            y={knob}
+            radius={size / 2 + 1 / scale}
+            fill={COLORS.background}
+            stroke={COLORS.selection}
+            strokeWidth={1.5 / scale}
+            hitStrokeWidth={6 / scale}
+          />
+        </>
+      )}
       {CORNERS.map((handle) => (
         <Rect
           key={`${handle.dx},${handle.dy}`}

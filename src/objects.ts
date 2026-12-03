@@ -19,8 +19,13 @@ import {
   type LibraryItem,
   type LibraryItemId,
 } from './library'
-import { BODY_SIZE, DEFAULT_BODY_POSE } from './markerShapes'
-import { markerBounds, normalizeAngle, sizeMarker } from './markers'
+import { BODY_SIZE, DEFAULT_BODY_POSE, EVIDENCE_SIZE } from './markerShapes'
+import {
+  MARKER_KINDS,
+  markerBounds,
+  normalizeAngle,
+  sizeMarker,
+} from './markers'
 import type {
   DoorKind,
   DoorObject,
@@ -121,14 +126,16 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
   window: '창문',
   furniture: '가구',
   text: '텍스트',
-  marker: '시신 마커',
+  marker: '마커',
 }
 
 /** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
 const defaultLabel = (object: PlanObject) => {
   if (object.type === 'furniture') return libraryItem(object.symbol).name
   if (object.type === 'text' && object.form === 'box') return '텍스트 상자'
-  if (object.type === 'marker') return `시신 ${object.number}`
+  if (object.type === 'marker') {
+    return `${MARKER_KINDS[object.kind].label} ${object.number}`
+  }
   return TYPE_LABELS[object.type]
 }
 
@@ -345,34 +352,68 @@ export function createFurniture(
 }
 
 /**
- * 시신 마커. 라이브러리 물건처럼 배치 지점을 중심으로 잡고, 돌아간 뒤
+ * 배치 지점을 중심으로 만든 마커를 라이브러리 물건처럼 놓는다. 돌아간 뒤
  * 차지하는 영역을 도면 안으로 제한해 스냅한다.
  */
-export function createMarker(
-  at: Point,
-  { direction, step, canvas, number }: Placement,
-  id: string = newId(),
-): MarkerObject {
-  const marker: MarkerObject = {
-    id,
-    type: 'marker',
-    kind: 'body',
-    x: at.x - BODY_SIZE.width / 2,
-    y: at.y - BODY_SIZE.height / 2,
-    ...BODY_SIZE,
-    rotation: direction,
-    style: 'solid',
-    pose: DEFAULT_BODY_POSE,
-    number,
-    hidden: false,
-  }
+function settleMarker<T extends MarkerObject>(
+  marker: T,
+  { step, canvas }: Placement,
+): T {
   const box = markerBounds(marker)
-  const delta = toMoveDelta({ ...box, x: 0, y: 0 }, box, canvas, step)
+  const corner = toMoveDelta({ ...box, x: 0, y: 0 }, box, canvas, step)
+  // 영역의 다듬은 좌표를 빼면 오차가 남으므로, 크기의 차이로 몸을 놓는다.
   return {
     ...marker,
-    x: marker.x + delta.x - box.x,
-    y: marker.y + delta.y - box.y,
+    x: corner.x + (box.width - marker.width) / 2,
+    y: corner.y + (box.height - marker.height) / 2,
   }
+}
+
+/** at을 중심으로 한 마커의 공통 값 */
+const markerAt = (
+  at: Point,
+  { width, height }: Size,
+  { direction, number }: Placement,
+  id: string,
+) => ({
+  id,
+  type: 'marker' as const,
+  x: at.x - width / 2,
+  y: at.y - height / 2,
+  width,
+  height,
+  rotation: direction,
+  number,
+  hidden: false,
+})
+
+/** 시신 마커 */
+export function createMarker(
+  at: Point,
+  placement: Placement,
+  id: string = newId(),
+): MarkerObject {
+  return settleMarker(
+    {
+      ...markerAt(at, BODY_SIZE, placement, id),
+      kind: 'body' as const,
+      style: 'solid' as const,
+      pose: DEFAULT_BODY_POSE,
+    },
+    placement,
+  )
+}
+
+/** 증거 마커 */
+export function createEvidence(
+  at: Point,
+  placement: Placement,
+  id: string = newId(),
+): MarkerObject {
+  return settleMarker(
+    { ...markerAt(at, EVIDENCE_SIZE, placement, id), kind: 'evidence' as const },
+    placement,
+  )
 }
 
 /** 클릭 한 번으로 놓는 객체. 배치 미리보기와 실제 배치가 같은 함수를 쓴다. */
@@ -396,6 +437,7 @@ const TOOL_PLACERS: Partial<Record<Tool, Placer>> = {
     kinds: WINDOW_KINDS.map((k) => k.name),
   },
   marker: { create: createMarker, flippable: false, kinds: [] },
+  evidence: { create: createEvidence, flippable: false, kinds: [] },
 }
 
 const ITEM_PLACERS = new Map<LibraryItemId, Placer>(

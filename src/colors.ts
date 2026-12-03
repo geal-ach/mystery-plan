@@ -112,6 +112,16 @@ export function paintColor(color: string, opacity: number | undefined) {
   return `rgba(${r}, ${g}, ${b}, ${opacity / 100})`
 }
 
+/**
+ * 색 바탕 위에서 읽히는 글자 색. 어둡고 진한 바탕에만 흰색을 쓴다. 바탕이
+ * 옅으면 흰 도면이 비치므로 검정이다.
+ */
+export function readableOn(color: string, opacity: number | undefined) {
+  const { r, g, b } = hexToRgb(color)
+  const dark = 0.299 * r + 0.587 * g + 0.114 * b < 140
+  return dark && (opacity ?? 100) >= 50 ? '#FFFFFF' : '#000000'
+}
+
 export interface RecentColor {
   color: string
   opacity: number

@@ -10,7 +10,7 @@ import {
   Shape,
   Text,
 } from 'react-konva'
-import { paintColor } from '../colors'
+import { paintColor, readableOn } from '../colors'
 import { libraryItem } from '../library'
 import {
   BODY_SHAPES,
@@ -28,11 +28,17 @@ import {
   textSize,
   useFontVersion,
 } from '../text'
-import { COLORS, DETAIL_WIDTH, OUTLINE_WIDTH } from '../theme'
+import {
+  COLORS,
+  DETAIL_WIDTH,
+  EVIDENCE_COLOR,
+  OUTLINE_WIDTH,
+} from '../theme'
 import type {
+  BodyMarkerObject,
   DoorObject,
+  EvidenceMarkerObject,
   FurnitureObject,
-  MarkerObject,
   PlanObject,
   Point,
   TextBoxObject,
@@ -620,12 +626,27 @@ function TextShape({ text }: { text: TextObject }) {
 /** 번호 배지의 반지름(도면 px). 마커 크기와 상관없이 읽히게 둔다. */
 const BADGE_RADIUS = 10
 
-/** 시신 마커. 상자 중심을 축으로 돌리며, 번호 배지의 글자는 바로 선다. */
-function MarkerShape({
+/** 마커를 상자 중심을 축으로 돌려 놓는 값. 안쪽 좌표는 왼쪽 위가 0이다. */
+const markerFrame = ({
+  x,
+  y,
+  width,
+  height,
+  rotation,
+}: BodyMarkerObject | EvidenceMarkerObject) => ({
+  x: x + width / 2,
+  y: y + height / 2,
+  offsetX: width / 2,
+  offsetY: height / 2,
+  rotation,
+})
+
+/** 시신 마커. 번호 배지의 글자는 돌려도 바로 선다. */
+function BodyMarkerShape({
   marker,
   hitWidth,
 }: {
-  marker: MarkerObject
+  marker: BodyMarkerObject
   hitWidth: number
 }) {
   const { width, height, rotation, style } = marker
@@ -636,13 +657,7 @@ function MarkerShape({
   const solid = style === 'solid'
 
   return (
-    <Group
-      x={marker.x + width / 2}
-      y={marker.y + height / 2}
-      offsetX={width / 2}
-      offsetY={height / 2}
-      rotation={rotation}
-    >
+    <Group {...markerFrame(marker)}>
       <Path
         name="marker-body"
         data={scalePath(shape.path, sx, sy)}
@@ -684,6 +699,49 @@ function MarkerShape({
           align="center"
           verticalAlign="middle"
           fill={COLORS.line}
+        />
+      </Group>
+    </Group>
+  )
+}
+
+/** 증거 마커. 번호를 적은 사각 표지이며, 번호는 돌려도 바로 선다. */
+function EvidenceShape({
+  marker,
+  hitWidth,
+}: {
+  marker: EvidenceMarkerObject
+  hitWidth: number
+}) {
+  const { width, height, rotation } = marker
+  const color = marker.color ?? EVIDENCE_COLOR
+  // 세 자리 번호도 표지 안에 들어가게 줄인다.
+  const fontSize = Math.round(height * (marker.number > 99 ? 0.4 : 0.56))
+
+  return (
+    <Group {...markerFrame(marker)}>
+      <Rect
+        name="marker-body"
+        width={width}
+        height={height}
+        fill={paintColor(color, marker.colorOpacity)}
+        stroke={COLORS.line}
+        strokeWidth={DETAIL_WIDTH}
+        hitStrokeWidth={hitWidth}
+      />
+      <Group x={width / 2} y={height / 2} rotation={-rotation}>
+        <Text
+          x={-width / 2}
+          y={-height / 2}
+          width={width}
+          height={height}
+          text={String(marker.number)}
+          fontFamily={fontFamily('suit')}
+          fontSize={fontSize}
+          fontStyle="bold"
+          align="center"
+          verticalAlign="middle"
+          fill={readableOn(color, marker.colorOpacity)}
         />
       </Group>
     </Group>
@@ -734,6 +792,10 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
     case 'text':
       return <TextShape text={object} />
     case 'marker':
-      return <MarkerShape marker={object} hitWidth={hitWidth} />
+      return object.kind === 'body' ? (
+        <BodyMarkerShape marker={object} hitWidth={hitWidth} />
+      ) : (
+        <EvidenceShape marker={object} hitWidth={hitWidth} />
+      )
   }
 }

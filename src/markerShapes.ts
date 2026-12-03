@@ -7,6 +7,9 @@
  */
 export const BODY_SIZE = { width: 120, height: 170 }
 
+/** 증거 표지의 기본 크기 */
+export const EVIDENCE_SIZE = { width: 32, height: 32 }
+
 export type BodyPose = 'supine' | 'prone' | 'sprawled' | 'side'
 
 export const HEAD_RADIUS = 12.7

@@ -1,8 +1,16 @@
 /**
  * 도면 영역을 그림 파일로 내보낸다. 화면의 확대·이동과 상관없이 도면 좌표
- * 그대로 새로 그리며, 놓인 객체만 담고 편집 표시는 넣지 않는다.
+ * 그대로 새로 그리며, 놓인 객체만 담고 편집 표시는 넣지 않는다. 고르면
+ * 아래에 마커 설명 표를 붙인다.
  */
 import Konva from 'konva'
+import {
+  descriptionRows,
+  drawTable,
+  layoutTable,
+  loadTableFont,
+  TABLE_MIN_WIDTH,
+} from './exportTable'
 import {
   CANVAS_RANGE,
   downloadFile,
@@ -21,6 +29,8 @@ export interface ExportOptions {
   scale: 1 | 2 | 3
   /** 이 영역(도면 px)만 담는다. 없으면 도면 전체다. */
   region?: Box
+  /** 설명이 있는 마커의 표를 그림 아래에 붙인다. */
+  descriptions?: boolean
 }
 
 /** 그림에 긋는 격자선의 상한. 파일이 허용하는 가장 촘촘한 도면의 선 수다. */
@@ -86,6 +96,30 @@ async function fontsReady(objects: PlanObject[]) {
   await new Promise((resolve) => setTimeout(resolve, 50))
 }
 
+/** 브라우저가 만들 수 있는 그림판의 한 변 길이(px) */
+const MAX_IMAGE_SIDE = 16384
+
+/** 도면 그림과 표를 가운데에 맞춰 위아래로 잇는다. */
+function stack(
+  drawing: HTMLCanvasElement,
+  table: HTMLCanvasElement,
+  transparent: boolean,
+): HTMLCanvasElement {
+  const image = document.createElement('canvas')
+  image.width = Math.max(drawing.width, table.width)
+  image.height = drawing.height + table.height
+  const context = image.getContext('2d')!
+  if (!transparent) {
+    context.fillStyle = COLORS.background
+    context.fillRect(0, 0, image.width, image.height)
+  }
+  const center = (part: HTMLCanvasElement) =>
+    Math.round((image.width - part.width) / 2)
+  context.drawImage(drawing, center(drawing), 0)
+  context.drawImage(table, center(table), drawing.height)
+  return image
+}
+
 /** 내려받았으면 null, 아니면 사용자에게 알릴 말이다. */
 export async function downloadImage(
   project: Project,
@@ -97,7 +131,25 @@ export async function downloadImage(
     return '격자선이 너무 많아 내보낼 수 없습니다. 격자를 끄고 내보내세요.'
   }
   await fontsReady(objects)
-  const image = render(project, options)
+  const { scale, transparent, region } = options
+  const rows = options.descriptions ? descriptionRows(objects, region) : []
+  let table = null
+  if (rows.length) {
+    await loadTableFont(rows)
+    const size = region ?? project.canvas
+    table = layoutTable(
+      rows,
+      Math.max(size.width, TABLE_MIN_WIDTH),
+      transparent,
+    )
+    if ((size.height + table.height) * scale > MAX_IMAGE_SIDE) {
+      return '설명 표가 너무 길어 내보낼 수 없습니다. 배율을 낮추세요.'
+    }
+  }
+  const drawing = render(project, options)
+  const image = table
+    ? stack(drawing, drawTable(table, scale, transparent), transparent)
+    : drawing
   const blob = await new Promise<Blob | null>((resolve) =>
     image.toBlob(resolve, 'image/png'),
   )

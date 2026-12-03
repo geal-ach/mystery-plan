@@ -6,14 +6,15 @@ import { Button } from './Button'
 import { RegionPicker } from './RegionPicker'
 
 /**
- * 범위·배경·격자·배율을 고르고 PNG로 내려받는다. 열 때마다 전체 도면,
- * 흰 배경, 격자 없이 1배다. '선택 영역'을 누르면 창을 잠시 치우고 도면에서
+ * 범위·배경·격자·설명 목록·배율을 고르고 PNG로 내려받는다. 열 때마다 전체
+ * 도면, 흰 배경, 격자와 설명 목록 없이 1배다. '선택 영역'을 누르면 창을 잠시 치우고 도면에서
  * 영역을 고른 뒤 돌아온다.
  */
 export function ExportDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [transparent, setTransparent] = useState(false)
   const [grid, setGrid] = useState(false)
+  const [descriptions, setDescriptions] = useState(false)
   const [scale, setScale] = useState<ExportOptions['scale']>(1)
 
   /** 고른 출력 영역. null이면 전체 도면이다. */
@@ -32,6 +33,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       grid,
       scale,
       region: region ?? undefined,
+      descriptions,
     })
     if (error) window.alert(error)
     onClose()
@@ -96,6 +98,14 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             onChange={(e) => setGrid(e.target.checked)}
           />
           격자
+        </label>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={descriptions}
+            onChange={(e) => setDescriptions(e.target.checked)}
+          />
+          설명 목록 포함
         </label>
         <div className="flex gap-1" role="group" aria-label="배율">
           {([1, 2, 3] as const).map((value) => (

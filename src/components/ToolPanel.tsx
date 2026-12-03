@@ -11,11 +11,12 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useState } from 'react'
-import { BODY_SHAPES, BODY_SIZE, DEFAULT_BODY_POSE } from '../markerShapes'
+import { MARKER_KINDS } from '../markers'
 import { useEditorStore } from '../store'
 import type { Tool } from '../types'
 import { Button } from './Button'
 import { Library } from './Library'
+import { MARKER_ICONS } from './MarkerIcons'
 import { Panel } from './Panel'
 
 /** tooltip은 마우스를 올렸을 때만 보이는 단축키 안내다. */
@@ -35,19 +36,12 @@ const TOOLS: {
   { id: 'textbox', label: '텍스트 상자', icon: SquareText, tooltip: '텍스트 상자 · Enter 완료 · Shift+Enter 줄바꿈 · Esc 취소' },
 ]
 
-/** 시신 마커의 기본 자세를 줄인 아이콘 */
-function BodyIcon() {
-  return (
-    <svg
-      className="lucide"
-      viewBox={`0 0 ${BODY_SIZE.width} ${BODY_SIZE.height}`}
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d={BODY_SHAPES[DEFAULT_BODY_POSE].path} />
-    </svg>
-  )
-}
+/** 사건 현장 묶음의 도구 */
+const SCENE_TOOLS = [
+  { id: 'marker', kind: 'body', tooltip: '시신 마커 · R 방향 전환' },
+  // 사각 표지는 돌려도 모양이 같아 R 안내를 두지 않는다.
+  { id: 'evidence', kind: 'evidence', tooltip: '증거 마커 · Esc 취소' },
+] as const
 
 export function ToolPanel() {
   const current = useEditorStore((s) => s.tool)
@@ -76,15 +70,23 @@ export function ToolPanel() {
         aria-label="사건 현장"
       >
         <span className="text-secondary">사건 현장</span>
-        <Button
-          size="tool"
-          title="시신 마커 · R 방향 전환"
-          aria-pressed={current === 'marker'}
-          onClick={() => setTool('marker')}
-        >
-          <BodyIcon />
-          시신 마커
-        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          {SCENE_TOOLS.map(({ id, kind, tooltip }) => {
+            const Icon = MARKER_ICONS[kind]
+            return (
+              <Button
+                key={id}
+                size="tool"
+                title={tooltip}
+                aria-pressed={current === id}
+                onClick={() => setTool(id)}
+              >
+                <Icon />
+                {MARKER_KINDS[kind].name}
+              </Button>
+            )
+          })}
+        </div>
       </div>
       <div className="flex flex-col gap-2 border-t border-edge pt-2">
         {/* 접어 두어도 물건을 놓는 중이면 눌린 상태로 보인다. */}

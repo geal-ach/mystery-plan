@@ -51,8 +51,9 @@ import {
 } from '../objects'
 import { useEditorStore } from '../store'
 import { MAX_TEXT_LENGTH, TEXT_FONTS } from '../text'
-import { COLORS, OUTLINE_WIDTH } from '../theme'
+import { COLORS, EVIDENCE_COLOR, OUTLINE_WIDTH } from '../theme'
 import type {
+  BodyMarkerObject,
   MarkerObject,
   MarkerStyle,
   PlanObject,
@@ -65,6 +66,7 @@ import type {
 } from '../types'
 import { Button } from './Button'
 import { ColorPicker } from './ColorPicker'
+import { MarkerList } from './MarkerList'
 import { Panel } from './Panel'
 
 const INPUT_CLASS =
@@ -433,13 +435,59 @@ const MARKER_STYLES: { style: MarkerStyle; name: string }[] = [
   { style: 'outline', name: '외곽선' },
 ]
 
-/** 마커의 표현 방식, 자세, 번호, 숨김 */
-function MarkerFields({
+/**
+ * 마커 설명의 여러 줄 칸. 글자 내용 칸과 같은 키를 쓰며, 비워서 확정하면
+ * 설명이 없어진다.
+ */
+function DescriptionField({
+  value,
+  onCommit,
+}: {
+  value: string
+  onCommit: (description: string) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [seen, setSeen] = useState(value)
+  const cancelled = useRef(false)
+  if (seen !== value) {
+    setSeen(value)
+    setDraft(null)
+  }
+
+  return (
+    <label className="flex min-w-0 items-start gap-2">
+      <span className="w-8 shrink-0 pt-1.5 text-secondary">설명</span>
+      <textarea
+        className="min-w-0 flex-1 resize-none rounded-(--radius) border border-edge bg-input px-2 py-1.5 text-ink"
+        rows={4}
+        spellCheck={false}
+        maxLength={MAX_TEXT_LENGTH}
+        value={draft ?? value}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft !== null && !cancelled.current) onCommit(draft.trimEnd())
+          cancelled.current = false
+          setDraft(null)
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (e.key !== 'Escape' && (e.key !== 'Enter' || e.shiftKey)) return
+          e.preventDefault()
+          cancelled.current = e.key === 'Escape'
+          e.currentTarget.blur()
+        }}
+      />
+    </label>
+  )
+}
+
+/** 시신 마커의 표현 방식과 자세 */
+function BodyFields({
   marker,
   change,
 }: {
-  marker: MarkerObject
-  change: (patch: Partial<MarkerObject>) => void
+  marker: BodyMarkerObject
+  change: (patch: Partial<BodyMarkerObject>) => void
 }) {
   return (
     <>
@@ -473,6 +521,34 @@ function MarkerFields({
           ))}
         </div>
       </div>
+    </>
+  )
+}
+
+/** 마커의 설명, 종류별 값, 번호, 숨김 */
+function MarkerFields({
+  marker,
+  edit,
+}: {
+  marker: MarkerObject
+  edit: (change: (target: MarkerObject) => MarkerObject) => void
+}) {
+  const change = (patch: Partial<Omit<MarkerObject, 'kind'>>) =>
+    edit((o) => ({ ...o, ...patch }))
+  return (
+    <>
+      <DescriptionField
+        value={marker.description ?? ''}
+        onCommit={(text) => change({ description: text.trim() ? text : undefined })}
+      />
+      {marker.kind === 'body' && (
+        <BodyFields
+          marker={marker}
+          change={(patch) =>
+            edit((o) => (o.kind === 'body' ? { ...o, ...patch } : o))
+          }
+        />
+      )}
       <NumberField
         label="번호"
         value={marker.number}
@@ -516,8 +592,8 @@ function ObjectFields({ object }: { object: PlanObject }) {
         {object.type === 'marker' && (
           <MarkerFields
             marker={object}
-            change={(patch) =>
-              edit((o) => (o.type === 'marker' ? { ...o, ...patch } : null))
+            edit={(change) =>
+              edit((o) => (o.type === 'marker' ? change(o) : null))
             }
           />
         )}
@@ -587,7 +663,8 @@ function ObjectFields({ object }: { object: PlanObject }) {
       </Section>
 
       <Section>
-        {object.type === 'marker' ? (
+        {/* 자유 각도는 시신 마커만 넣는다. */}
+        {object.type === 'marker' && object.kind === 'body' ? (
           <NumberField
             label="회전"
             value={object.rotation}
@@ -610,6 +687,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
             label="색상"
             object={object}
             slot="text"
+            base={object.kind === 'evidence' ? EVIDENCE_COLOR : COLORS.line}
             onPick={(color) =>
               edit((o) => (o.type === 'marker' ? { ...o, color } : null))
             }
@@ -753,7 +831,48 @@ function DocumentFields() {
   )
 }
 
+type Tab = 'props' | 'list'
+
+const TABS: { tab: Tab; name: string }[] = [
+  { tab: 'props', name: '속성' },
+  { tab: 'list', name: '목록' },
+]
+
+/** 패널 머리의 속성·목록 전환 */
+function Tabs({
+  current,
+  onChange,
+}: {
+  current: Tab
+  onChange: (tab: Tab) => void
+}) {
+  return (
+    <div role="tablist" className="flex h-full gap-4">
+      {TABS.map(({ tab, name }) => (
+        <button
+          key={tab}
+          type="button"
+          role="tab"
+          aria-selected={current === tab}
+          className="cursor-pointer border-b-2 border-transparent text-secondary hover:text-ink aria-selected:border-accent aria-selected:text-ink"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            // 입력 중이던 값을 확정한 뒤 칸을 치운다.
+            if (document.activeElement instanceof HTMLElement) {
+              document.activeElement.blur()
+            }
+            onChange(tab)
+          }}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function PropertiesPanel() {
+  const [tab, setTab] = useState<Tab>('props')
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const selected = useEditorStore((s) =>
     s.selectedIds.length === 1
@@ -763,17 +882,26 @@ export function PropertiesPanel() {
   const count = selectedIds.length
 
   return (
-    <Panel title="속성" className="w-(--panel-right-width) border-l">
-      {count === 0 && <DocumentFields />}
-      {/* 다른 객체를 고르면 입력 칸을 새로 만든다. */}
-      {selected && <ObjectFields key={selected.id} object={selected} />}
-      {count > 1 && (
+    <Panel
+      title={<Tabs current={tab} onChange={setTab} />}
+      className="w-(--panel-right-width) border-l"
+    >
+      {tab === 'list' ? (
+        <MarkerList />
+      ) : (
         <>
-          <span>{count}개 선택</span>
-          <AlignFields count={count} />
-          <Section>
-            <DeleteButton ids={selectedIds} />
-          </Section>
+          {count === 0 && <DocumentFields />}
+          {/* 다른 객체를 고르면 입력 칸을 새로 만든다. */}
+          {selected && <ObjectFields key={selected.id} object={selected} />}
+          {count > 1 && (
+            <>
+              <span>{count}개 선택</span>
+              <AlignFields count={count} />
+              <Section>
+                <DeleteButton ids={selectedIds} />
+              </Section>
+            </>
+          )}
         </>
       )}
     </Panel>

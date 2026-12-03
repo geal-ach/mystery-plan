@@ -3,8 +3,9 @@
  * 형식에 맞지 않는 내용은 받아들이지 않는다.
  */
 import { LIBRARY } from './library'
-import { BODY_POSES, BODY_SIZE, DEFAULT_BODY_POSE } from './markerShapes'
+import { BODY_POSES, DEFAULT_BODY_POSE } from './markerShapes'
 import {
+  MARKER_KINDS,
   MARKER_NUMBER_RANGE,
   nextMarkerNumber,
   normalizeAngle,
@@ -125,7 +126,8 @@ const EXTRA: Record<
       LIBRARY.map((item) => item.id),
     ) && typeof o.flipped === 'boolean',
   // 마커의 나머지 값은 readMarker가 기본값으로 채운다.
-  marker: (o) => o.kind === undefined || o.kind === 'body',
+  marker: (o) =>
+    o.kind === undefined || isOneOf(o.kind, Object.keys(MARKER_KINDS)),
 }
 
 const isObject = (o: unknown) =>
@@ -253,33 +255,58 @@ function readShape(data: PlanObject): PlanObject {
   }
 }
 
+/** 설명. 줄바꿈을 맞추고 길이를 자르며, 비어 있으면 두지 않는다. */
+function readDescription(value: unknown) {
+  if (typeof value !== 'string') return undefined
+  const text = value.replace(/\r\n?/g, '\n').slice(0, MAX_TEXT_LENGTH)
+  return text.trim() ? text : undefined
+}
+
 /**
  * 파일의 마커. 빠지거나 잘못된 값은 기본값으로 채운다. 번호가 없으면
- * others에서 쓰지 않는 가장 작은 번호를 준다.
+ * others의 같은 종류가 쓰지 않는 가장 작은 번호를 준다.
  */
 function readMarker(data: PlanObject, others: PlanObject[]): MarkerObject {
   const marker = data as MarkerObject
+  const kind = marker.kind ?? 'body'
+  const { size } = MARKER_KINDS[kind]
   const { min, max } = MARKER_NUMBER_RANGE
   const numbered =
     Number.isInteger(marker.number) &&
     marker.number >= min &&
     marker.number <= max
-  return {
-    ...marker,
-    kind: 'body',
-    width: marker.width || BODY_SIZE.width,
-    height: marker.height || BODY_SIZE.height,
-    rotation: normalizeAngle(marker.rotation),
-    style: marker.style === 'outline' ? 'outline' : 'solid',
-    pose: BODY_POSES.some((p) => p.pose === marker.pose)
-      ? marker.pose
-      : DEFAULT_BODY_POSE,
-    number: numbered ? marker.number : nextMarkerNumber(others),
+  const common = {
+    number: numbered ? marker.number : nextMarkerNumber(others, kind),
+    description: readDescription(marker.description),
     hidden: marker.hidden === true,
     color: /^#[0-9a-f]{6}$/i.test(String(marker.color))
       ? marker.color
       : undefined,
     colorOpacity: readOpacity(marker.colorOpacity),
+  }
+  if (marker.kind === 'evidence') {
+    // 증거 표지는 정사각이고 90도 단위로만 돈다.
+    const side = marker.width || marker.height || size.width
+    const turned = [0, 90, 180, 270].includes(marker.rotation)
+    return {
+      ...marker,
+      width: side,
+      height: side,
+      rotation: turned ? marker.rotation : 0,
+      ...common,
+    }
+  }
+  return {
+    ...marker,
+    kind: 'body',
+    width: marker.width || size.width,
+    height: marker.height || size.height,
+    rotation: normalizeAngle(marker.rotation),
+    style: marker.style === 'outline' ? 'outline' : 'solid',
+    pose: BODY_POSES.some((p) => p.pose === marker.pose)
+      ? marker.pose
+      : DEFAULT_BODY_POSE,
+    ...common,
   }
 }
 

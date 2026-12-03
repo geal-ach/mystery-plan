@@ -1,10 +1,28 @@
-/** 시신 마커의 계산. 마커만 0~359도로 자유롭게 돈다. */
+/**
+ * 사건 현장 마커의 계산. 마커는 비율을 지키며 크기를 바꾸고, 시신 마커만
+ * 0~359도로 자유롭게 돈다.
+ */
 import { clamp, type Box, type ResizeHandle } from './geometry'
-import { BODY_SIZE } from './markerShapes'
-import type { MarkerObject, PlanObject, Point, Size } from './types'
+import { BODY_SIZE, EVIDENCE_SIZE } from './markerShapes'
+import type { MarkerKind, MarkerObject, PlanObject, Point, Size } from './types'
 
-/** 크기를 줄일 수 있는 가장 작은 높이(도면 px) */
-export const MARKER_MIN_HEIGHT = 40
+/** 종류마다의 이름, 기본 크기, 줄일 수 있는 가장 작은 높이(도면 px) */
+export const MARKER_KINDS: Record<
+  MarkerKind,
+  { name: string; label: string; size: Size; minHeight: number }
+> = {
+  evidence: {
+    name: '증거 마커',
+    label: '증거',
+    size: EVIDENCE_SIZE,
+    minHeight: 16,
+  },
+  body: { name: '시신 마커', label: '시신', size: BODY_SIZE, minHeight: 40 },
+}
+
+/** 설명 목록에서 종류를 늘어놓는 순서 */
+const LIST_ORDER: MarkerKind[] = ['evidence', 'body']
+
 export const MARKER_NUMBER_RANGE = { min: 1, max: 999 }
 /** 회전 손잡이를 Shift와 함께 끌 때 붙는 각도 */
 const SNAP_ANGLE = 15
@@ -26,13 +44,16 @@ const trim = (value: number) => Math.round(value * 1e6) / 1e6
 const round = (value: number) => Math.round(value * 100) / 100
 
 /**
- * 높이에 맞춘 마커의 크기. 너비는 늘 도형의 비율로 계산해, 크기를 거듭
+ * 높이에 맞춘 마커의 크기. 너비는 늘 종류의 비율로 계산해, 크기를 거듭
  * 바꿔도 반올림 오차가 비율에 쌓이지 않는다.
  */
-const sizeFor = (height: number): Size => ({
-  width: round((height * BODY_SIZE.width) / BODY_SIZE.height),
-  height: round(height),
-})
+const sizeFor = (kind: MarkerKind, height: number): Size => {
+  const { size } = MARKER_KINDS[kind]
+  return {
+    width: round((height * size.width) / size.height),
+    height: round(height),
+  }
+}
 
 export const centerOf = ({ x, y, width, height }: Box): Point => ({
   x: x + width / 2,
@@ -58,10 +79,16 @@ export function markerBounds(marker: MarkerObject): Box {
   }
 }
 
-/** 사용 중이 아닌 가장 작은 번호 */
-export function nextMarkerNumber(objects: PlanObject[]): number {
+/** 같은 종류의 마커가 쓰지 않는 가장 작은 번호 */
+export function nextMarkerNumber(
+  objects: PlanObject[],
+  kind: MarkerKind,
+): number {
   const used = new Set(
-    objects.flatMap((o) => (o.type === 'marker' ? [o.number] : [])),
+    // 파일에서 읽는 중이라 kind가 아직 없는 마커는 시신이다.
+    objects.flatMap((o) =>
+      o.type === 'marker' && (o.kind ?? 'body') === kind ? [o.number] : [],
+    ),
   )
   let number = MARKER_NUMBER_RANGE.min
   while (used.has(number)) number++
@@ -77,12 +104,22 @@ export function numberCopies(
   return copies.map((copy) => {
     const next =
       copy.type === 'marker'
-        ? { ...copy, number: nextMarkerNumber(all) }
+        ? { ...copy, number: nextMarkerNumber(all, copy.kind) }
         : copy
     all.push(next)
     return next
   })
 }
+
+/** 설명 목록의 순서: 종류, 번호. 번호가 같으면 놓인 순서다. */
+export const listedMarkers = (objects: PlanObject[]): MarkerObject[] =>
+  objects
+    .filter((o): o is MarkerObject => o.type === 'marker')
+    .sort(
+      (a, b) =>
+        LIST_ORDER.indexOf(a.kind) - LIST_ORDER.indexOf(b.kind) ||
+        a.number - b.number,
+    )
 
 /** 회전 손잡이를 at까지 끌었을 때의 각도. 손잡이는 머리 쪽(0도에서 위)이다. */
 export function angleAt(marker: MarkerObject, at: Point, snap: boolean) {
@@ -134,11 +171,11 @@ export function resizeMarker(
   }
 
   const next = Math.max(
-    MARKER_MIN_HEIGHT,
+    MARKER_KINDS[marker.kind].minHeight,
     Math.min(Math.round(height * scale), Math.floor(height * largest + 1e-6)),
   )
   const ratio = next / height
-  const size = sizeFor(next)
+  const size = sizeFor(marker.kind, next)
   return {
     ...marker,
     ...size,
@@ -155,7 +192,7 @@ export function sizeMarker(
   canvas: Size,
 ): MarkerObject {
   const bounds = markerBounds(marker)
-  const smallest = MARKER_MIN_HEIGHT / marker.height
+  const smallest = MARKER_KINDS[marker.kind].minHeight / marker.height
   const largest = Math.min(
     canvas.width / bounds.width,
     canvas.height / bounds.height,
@@ -165,7 +202,7 @@ export function sizeMarker(
     smallest,
     Math.max(smallest, largest),
   )
-  const size = sizeFor(marker.height * ratio)
+  const size = sizeFor(marker.kind, marker.height * ratio)
   const center = centerOf(marker)
   return {
     ...marker,

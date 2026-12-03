@@ -153,7 +153,8 @@ function shapeFromDrag(
   )
 }
 
-const snapsOnPlace = (tool: Tool) => tool === 'object' || tool === 'marker'
+const snapsOnPlace = (tool: Tool) =>
+  tool === 'object' || tool === 'marker' || tool === 'evidence'
 
 /** 화면 좌표를 현재 보기와 스냅 설정에 따른 도면 입력 지점으로 바꾼다. */
 function inputPointAt(screen: Point): Point {
@@ -198,7 +199,10 @@ function placedAt(screen: Point, id?: string): PlanObject | null {
       kind: state.placementKind,
       step: stepFor(snapMode, project.gridSize, libraryItemId),
       canvas: project.canvas,
-      number: nextMarkerNumber(state.objects),
+      number: nextMarkerNumber(
+        state.objects,
+        state.tool === 'evidence' ? 'evidence' : 'body',
+      ),
     },
     attachFor([]),
     id,
@@ -291,11 +295,11 @@ function resizedAt(
   return { ...object, ...box }
 }
 
-/** 회전 손잡이를 끄는 중인 마커. 대상이 없으면 null이다. */
+/** 회전 손잡이를 끄는 중인 시신 마커. 대상이 없으면 null이다. */
 function rotatedAt(id: string, screen: Point, snap: boolean) {
   const { objects, view, project } = useEditorStore.getState()
   const marker = objects.find((o) => o.id === id)
-  if (marker?.type !== 'marker') return null
+  if (marker?.type !== 'marker' || marker.kind !== 'body') return null
   const angle = angleAt(marker, screenToDrawing(screen, view), snap)
   return turnMarker(marker, angle, project.canvas)
 }

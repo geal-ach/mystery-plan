@@ -23,6 +23,9 @@ export const ACCENT_COLORS = [
   { name: '보라', value: '#9333EA' },
 ] as const
 
+/** 증거 표지의 기본색. 강조 색의 노랑과 같다. */
+export const EVIDENCE_COLOR = '#EAB308'
+
 /** 도형과 기호의 외곽선 굵기(도면 px) */
 export const OUTLINE_WIDTH = 2
 /** 속성 단에서 줄 수 있는 선 두께. 기본은 OUTLINE_WIDTH다. */

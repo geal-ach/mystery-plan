@@ -21,7 +21,10 @@ export type Tool =
   | 'window'
   | 'text'
   | 'textbox'
+  /** 시신 마커 */
   | 'marker'
+  /** 증거 마커 */
+  | 'evidence'
   | 'object'
 
 /** 객체를 놓을 방향(도, 시계 방향) */
@@ -176,20 +179,35 @@ export type TextObject = FreeTextObject | TextBoxObject
 export type MarkerStyle = 'solid' | 'outline'
 
 /**
- * 사건 현장 마커. 다른 객체와 달리 x, y, width, height는 돌리기 전의 몸이고
- * rotation(0~359)은 그 중심을 축으로 돈다.
+ * 사건 현장 마커에 공통인 값. 다른 객체와 달리 x, y, width, height는 돌리기
+ * 전의 크기이고 rotation은 그 중심을 축으로 돈다.
  */
-export interface MarkerObject extends BaseObject<'marker'> {
-  kind: 'body'
-  style: MarkerStyle
-  pose: BodyPose
+interface MarkerCommon extends BaseObject<'marker'> {
+  /** 종류마다 따로 매긴다. */
   number: number
+  /** 설명 목록에 보여 줄 글. 비어 있으면 두지 않는다. */
+  description?: string
   /** 숨긴 마커는 편집 화면에서 흐리게 보이고 그림 내보내기에서 빠진다. */
   hidden: boolean
-  /** 실루엣의 채우기 색이거나 외곽선의 선 색. 없으면 도면 기본 선 색이다. */
+  /** 없으면 종류의 기본색이다. */
   color?: string
   colorOpacity?: number
 }
+
+/** 시신 마커. rotation은 0~359이고 색은 채우기(외곽선이면 선) 색이다. */
+export interface BodyMarkerObject extends MarkerCommon {
+  kind: 'body'
+  style: MarkerStyle
+  pose: BodyPose
+}
+
+/** 번호를 적은 사각 증거 표지. rotation은 90도 단위이고 색은 바탕색이다. */
+export interface EvidenceMarkerObject extends MarkerCommon {
+  kind: 'evidence'
+}
+
+export type MarkerObject = BodyMarkerObject | EvidenceMarkerObject
+export type MarkerKind = MarkerObject['kind']
 
 export type PlanObject =
   | RectObject
