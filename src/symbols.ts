@@ -9,8 +9,11 @@ import { COLORS, DETAIL_WIDTH, OUTLINE_WIDTH } from './theme'
 export type SymbolPart = {
   strokeWidth: number
   fill?: string
-  /** 선 색으로 속을 채운 면. 채우기 색을 고르면 그 색을 따른다. */
-  solid?: boolean
+  /**
+   * 채우기에서 이 면의 구실. trim은 손잡이·수도꼭지·바퀴처럼 작은 부품이라
+   * 채우기 색을 받지 않는다. body는 회색이어도 몸체의 일부다.
+   */
+  role?: 'trim' | 'body'
 } & (
   | {
       shape: 'rect'
@@ -95,6 +98,7 @@ const ring = (x: number, y: number, radius: number): SymbolPart => ({
 const dot = (x: number, y: number, radius: number): SymbolPart => ({
   ...ring(x, y, radius),
   fill: COLORS.line,
+  role: 'trim',
 })
 
 /** 선 색으로 채운 작은 수도꼭지 */
@@ -180,6 +184,7 @@ const wheel = (x: number, y: number): SymbolPart => ({
   height: 8,
   ...body,
   fill: COLORS.line,
+  role: 'trim',
 })
 
 /** 윤곽선 없이 채움만 있는 면. 이어 붙여도 경계선이 생기지 않는다. */
@@ -385,7 +390,7 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   ],
   // 기둥 점에서 팔이 뻗어 타원 머리로 이어지는 도로 등 기호
   street_lamp: [
-    dot(5, 15, 2.5),
+    { ...dot(5, 15, 2.5), role: 'body' }, // 기둥
     edge(5, 15, 19, 15), // 팔
     {
       shape: 'ellipse',
@@ -433,8 +438,8 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(120, 0, 0, 120),
     edge(30, 108, 90, 108),
   ],
-  pillar_square: [{ ...outline(40, 40), fill: COLORS.line, solid: true }],
-  pillar_round: [{ ...disc(20, 20, 20), fill: COLORS.line, solid: true }],
+  pillar_square: [{ ...outline(40, 40), fill: COLORS.line }],
+  pillar_round: [{ ...disc(20, 20, 20), fill: COLORS.line }],
   utility_pole: [
     edge(0, 10, 20, 10), // 가로대. 기둥이 위에 겹친다.
     disc(10, 10, 5.5),
@@ -442,7 +447,7 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   ],
   bench: [
     outline(120, 40),
-    { ...inner(0, 0, 120, 10), fill: COLORS.fill }, // 등받이 띠
+    { ...inner(0, 0, 120, 10), fill: COLORS.fill, role: 'body' }, // 등받이 띠
     line(0, 23, 120, 23), // 살 나눔
     line(0, 33, 120, 33),
   ],
@@ -460,7 +465,7 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   ],
   mailbox: [
     outline(40, 30, 6),
-    { ...inner(8, 6, 24, 5), fill: COLORS.line }, // 투입구
+    { ...inner(8, 6, 24, 5), fill: COLORS.line, role: 'trim' }, // 투입구
     inner(8, 17, 24, 8), // 문 테두리
   ],
   // 머리쪽이 위
@@ -665,7 +670,7 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     { shape: 'circle', x: 10, y: 20.5, radius: 2.5, ...white },
     { shape: 'circle', x: 20, y: 20.5, radius: 2.5, ...white },
   ],
-  light_switch: [dot(15, 15, 8)], // 단로 스위치
+  light_switch: [{ ...dot(15, 15, 8), role: 'body' }], // 단로 스위치
   ceiling_light: [{ shape: 'circle', x: 30, y: 30, radius: 30, ...body }],
   // 전등용 분전반. 대각선 아래 삼각형을 칠한다.
   panel_board: [
@@ -676,6 +681,8 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
       ...white,
       fill: COLORS.line,
     },
+    // 칠한 삼각형이 덮은 외곽선을 다시 긋는다.
+    { shape: 'rect', x: 0, y: 0, width: 40, height: 30, strokeWidth: OUTLINE_WIDTH },
   ],
   floor_drain: [
     outline(30, 30),
@@ -703,3 +710,17 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     }),
   ],
 }
+
+/** 채우기 색을 먼저 받는, 처음부터 칠해진(검정·회색) 면인지 */
+export const isPainted = (part: SymbolPart) =>
+  part.fill !== undefined &&
+  part.fill !== COLORS.background &&
+  part.role !== 'trim' &&
+  // 몸체인 회색 면은 흰 면과 같이 다룬다. 검은 몸체는 칠해진 면이다.
+  !(part.role === 'body' && part.fill !== COLORS.line)
+
+/**
+ * 칠해진 면이 있는 기호는 채우기 색이 그 면에만 들어가고 흰 면은 그대로다.
+ * 흰 면뿐인 기호는 흰 면에 들어간다.
+ */
+export const hasPaintedFace = (id: LibraryItemId) => SYMBOLS[id].some(isPainted)

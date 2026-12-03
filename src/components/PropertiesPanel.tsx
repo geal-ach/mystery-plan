@@ -38,6 +38,7 @@ import {
 import { BLOOD_COLOR, BLOOD_PATTERNS, FOOTPRINT_STYLES } from '../traceShapes'
 import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from '../footpath'
 import { clamp } from '../geometry'
+import { hasPaintedFace } from '../symbols'
 import {
   DEFAULT_DIMENSION_FONT,
   DIMENSION_FONT_RANGE,
@@ -1301,7 +1302,9 @@ function ObjectFields({ object }: { object: PlanObject }) {
               base={
                 object.type === 'rect' || object.type === 'polygon'
                   ? COLORS.fill
-                  : COLORS.background
+                  : object.type === 'furniture' && hasPaintedFace(object.symbol)
+                    ? COLORS.line
+                    : COLORS.background
               }
               disabled={!isFillable(object)}
               onPick={(fillColor) => edit((o) => ({ ...o, fillColor }))}

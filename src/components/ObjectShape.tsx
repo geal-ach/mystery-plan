@@ -47,7 +47,12 @@ import {
 } from '../markerShapes'
 import { DEFAULT_ARROW_LENGTH, footprintStyle } from '../markers'
 import { boundsOf, isVertical, wallGaps } from '../objects'
-import { SYMBOLS, type SymbolPart } from '../symbols'
+import {
+  hasPaintedFace,
+  isPainted,
+  SYMBOLS,
+  type SymbolPart,
+} from '../symbols'
 import {
   fontFamily,
   LINE_HEIGHT,
@@ -346,15 +351,24 @@ function WallShape({
 }
 
 /**
- * 부품을 칠할 색. 선 색으로 칠한 점과 바퀴는 선 색을 따르고,
- * 속까지 칠한 면(solid)과 흰·회색 면은 채우기 색을 따른다.
+ * 부품을 칠할 색. 칠해진 면(검정·회색)은 채우기 색을 따르고, 고르지 않으면
+ * 검은 면은 선 색이다. 칠해진 면이 있는 기호의 흰 면은 늘 희다.
+ * 외곽선은 채우기 색과 상관없이 선 색이다.
  */
 function partFill(part: SymbolPart, furniture: FurnitureObject) {
-  if (part.solid && !furniture.fillColor) return lineColor(furniture)
-  if (part.solid) return faceColor(furniture, COLORS.line)
   if (!part.fill) return undefined
-  if (part.fill === COLORS.line) return lineColor(furniture)
-  return faceColor(furniture, part.fill)
+  // 작은 부품은 제 색을 지키고, 검으면 선 색을 따른다.
+  if (part.role === 'trim') {
+    return part.fill === COLORS.line ? lineColor(furniture) : part.fill
+  }
+  if (isPainted(part)) {
+    return part.fill === COLORS.line && !furniture.fillColor
+      ? lineColor(furniture)
+      : faceColor(furniture, part.fill)
+  }
+  return hasPaintedFace(furniture.symbol)
+    ? part.fill
+    : faceColor(furniture, part.fill)
 }
 
 function SymbolShape({

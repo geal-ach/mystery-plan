@@ -82,7 +82,7 @@ import {
   textSize,
   turnSize,
 } from './text'
-import { COLORS, LINE_WIDTH_RANGE, OUTLINE_WIDTH } from './theme'
+import { LINE_WIDTH_RANGE, OUTLINE_WIDTH } from './theme'
 
 export const WALL_THICKNESS = 8
 
@@ -1086,7 +1086,7 @@ export function isFillable(object: PlanObject): boolean {
       return object.kind === 'sliding'
     case 'furniture':
       return SYMBOLS[object.symbol].some(
-        (part) => part.solid || (part.fill && part.fill !== COLORS.line),
+        (part) => part.fill !== undefined && part.role !== 'trim',
       )
   }
 }
