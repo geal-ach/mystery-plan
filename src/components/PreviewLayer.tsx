@@ -1,7 +1,7 @@
 import { Circle, Group, Layer, Line, Rect } from 'react-konva'
 import type { Box, SnapLines } from '../geometry'
 import type { PathDraft } from '../hooks/useCanvasInteraction'
-import { createFootpath } from '../objects'
+import { createFootpath, createRoute } from '../objects'
 import { useEditorStore } from '../store'
 import { COLORS } from '../theme'
 import type { PlanObject } from '../types'
@@ -9,7 +9,7 @@ import { ObjectShape, PathGuide } from './ObjectShape'
 
 interface PreviewLayerProps {
   draft: PlanObject | null
-  /** 점을 찍어 그리는 중인 다각형이나 발자국 경로 */
+  /** 점을 찍어 그리는 중인 다각형이나 경로 */
   path: PathDraft | null
   /** 커서 위치에 놓일 객체 */
   ghost: PlanObject | null
@@ -36,20 +36,22 @@ export function PreviewLayer({
   }
 
   let pathShapes = null
-  if (pathDraft?.tool === 'footpath') {
-    const { points, cursor } = pathDraft
+  if (pathDraft && pathDraft.tool !== 'polygon') {
+    const { tool, points, cursor } = pathDraft
     const line = cursor ? [...points, cursor] : points
-    // 커서까지 점으로 쳤을 때 찍힐 발자국 전체를 보여 준다.
-    const footpath = createFootpath(line, 'draft')
+    // 커서까지 점으로 쳤을 때의 경로 전체를 보여 준다.
+    const create = tool === 'route' ? createRoute : createFootpath
+    const draftPath = create(line, 'draft')
 
     pathShapes = (
       <>
-        {footpath && (
-          <Group name="footpath-draft" opacity={0.6}>
-            <ObjectShape object={footpath} scale={scale} />
+        {draftPath && (
+          <Group name={`${tool}-draft`} opacity={0.6}>
+            <ObjectShape object={draftPath} scale={scale} />
           </Group>
         )}
-        <PathGuide points={line} scale={scale} />
+        {/* 이동 경로는 선이 본체라 안내선을 겹치지 않는다. */}
+        {tool === 'footpath' && <PathGuide points={line} scale={scale} />}
         {points.map((p, i) => (
           <Circle
             key={i}

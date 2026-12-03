@@ -12,6 +12,7 @@ export type ObjectType =
   | 'text'
   | 'marker'
   | 'footpath'
+  | 'route'
 
 /** 'object'는 라이브러리에서 고른 물건을 놓는 도구다. */
 export type Tool =
@@ -33,6 +34,8 @@ export type Tool =
   | 'footprint'
   /** 발자국 경로 */
   | 'footpath'
+  /** 이동 경로 */
+  | 'route'
   | 'object'
 
 /** 객체를 놓을 방향(도, 시계 방향) */
@@ -113,6 +116,23 @@ export interface FootpathObject extends PointsObject<'footpath'> {
   /** 숨긴 경로는 편집 화면에서 흐리게 보이고 그림 내보내기에서 빠진다. */
   hidden?: true
 }
+
+/**
+ * 인물의 동선. 점을 이은 선에 시작점 원과 화살표를 그리고, 이름이 있으면
+ * 시작점 옆에 쓴다. 선 두께는 strokeWidth다.
+ */
+export interface RouteObject extends PointsObject<'route'> {
+  /** 실선이면 두지 않는다. */
+  lineStyle?: 'dashed'
+  /** 끝에만이면 두지 않는다. */
+  arrows?: 'each' | 'none'
+  color?: string
+  colorOpacity?: number
+  hidden?: true
+}
+
+/** 점을 이은 열린 경로 */
+export type PathObject = FootpathObject | RouteObject
 
 export type WallMaterial = 'plain' | 'brick' | 'concrete' | 'block'
 
@@ -272,6 +292,7 @@ export type PlanObject =
   | TextObject
   | MarkerObject
   | FootpathObject
+  | RouteObject
 
 export interface Size {
   width: number

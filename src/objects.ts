@@ -22,6 +22,7 @@ import {
 import { BODY_SIZE, DEFAULT_BODY_POSE, EVIDENCE_SIZE } from './markerShapes'
 import { BLOOD_SIZE } from './traceShapes'
 import { footpathReach } from './footpath'
+import { routeReach } from './route'
 import {
   MARKER_KINDS,
   DEFAULT_FOOTPRINT,
@@ -35,6 +36,8 @@ import type {
   DoorKind,
   DoorObject,
   FootpathObject,
+  PathObject,
+  RouteObject,
   FreeTextObject,
   FurnitureObject,
   MarkerObject,
@@ -134,6 +137,7 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
   text: '텍스트',
   marker: '마커',
   footpath: '발자국 경로',
+  route: '이동 경로',
 }
 
 /** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
@@ -175,25 +179,31 @@ export function createPolygon(points: Point[]): PolygonObject | null {
 }
 
 /**
- * 발자국 경로. 이어서 같은 자리인 점은 하나로 치고, 점이 둘보다 적으면
- * null이다.
+ * 열린 경로의 점과 영역. 이어서 같은 자리인 점은 하나로 치고, 점이 둘보다
+ * 적으면 null이다.
  */
-export function createFootpath(
-  points: Point[],
-  id: string = newId(),
-): FootpathObject | null {
+function openPath(points: Point[]) {
   const path = points
     .map(storedPoint)
     .filter((p, i, all) => i === 0 || !samePoint(p, all[i - 1]))
   if (path.length < 2) return null
-  return {
-    id,
-    type: 'footpath',
-    ...boundingBox(path),
-    rotation: 0,
-    points: path,
-    style: DEFAULT_FOOTPRINT,
-  }
+  return { ...boundingBox(path), rotation: 0, points: path }
+}
+
+export function createFootpath(
+  points: Point[],
+  id: string = newId(),
+): FootpathObject | null {
+  const path = openPath(points)
+  return path && { id, type: 'footpath', ...path, style: DEFAULT_FOOTPRINT }
+}
+
+export function createRoute(
+  points: Point[],
+  id: string = newId(),
+): RouteObject | null {
+  const path = openPath(points)
+  return path && { id, type: 'route', ...path }
 }
 
 export function createWall(
@@ -215,13 +225,15 @@ export function createWall(
   }
 }
 
-/** 점을 끌어 모양을 바꾸는 객체: 벽(양 끝점), 다각형 영역, 발자국 경로 */
-export type VertexObject = WallObject | PolygonObject | FootpathObject
+/** 발자국 경로와 이동 경로 */
+export const isPath = (object: PlanObject): object is PathObject =>
+  object.type === 'footpath' || object.type === 'route'
+
+/** 점을 끌어 모양을 바꾸는 객체: 벽(양 끝점), 다각형 영역, 경로 */
+export type VertexObject = WallObject | PolygonObject | PathObject
 
 export const hasVertices = (object: PlanObject): object is VertexObject =>
-  object.type === 'wall' ||
-  object.type === 'polygon' ||
-  object.type === 'footpath'
+  object.type === 'wall' || object.type === 'polygon' || isPath(object)
 
 /** 점을 더 뺄 수 없는 개수. 다각형은 셋, 벽과 열린 경로는 둘이다. */
 const minPoints = (object: VertexObject) => (object.type === 'polygon' ? 3 : 2)
@@ -242,7 +254,7 @@ export const edgeCount = (object: VertexObject) =>
  * 이웃이다), 다각형의 서로 다른 점이 3개 미만이 되면 null이다.
  */
 function reshape<T extends VertexObject>(object: T, points: Point[]): T | null {
-  const open = object.type === 'footpath'
+  const open = isPath(object)
   const doubled = points.some(
     (p, i) =>
       !(open && i === points.length - 1) &&
@@ -714,7 +726,7 @@ export function turnMarker(
  * 따로 두지 않고 돌린 점을 저장한다. 도면 밖으로 나가면 안으로 밀어 넣는다.
  */
 export function turnPath(
-  path: FootpathObject,
+  path: PathObject,
   angle: number,
   canvas: Size,
 ): PlanObject {
@@ -746,7 +758,7 @@ export function rotateObject(
   object: PlanObject,
   canvas: Size,
 ): PlanObject | null {
-  if (object.type === 'footpath') return turnPath(object, 90, canvas)
+  if (isPath(object)) return turnPath(object, 90, canvas)
   if (!isTurnable(object)) return null
   if (object.type === 'marker') {
     return turnMarker(object, object.rotation + 90, canvas)
@@ -822,9 +834,9 @@ export function positionObject(
 /** 크기를 속성 단에서 직접 고칠 수 있는 축인지 */
 export const canSetSize = (object: PlanObject, side: 'width' | 'height') =>
   // 문의 상자는 폭에서, 자유 글자의 영역은 글자 크기에서 정해진다.
-  // 발자국 경로의 크기는 점으로만 바꾼다. 폭이 0인 축은 늘릴 비율이 없다.
+  // 경로의 크기는 점으로만 바꾼다. 폭이 0인 축은 늘릴 비율이 없다.
   object.type !== 'door' &&
-  object.type !== 'footpath' &&
+  !isPath(object) &&
   !isFreeText(object) &&
   object[side] > 0
 
@@ -964,6 +976,7 @@ export function isFillable(object: PlanObject): boolean {
     case 'text':
     case 'marker':
     case 'footpath':
+    case 'route':
       return false
     case 'door':
       return object.kind === 'sliding'
@@ -997,6 +1010,7 @@ export function cloneObject(
  */
 export function reach(object: PlanObject): Box {
   if (object.type === 'footpath') return footpathReach(object)
+  if (object.type === 'route') return routeReach(object)
   const half = object.type === 'wall' ? object.thickness / 2 : 0
   const box = boundsOf(object)
   return {

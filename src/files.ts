@@ -43,6 +43,7 @@ import type {
   DocumentSnapshot,
   BloodMarkerObject,
   FootpathObject,
+  RouteObject,
   FootprintMarkerObject,
   MarkerObject,
   PlanObject,
@@ -136,6 +137,7 @@ const EXTRA: Record<
     ) && typeof o.flipped === 'boolean',
   // 경로의 설정은 readFootpath가 기본값으로 채운다.
   footpath: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
+  route: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
   // 마커의 나머지 값은 readMarker가 기본값으로 채운다.
   marker: (o) =>
     o.kind === undefined || isOneOf(o.kind, Object.keys(MARKER_KINDS)),
@@ -286,6 +288,27 @@ function readFootpath(path: FootpathObject): FootpathObject {
   }
 }
 
+/** 파일의 이동 경로. 선 두께는 readShape가 다듬는다. */
+function readRoute(route: RouteObject): RouteObject {
+  const name = route.name?.trim()
+  return {
+    ...route,
+    ...boundingBox(route.points),
+    name: name || undefined,
+    rotation: 0,
+    lineStyle: route.lineStyle === 'dashed' ? 'dashed' : undefined,
+    arrows:
+      route.arrows === 'each' || route.arrows === 'none'
+        ? route.arrows
+        : undefined,
+    color: /^#[0-9a-f]{6}$/i.test(String(route.color))
+      ? route.color
+      : undefined,
+    colorOpacity: readOpacity(route.colorOpacity),
+    hidden: route.hidden === true ? true : undefined,
+  }
+}
+
 /** 설명. 줄바꿈을 맞추고 길이를 자르며, 비어 있으면 두지 않는다. */
 function readDescription(value: unknown) {
   if (typeof value !== 'string') return undefined
@@ -427,6 +450,7 @@ export function parseDocument(text: string): DocumentSnapshot | null {
   list.forEach((o, i) => {
     if (o.type === 'marker') list[i] = readMarker(o, list)
     if (o.type === 'footpath') list[i] = readFootpath(o)
+    if (o.type === 'route') list[i] = readRoute(o)
   })
   if (new Set(list.map((o) => o.id)).size !== list.length) return null
   return { project: project as Project, objects: list }

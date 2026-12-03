@@ -18,6 +18,7 @@ import {
   GRID_RANGE,
 } from './files'
 import type { Box } from './geometry'
+import { routeLabelFont } from './route'
 import { loadTextFont } from './text'
 import { COLORS } from './theme'
 import type { PlanObject, Project } from './types'
@@ -90,7 +91,13 @@ function render(
 
 /** 글자의 글꼴이 실리고 화면이 그 글꼴로 다시 그려질 때까지 기다린다. */
 async function fontsReady(objects: PlanObject[]) {
-  const texts = objects.filter((object) => object.type === 'text')
+  const texts = objects.flatMap<Parameters<typeof loadTextFont>[0]>((object) => {
+    if (object.type === 'text') return [object]
+    // 이동 경로의 이름표도 글자다.
+    return object.type === 'route' && object.name
+      ? [routeLabelFont(object.name)]
+      : []
+  })
   if (!texts.length) return
   await Promise.all(texts.map(loadTextFont))
   await new Promise((resolve) => setTimeout(resolve, 50))

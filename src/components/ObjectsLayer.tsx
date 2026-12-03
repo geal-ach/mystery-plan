@@ -8,6 +8,7 @@ import {
   drawOrder,
   edgeCount,
   hasVertices,
+  isPath,
   isResizable,
   reach,
   type VertexObject,
@@ -343,8 +344,7 @@ export function ObjectsLayer({
       {drawOrder(objects).map((object) => {
         // 숨긴 마커와 경로는 흐리게 보이고 고를 수 있지만 내보내지 않는다.
         const hidden =
-          (object.type === 'marker' || object.type === 'footpath') &&
-          object.hidden
+          (object.type === 'marker' || isPath(object)) && object.hidden
         return (
           <Group
             key={object.id}
@@ -408,7 +408,7 @@ export function ObjectsLayer({
             scale={scale}
           />
         ))}
-      {tool === 'select' && only?.type === 'footpath' && (
+      {tool === 'select' && only && isPath(only) && (
         <Group x={offsetOf(only.id).x} y={offsetOf(only.id).y}>
           <RotateKnob
             x={reach(only).x + reach(only).width / 2}

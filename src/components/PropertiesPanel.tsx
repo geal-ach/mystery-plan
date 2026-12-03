@@ -66,6 +66,7 @@ import type {
   BloodMarkerObject,
   BodyMarkerObject,
   FootpathObject,
+  RouteObject,
   FootprintMarkerObject,
   MarkerKind,
   MarkerObject,
@@ -843,6 +844,96 @@ function FootpathFields({ path }: { path: FootpathObject }) {
   )
 }
 
+const LINE_STYLES: { value: RouteObject['lineStyle']; name: string }[] = [
+  { value: undefined, name: '실선' },
+  { value: 'dashed', name: '점선' },
+]
+
+const ARROW_MODES: { value: RouteObject['arrows']; name: string }[] = [
+  { value: undefined, name: '끝에만' },
+  { value: 'each', name: '구간마다' },
+  { value: 'none', name: '없음' },
+]
+
+/** 이동 경로의 속성. 번호·설명과 위치·크기 칸은 두지 않는다. */
+function RouteFields({ route }: { route: RouteObject }) {
+  const editObject = useEditorStore((s) => s.editObject)
+  const edit = (change: (target: RouteObject) => PlanObject | null) =>
+    editObject(route.id, (o) => (o.type === 'route' ? change(o) : null))
+  const change = (patch: Partial<RouteObject>) =>
+    edit((o) => ({ ...o, ...patch }))
+
+  return (
+    <>
+      <Section>
+        {/* 이름이 곧 도면의 이름표라, 없으면 빈 칸이다. */}
+        <Field
+          label="이름"
+          value={route.name ?? ''}
+          onCommit={(name) => change({ name: name.trim() || undefined })}
+        />
+        <div className="flex flex-col gap-1" role="group" aria-label="선 종류">
+          <span className="text-secondary">선 종류</span>
+          <div className="grid grid-cols-2 gap-1">
+            {LINE_STYLES.map(({ value, name }) => (
+              <Button
+                key={name}
+                className="px-0! text-title"
+                aria-pressed={route.lineStyle === value}
+                onClick={() => change({ lineStyle: value })}
+              >
+                {name}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col gap-1" role="group" aria-label="화살표">
+          <span className="text-secondary">화살표</span>
+          <div className="grid grid-cols-3 gap-1">
+            {ARROW_MODES.map(({ value, name }) => (
+              <Button
+                key={name}
+                className="px-0! text-title"
+                aria-pressed={route.arrows === value}
+                onClick={() => change({ arrows: value })}
+              >
+                {name}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <NumberField
+          label="선 두께"
+          longLabel
+          value={route.strokeWidth ?? OUTLINE_WIDTH}
+          onCommit={(v) => edit((o) => setLineWidth(o, v))}
+        />
+        <Button
+          aria-pressed={route.hidden === true}
+          onClick={() => change({ hidden: route.hidden ? undefined : true })}
+        >
+          <EyeOff aria-hidden="true" />
+          숨김
+        </Button>
+      </Section>
+      <Section>
+        <ColorPicker
+          label="색상"
+          object={route}
+          slot="text"
+          onPick={(color) => change({ color })}
+        />
+      </Section>
+      <Section>
+        <OrderButtons id={route.id} />
+      </Section>
+      <Section>
+        <DeleteButton ids={[route.id]} />
+      </Section>
+    </>
+  )
+}
+
 /** 고른 객체의 속성. 기본 정보, 위치·크기, 회전, 색, 순서, 삭제 순이다. */
 function ObjectFields({ object }: { object: PlanObject }) {
   const editObject = useEditorStore((s) => s.editObject)
@@ -853,6 +944,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
     edit((o, canvas) => setText(o, patch, canvas))
 
   if (object.type === 'footpath') return <FootpathFields path={object} />
+  if (object.type === 'route') return <RouteFields route={object} />
 
   return (
     <>

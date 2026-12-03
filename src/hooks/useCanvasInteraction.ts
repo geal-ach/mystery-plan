@@ -38,6 +38,7 @@ import {
   boundsOf,
   createFootpath,
   createPolygon,
+  createRoute,
   createRect,
   createText,
   createTextBox,
@@ -46,6 +47,7 @@ import {
   fitText,
   groupMoveDelta,
   hasVertices,
+  isPath,
   insertVertex,
   moveVertex,
   objectsTouching,
@@ -153,9 +155,11 @@ export interface TextEditing {
 }
 
 /** 점을 찍어 그리는 도구 */
-type PathTool = 'polygon' | 'footpath'
+type PathTool = 'polygon' | 'footpath' | 'route'
 const isPathTool = (tool: Tool): tool is PathTool =>
-  tool === 'polygon' || tool === 'footpath'
+  tool === 'polygon' || tool === 'footpath' || tool === 'route'
+/** 열린 경로를 그리는 도구 */
+const isOpenPathTool = (tool: Tool) => tool === 'footpath' || tool === 'route'
 
 export interface PathDraft {
   tool: PathTool
@@ -220,8 +224,8 @@ function inputPointAt(screen: Point): Point {
   )
 }
 
-/** 발자국 경로의 점이 찍힐 자리. 격자·도면 끝과 붙임 가운데 가까운 쪽이다. */
-function footpathPointAt(screen: Point): Point {
+/** 경로의 점이 찍힐 자리. 격자·도면 끝과 붙임 가운데 가까운 쪽이다. */
+function pathPointAt(screen: Point): Point {
   const { view, project, snapMode } = useEditorStore.getState()
   return snapPoint(
     screenToDrawing(screen, view),
@@ -363,7 +367,7 @@ function resizedAt(
 }
 
 /**
- * 회전 손잡이를 끄는 중인 마커나 발자국 경로. 대상이 없으면 null이다. 경로는
+ * 회전 손잡이를 끄는 중인 마커나 경로. 대상이 없으면 null이다. 경로는
  * 각도 값이 없어, 누른 지점에서 돌아간 만큼을 1도(snap이면 15도) 단위로 돌린다.
  */
 function rotatedAt(
@@ -374,7 +378,7 @@ function rotatedAt(
   const { objects, view, project } = useEditorStore.getState()
   const object = objects.find((o) => o.id === gesture.id)
   const now = screenToDrawing(screen, view)
-  if (object?.type === 'footpath') {
+  if (object && isPath(object)) {
     const box = boundingBox(object.points)
     const angleOf = (p: Point) =>
       (Math.atan2(
@@ -518,15 +522,19 @@ export function useCanvasInteraction(
   /** 그리던 점으로 객체를 만든다. 점이 모자라면 그대로 둔다. */
   const finishPath = useCallback(() => {
     const state = useEditorStore.getState()
-    const footpath = state.tool === 'footpath'
-    const object = footpath
-      ? createFootpath(pathRef.current)
-      : createPolygon(pathRef.current)
+    const open = isOpenPathTool(state.tool)
+    const create =
+      state.tool === 'footpath'
+        ? createFootpath
+        : state.tool === 'route'
+          ? createRoute
+          : createPolygon
+    const object = create(pathRef.current)
     // 더하지 못하면 그리던 점을 남겨 둔다.
     if (!object || !state.addObject(object)) return
     setPath([])
     // 확정한 경로는 바로 고칠 수 있게 선택 도구로 골라 둔다.
-    if (footpath) {
+    if (open) {
       state.setTool('select')
       state.select(object.id)
     }
@@ -561,9 +569,9 @@ export function useCanvasInteraction(
     [editingRef, setEditing],
   )
 
-  const addFootpathPoint = (screen: Point) => {
+  const addPathPoint = (screen: Point) => {
     const points = pathRef.current
-    const point = footpathPointAt(screen)
+    const point = pathPointAt(screen)
     const last = points.at(-1)
     // 마지막 점을 다시 누른 것(완료하는 더블클릭 포함)은 겹쳐 찍지 않는다.
     if (
@@ -750,7 +758,7 @@ export function useCanvasInteraction(
     // 더블클릭의 두 번째 클릭은 점이나 객체를 겹쳐 만들지 않는다.
     if (e.detail > 1) return
     if (tool === 'polygon') addVertex(screen)
-    if (tool === 'footpath') addFootpathPoint(hoverRef.current ?? screen)
+    if (isOpenPathTool(tool)) addPathPoint(hoverRef.current ?? screen)
     // click 이벤트의 좌표는 정수로 반올림될 수 있어,
     // 미리보기와 같은 포인터 좌표를 쓴다.
     const placed = placedAt(hoverRef.current ?? screen)
@@ -1236,9 +1244,10 @@ export function useCanvasInteraction(
         )
       : null
 
-  // 발자국 경로는 점이 찍힐 때와 같은 자리를 커서로 쓴다.
-  const pathCursor =
-    tool === 'footpath' ? pointer && footpathPointAt(pointer) : cursorPoint
+  // 경로는 점이 찍힐 때와 같은 자리를 커서로 쓴다.
+  const pathCursor = isOpenPathTool(tool)
+    ? pointer && pathPointAt(pointer)
+    : cursorPoint
   const pathDraft: PathDraft | null =
     path.length > 0 && isPathTool(tool)
       ? { tool, points: path, cursor: pathCursor }
@@ -1320,7 +1329,7 @@ export function useCanvasInteraction(
     guides = guidesFor({ x: [moved.x], y: [moved.y] }, [resizePreview.id])
   } else if (ghost) {
     guides = guidesFor(snapLines([attachBox(ghost)]), [])
-  } else if (pathDraft?.tool === 'footpath' && pathCursor && !panning) {
+  } else if (pathDraft && isOpenPathTool(tool) && pathCursor && !panning) {
     guides = guidesFor({ x: [pathCursor.x], y: [pathCursor.y] }, [])
   }
 

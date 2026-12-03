@@ -12,6 +12,15 @@ import {
 } from 'react-konva'
 import { paintColor, readableOn } from '../colors'
 import { footsteps } from '../footpath'
+import {
+  arrowHeads,
+  ROUTE_DASH,
+  routeLabel,
+  routeLabelFont,
+  routeLine,
+  routeWidth,
+  START_RADIUS,
+} from '../route'
 import { libraryItem } from '../library'
 import {
   BODY_SHAPES,
@@ -43,6 +52,7 @@ import type {
   DoorObject,
   EvidenceMarkerObject,
   FootpathObject,
+  RouteObject,
   FootprintMarkerObject,
   FurnitureObject,
   MarkerObject,
@@ -57,6 +67,8 @@ import type {
 
 /** 가는 객체를 클릭할 수 있게 보장하는 최소 화면 폭(px) */
 const MIN_HIT_WIDTH = 10
+/** 이동 경로의 선이 눌리는 폭(화면 px). 선에서 양쪽 6px이다. */
+const ROUTE_HIT_WIDTH = 12
 
 const flatten = (points: Point[]) => points.flatMap((p) => [p.x, p.y])
 
@@ -917,6 +929,71 @@ export function PathGuide({
   )
 }
 
+/**
+ * 이동 경로: 선, 화살표, 시작점 원, 이름표. 선에서 화면상 6px 안이 눌리며
+ * 원과 이름표도 눌린다.
+ */
+function RouteShape({ route, scale }: { route: RouteObject; scale: number }) {
+  // 늦게 실린 글꼴은 이름표의 폭이 다르다.
+  useFontVersion()
+  const color = paintColor(route.color ?? COLORS.line, route.colorOpacity)
+  const width = routeWidth(route)
+  const label = routeLabel(route)
+  const start = route.points[0]
+
+  return (
+    <>
+      <Line
+        points={flatten(route.points)}
+        stroke="transparent"
+        strokeWidth={width}
+        hitStrokeWidth={Math.max(width, ROUTE_HIT_WIDTH / scale)}
+        lineCap="round"
+        lineJoin="round"
+      />
+      <Line
+        name="route-line"
+        points={flatten(routeLine(route))}
+        stroke={color}
+        strokeWidth={width}
+        dash={route.lineStyle === 'dashed' ? ROUTE_DASH : undefined}
+        listening={false}
+      />
+      {arrowHeads(route).map((head, index) => (
+        <Line
+          key={index}
+          name="route-arrow"
+          points={flatten(head)}
+          closed
+          fill={color}
+          listening={false}
+        />
+      ))}
+      <Circle
+        name="route-start"
+        x={start.x}
+        y={start.y}
+        radius={START_RADIUS}
+        fill={color}
+      />
+      {label && (
+        <Text
+          name="route-label"
+          x={label.x}
+          y={label.y}
+          text={label.text}
+          fontFamily={fontFamily('suit')}
+          fontSize={routeLabelFont(label.text).fontSize}
+          fontStyle="bold"
+          lineHeight={LINE_HEIGHT}
+          wrap="none"
+          fill={color}
+        />
+      )}
+    </>
+  )
+}
+
 interface ObjectShapeProps {
   object: PlanObject
   scale: number
@@ -964,5 +1041,7 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
       return <MarkerShape marker={object} hitWidth={hitWidth} />
     case 'footpath':
       return <FootpathShape path={object} />
+    case 'route':
+      return <RouteShape route={object} scale={scale} />
   }
 }

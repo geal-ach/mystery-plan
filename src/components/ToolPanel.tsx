@@ -8,6 +8,7 @@ import {
   Shapes,
   Square,
   SquareText,
+  TrendingUp,
   Type,
   type LucideIcon,
 } from 'lucide-react'
@@ -50,8 +51,11 @@ const SCENE_TOOLS = [
   },
 ] as const
 
-const FOOTPATH_TOOLTIP =
-  '발자국 경로 · Enter 완성 · Backspace 점 되돌리기 · Esc 취소'
+/** 점을 찍어 그리는 사건 현장 도구 */
+const PATH_TOOLS = [
+  { id: 'footpath', label: '발자국 경로', icon: Footprints },
+  { id: 'route', label: '이동 경로', icon: TrendingUp },
+] as const
 
 export function ToolPanel() {
   const current = useEditorStore((s) => s.tool)
@@ -96,15 +100,18 @@ export function ToolPanel() {
               </Button>
             )
           })}
-          <Button
-            size="tool"
-            title={FOOTPATH_TOOLTIP}
-            aria-pressed={current === 'footpath'}
-            onClick={() => setTool('footpath')}
-          >
-            <Footprints aria-hidden="true" />
-            발자국 경로
-          </Button>
+          {PATH_TOOLS.map(({ id, label, icon: Icon }) => (
+            <Button
+              key={id}
+              size="tool"
+              title={`${label} · Enter 완성 · Backspace 점 되돌리기 · Esc 취소`}
+              aria-pressed={current === id}
+              onClick={() => setTool(id)}
+            >
+              <Icon aria-hidden="true" />
+              {label}
+            </Button>
+          ))}
         </div>
       </div>
       <div className="flex flex-col gap-2 border-t border-edge pt-2">
