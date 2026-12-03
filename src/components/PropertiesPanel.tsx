@@ -39,6 +39,11 @@ import { BLOOD_COLOR, BLOOD_PATTERNS, FOOTPRINT_STYLES } from '../traceShapes'
 import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from '../footpath'
 import { clamp } from '../geometry'
 import {
+  DEFAULT_DIMENSION_FONT,
+  DIMENSION_FONT_RANGE,
+  dimensionValue,
+} from '../dimension'
+import {
   DEFAULT_SIGHT_ANGLE,
   DEFAULT_SIGHT_DISTANCE,
   sightAngle,
@@ -58,6 +63,7 @@ import {
   type OrderMove,
   renameObject,
   setDoorWidth,
+  setDimensionMode,
   setLineWidth,
   setText,
   setWallThickness,
@@ -75,6 +81,8 @@ import type {
   BodyMarkerObject,
   FootpathObject,
   RouteObject,
+  DimensionMode,
+  DimensionObject,
   SightObject,
   FootprintMarkerObject,
   MarkerKind,
@@ -1032,6 +1040,106 @@ function RouteFields({ route }: { route: RouteObject }) {
   )
 }
 
+const DIMENSION_MODES: { value: DimensionMode | undefined; name: string }[] = [
+  { value: undefined, name: '정렬' },
+  { value: 'horizontal', name: '수평' },
+  { value: 'vertical', name: '수직' },
+]
+
+/** 치수선의 속성. 측정값은 보여 주기만 하고, 이름·위치·크기 칸은 두지 않는다. */
+function DimensionFields({ dimension }: { dimension: DimensionObject }) {
+  const editObject = useEditorStore((s) => s.editObject)
+  const edit = (change: (target: DimensionObject) => PlanObject) =>
+    editObject(dimension.id, (o) =>
+      o.type === 'dimension' ? change(o) : null,
+    )
+  const change = (patch: Partial<DimensionObject>) =>
+    edit((o) => ({ ...o, ...patch }))
+  const parts = [
+    { key: 'showArrows', name: '화살표' },
+    { key: 'showExtension', name: '보조선' },
+  ] as const
+
+  return (
+    <>
+      <Section>
+        <Field
+          label="측정값"
+          longLabel
+          value={String(dimensionValue(dimension))}
+          disabled
+        />
+        <div
+          className="flex flex-col gap-1"
+          role="group"
+          aria-label="표시 방식"
+        >
+          <span className="text-secondary">표시 방식</span>
+          <div className="grid grid-cols-3 gap-1">
+            {DIMENSION_MODES.map(({ value, name }) => (
+              <Button
+                key={name}
+                className="px-0! text-title"
+                aria-pressed={dimension.mode === value}
+                onClick={() => edit((o) => setDimensionMode(o, value))}
+              >
+                {name}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <NumberField
+          label="글자 크기"
+          longLabel
+          value={dimension.fontSize ?? DEFAULT_DIMENSION_FONT}
+          onCommit={(v) => {
+            const { min, max } = DIMENSION_FONT_RANGE
+            const size = clamp(Math.round(v), min, max)
+            change({
+              fontSize: size === DEFAULT_DIMENSION_FONT ? undefined : size,
+            })
+          }}
+        />
+        <div className="grid grid-cols-2 gap-1">
+          {parts.map(({ key, name }) => (
+            <Button
+              key={key}
+              className="px-0! text-title"
+              aria-pressed={dimension[key] !== false}
+              onClick={() =>
+                change({ [key]: dimension[key] === false ? undefined : false })
+              }
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+        <Button
+          aria-pressed={dimension.hidden === true}
+          onClick={() => change({ hidden: dimension.hidden ? undefined : true })}
+        >
+          <EyeOff aria-hidden="true" />
+          숨김
+        </Button>
+      </Section>
+      <Section>
+        <ColorPicker
+          label="색상"
+          object={dimension}
+          slot="text"
+          onPick={(color) => change({ color })}
+        />
+      </Section>
+      <Section>
+        <OrderButtons id={dimension.id} />
+      </Section>
+      <Section>
+        <DeleteButton ids={[dimension.id]} />
+      </Section>
+    </>
+  )
+}
+
 /** 고른 객체의 속성. 기본 정보, 위치·크기, 회전, 색, 순서, 삭제 순이다. */
 function ObjectFields({ object }: { object: PlanObject }) {
   const editObject = useEditorStore((s) => s.editObject)
@@ -1044,6 +1152,9 @@ function ObjectFields({ object }: { object: PlanObject }) {
   if (object.type === 'footpath') return <FootpathFields path={object} />
   if (object.type === 'route') return <RouteFields route={object} />
   if (object.type === 'sight') return <SightFields sight={object} />
+  if (object.type === 'dimension') {
+    return <DimensionFields dimension={object} />
+  }
 
   return (
     <>

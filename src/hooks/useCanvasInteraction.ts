@@ -36,6 +36,7 @@ import {
 import {
   attachBox,
   boundsOf,
+  createDimension,
   createFootpath,
   createPolygon,
   createRoute,
@@ -48,6 +49,8 @@ import {
   groupMoveDelta,
   hasVertices,
   isPath,
+  moveMeasurePoint,
+  setDimensionOffset,
   insertVertex,
   moveVertex,
   objectsTouching,
@@ -65,6 +68,13 @@ import {
   turnPath,
 } from '../objects'
 import { sightContains } from '../sight'
+import {
+  DEFAULT_OFFSET,
+  dimensionOffset,
+  offsetNormal,
+  offsetToward,
+  snapOffset,
+} from '../dimension'
 import { MAX_POLYGON_POINTS } from '../files'
 import { libraryItem } from '../library'
 import {
@@ -76,7 +86,13 @@ import {
 } from '../markers'
 import { useEditorStore } from '../store'
 import { TEXT_BOX_MIN, turnSize } from '../text'
-import type { PlanObject, Point, TextObject, Tool } from '../types'
+import type {
+  DimensionObject,
+  PlanObject,
+  Point,
+  TextObject,
+  Tool,
+} from '../types'
 
 /** 이 화면 거리(px) 안에서 누르고 떼면 드래그가 아니라 클릭이다. */
 const CLICK_SLOP = 4
@@ -136,6 +152,25 @@ type Gesture =
       grab: Point
       dragged: boolean
     }
+  /** 치수선이 잰 점을 누르고 있는 중 */
+  | {
+      kind: 'measure'
+      id: string
+      which: 'start' | 'end'
+      origin: Point
+      /** 누른 지점의 도면 좌표 */
+      grab: Point
+      dragged: boolean
+    }
+  /** 치수선 본체를 눌러 잰 점에서 떨어진 거리를 바꾸는 중 */
+  | {
+      kind: 'offset'
+      id: string
+      origin: Point
+      /** 누른 지점의 도면 좌표 */
+      grab: Point
+      dragged: boolean
+    }
   /** 벽·다각형의 꼭짓점을 누르고 있는 중 */
   | {
       kind: 'vertex'
@@ -166,6 +201,12 @@ export interface PathDraft {
   tool: PathTool
   points: Point[]
   cursor: Point | null
+}
+
+/** 그리는 중인 치수선. points는 찍은 점이고 preview는 커서까지의 모습이다. */
+export interface DimensionDraft {
+  points: Point[]
+  preview: DimensionObject | null
 }
 
 export interface MovePreview {
@@ -285,7 +326,10 @@ function moveAt(id: string, grab: Point, screen: Point): MovePreview | null {
   const anchor = objects.find((o) => o.id === id)
   if (!anchor) return null
   const now = screenToDrawing(screen, view)
-  const moving = objects.filter((o) => selectedIds.includes(o.id))
+  // 치수선은 잰 자리를 가리키므로 함께 골라 끌어도 옮기지 않는다.
+  const moving = objects.filter(
+    (o) => selectedIds.includes(o.id) && o.type !== 'dimension',
+  )
   return {
     ids: moving.map((o) => o.id),
     delta: groupMoveDelta(
@@ -438,6 +482,57 @@ function reshapedAt(
   return moveVertex(shaped, moving, to)
 }
 
+/** 잰 점을 끄는 중인 치수선. 두 점이 겹치면 null이다. */
+function measuredAt(
+  gesture: Extract<Gesture, { kind: 'measure' }>,
+  screen: Point,
+) {
+  const { objects, view, project, snapMode } = useEditorStore.getState()
+  const object = objects.find((o) => o.id === gesture.id)
+  if (object?.type !== 'dimension') return null
+  const from = object[gesture.which]
+  const now = screenToDrawing(screen, view)
+  const to = snapPoint(
+    { x: from.x + now.x - gesture.grab.x, y: from.y + now.y - gesture.grab.y },
+    project.canvas,
+    stepFor(snapMode, project.gridSize, null),
+    attachFor([object.id]),
+  )
+  return moveMeasurePoint(object, gesture.which, to)
+}
+
+/** 본체를 끄는 중인 치수선. 끈 만큼 중 치수선에 수직인 몫만 거리에 더한다. */
+function offsetAt(
+  gesture: Extract<Gesture, { kind: 'offset' }>,
+  screen: Point,
+) {
+  const { objects, view, project, snapMode } = useEditorStore.getState()
+  const object = objects.find((o) => o.id === gesture.id)
+  if (object?.type !== 'dimension') return null
+  const now = screenToDrawing(screen, view)
+  const normal = offsetNormal(object, object.mode)
+  const moved =
+    (now.x - gesture.grab.x) * normal.x + (now.y - gesture.grab.y) * normal.y
+  return setDimensionOffset(
+    object,
+    snapOffset(
+      dimensionOffset(object) + moved,
+      stepFor(snapMode, project.gridSize, null),
+    ),
+  )
+}
+
+/** 두 점을 찍은 뒤 커서 쪽에 놓일 거리 */
+function placingOffset(start: Point, end: Point, screen: Point) {
+  const { view, project, snapMode } = useEditorStore.getState()
+  return offsetToward(
+    { start, end },
+    undefined,
+    toInputPoint(screenToDrawing(screen, view), project.canvas, null),
+    stepFor(snapMode, project.gridSize, null),
+  )
+}
+
 /** 화면 지점이 올라간, 하나만 고른 다각형이나 경로의 변 번호. 없으면 null이다. */
 function edgeUnder(screen: Point): number | null {
   const { tool, selectedIds, objects, view } = useEditorStore.getState()
@@ -530,6 +625,8 @@ export function useCanvasInteraction(
   /** 그리던 점으로 객체를 만든다. 점이 모자라면 그대로 둔다. */
   const finishPath = useCallback(() => {
     const state = useEditorStore.getState()
+    // 치수선은 세 번째 클릭으로만 확정한다.
+    if (state.tool === 'dimension') return
     const open = isOpenPathTool(state.tool)
     const create =
       state.tool === 'footpath'
@@ -593,6 +690,33 @@ export function useCanvasInteraction(
       return
     }
     if (points.length < MAX_POLYGON_POINTS) setPath([...points, point])
+  }
+
+  /** 치수선의 세 단계: 시작점, 끝점, 놓을 자리 */
+  const addDimensionPoint = (screen: Point) => {
+    const points = pathRef.current
+    const state = useEditorStore.getState()
+    if (points.length === 2) {
+      const [start, end] = points
+      const object = createDimension(
+        start,
+        end,
+        placingOffset(start, end, screen),
+      )
+      if (object && state.addObject(object)) setPath([])
+      return
+    }
+    const point = pathPointAt(screen)
+    const first = points[0]
+    // 같은 자리의 두 점은 잴 것이 없다.
+    if (
+      first &&
+      (samePoint(point, first) ||
+        distance(screen, drawingToScreen(first, state.view)) <= CLICK_SLOP)
+    ) {
+      return
+    }
+    setPath([...points, point])
   }
 
   const addVertex = (screen: Point) => {
@@ -690,8 +814,42 @@ export function useCanvasInteraction(
         return
       }
       const node = e.target.findAncestor('.plan-object', true)
+      // 잰 점은 고르지 않은 치수선에서도 바로 끈다. 손잡이는 객체 묶음 밖이다.
+      const which: 'start' | 'end' | undefined = e.target.attrs.measurePoint
+      const measured = node ? node.id() : selectedIds[0]
+      if (which && measured && !additive) {
+        useEditorStore.getState().setInteracting(true)
+        select(measured)
+        setGesture({
+          kind: 'measure',
+          id: measured,
+          which,
+          origin: screen,
+          grab: screenToDrawing(screen, view),
+          dragged: false,
+        })
+        return
+      }
+      const pressed = useEditorStore
+        .getState()
+        .objects.find((o) => o.id === node?.id())
       if (node && additive) {
         toggleSelect(node.id())
+      } else if (pressed?.type === 'dimension') {
+        // 본체를 끌면 거리만 바뀐다. 보조선은 고르기만 한다.
+        if (e.target.name() !== 'dimension-body') {
+          select(pressed.id)
+          return
+        }
+        useEditorStore.getState().setInteracting(true)
+        if (!selectedIds.includes(pressed.id)) select(pressed.id)
+        setGesture({
+          kind: 'offset',
+          id: pressed.id,
+          origin: screen,
+          grab: screenToDrawing(screen, view),
+          dragged: false,
+        })
       } else if (node) {
         pressedIdRef.current = node.id()
         // 속성 단은 누르고 있는 동안 바뀌지 않으므로 선택보다 먼저 알린다.
@@ -767,6 +925,7 @@ export function useCanvasInteraction(
     if (e.detail > 1) return
     if (tool === 'polygon') addVertex(screen)
     if (isOpenPathTool(tool)) addPathPoint(hoverRef.current ?? screen)
+    if (tool === 'dimension') addDimensionPoint(screen)
     // click 이벤트의 좌표는 정수로 반올림될 수 있어,
     // 미리보기와 같은 포인터 좌표를 쓴다.
     const placed = placedAt(hoverRef.current ?? screen)
@@ -788,7 +947,8 @@ export function useCanvasInteraction(
     setOverHandle(handle ?? null)
     setOverRotate(Boolean(e.target.attrs.rotateHandle))
     setOverPoint(
-      e.target.attrs.vertexHandle !== undefined
+      e.target.attrs.vertexHandle !== undefined ||
+        e.target.attrs.measurePoint !== undefined
         ? 'vertex'
         : e.target.attrs.middleHandle !== undefined
           ? 'middle'
@@ -883,7 +1043,7 @@ export function useCanvasInteraction(
       }
       if (!dragged) {
         // 여럿 중 하나를 끌지 않고 눌렀다 떼면 그것만 고른다.
-        if (current.kind === 'move') {
+        if (current.kind === 'move' || current.kind === 'offset') {
           useEditorStore.getState().select(current.id)
         }
         return
@@ -901,6 +1061,12 @@ export function useCanvasInteraction(
         state.selectMany([...new Set([...kept, ...touched])])
       } else if (current.kind === 'rotate') {
         const next = rotatedAt(current, screen, e.shiftKey)
+        if (next) state.editObject(current.id, () => next)
+      } else if (current.kind === 'measure') {
+        const next = measuredAt(current, screen)
+        if (next) state.editObject(current.id, () => next)
+      } else if (current.kind === 'offset') {
+        const next = offsetAt(current, screen)
         if (next) state.editObject(current.id, () => next)
       } else if (current.kind === 'resize') {
         const next = resizedAt(current, screen, e.shiftKey)
@@ -950,9 +1116,14 @@ export function useCanvasInteraction(
   const cancelInProgress = useCallback(() => {
     // 버튼을 누른 채였어도 떼는 동작으로 확정되지 않는다.
     setGesture(null)
-    setPath([])
+    // 치수선은 한 단계씩 되돌린다.
+    setPath(
+      useEditorStore.getState().tool === 'dimension'
+        ? pathRef.current.slice(0, -1)
+        : [],
+    )
     pressRef.current = null
-  }, [setGesture, setPath])
+  }, [pathRef, setGesture, setPath])
 
   // 캔버스의 우클릭은 취소에 쓰므로 브라우저 메뉴를 띄우지 않는다.
   // 확장 프로그램 같은 다른 스크립트가 이벤트 전달을 끊어도 막을 수 있게
@@ -998,6 +1169,8 @@ export function useCanvasInteraction(
         current?.kind === 'resize' ||
         current?.kind === 'rotate' ||
         current?.kind === 'vertex' ||
+        current?.kind === 'measure' ||
+        current?.kind === 'offset' ||
         current?.kind === 'box'
       ) {
         cancelInProgress()
@@ -1197,7 +1370,11 @@ export function useCanvasInteraction(
     )
   } else if (gesture?.kind === 'rotate') {
     dragCursor = 'grabbing'
-  } else if (gesture?.kind === 'vertex') {
+  } else if (
+    gesture?.kind === 'vertex' ||
+    gesture?.kind === 'measure' ||
+    gesture?.kind === 'offset'
+  ) {
     dragCursor = 'move'
   }
   useEffect(() => {
@@ -1269,6 +1446,36 @@ export function useCanvasInteraction(
     resizePreview = rotatedAt(gesture, pointer, shiftDown)
   } else if (gesture?.kind === 'vertex' && pointer) {
     resizePreview = reshapedAt(gesture, pointer, gesture.dragged)
+  } else if (gesture?.kind === 'measure' && gesture.dragged && pointer) {
+    resizePreview = measuredAt(gesture, pointer)
+  } else if (gesture?.kind === 'offset' && gesture.dragged && pointer) {
+    resizePreview = offsetAt(gesture, pointer)
+  }
+
+  // 치수선: 끝점을 찍기 전에는 커서까지 재고, 찍은 뒤에는 놓일 자리를 보인다.
+  let dimensionDraft: DimensionDraft | null = null
+  let dimensionCursor: Point | null = null
+  if (tool === 'dimension' && path.length > 0) {
+    const [start, end] = path
+    if (end) {
+      dimensionDraft = {
+        points: path,
+        preview: createDimension(
+          start,
+          end,
+          pointer ? placingOffset(start, end, pointer) : DEFAULT_OFFSET,
+          'draft',
+        ),
+      }
+    } else {
+      dimensionCursor = pointer && pathPointAt(pointer)
+      dimensionDraft = {
+        points: path,
+        preview:
+          dimensionCursor &&
+          createDimension(start, dimensionCursor, 0, 'draft'),
+      }
+    }
   }
 
   const movePreview =
@@ -1335,6 +1542,14 @@ export function useCanvasInteraction(
     const moved =
       resizePreview.points[gesture.index + (gesture.insert ? 1 : 0)]
     guides = guidesFor({ x: [moved.x], y: [moved.y] }, [resizePreview.id])
+  } else if (
+    resizePreview?.type === 'dimension' &&
+    gesture?.kind === 'measure'
+  ) {
+    const moved = resizePreview[gesture.which]
+    guides = guidesFor({ x: [moved.x], y: [moved.y] }, [resizePreview.id])
+  } else if (dimensionCursor && !panning) {
+    guides = guidesFor({ x: [dimensionCursor.x], y: [dimensionCursor.y] }, [])
   } else if (ghost) {
     guides = guidesFor(snapLines([attachBox(ghost)]), [])
   } else if (pathDraft && isOpenPathTool(tool) && pathCursor && !panning) {
@@ -1366,7 +1581,13 @@ export function useCanvasInteraction(
   if (!gesture && !spaceDown && tool === 'select' && overPoint) {
     cursor = overPoint === 'vertex' ? 'cursor-move' : 'cursor-copy'
   }
-  if (gesture?.kind === 'vertex') cursor = 'cursor-move'
+  if (
+    gesture?.kind === 'vertex' ||
+    gesture?.kind === 'measure' ||
+    gesture?.kind === 'offset'
+  ) {
+    cursor = 'cursor-move'
+  }
 
   // 변의 가운데에 보이는 예비 점. 꼭짓점 위나 무언가 하는 중에는 없다.
   const middleEdge =
@@ -1388,6 +1609,7 @@ export function useCanvasInteraction(
     cursor,
     draft,
     pathDraft,
+    dimensionDraft,
     ghost,
     movePreview,
     resizePreview,

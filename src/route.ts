@@ -13,9 +13,31 @@ export const START_RADIUS = 4
 export const ROUTE_DASH = [8, 6]
 /** 이름표와 시작점 원 사이 */
 const LABEL_GAP = 4
+/** 화살촉이 이보다 작아지지 않는 길이와 너비. 치수선의 화살촉 크기이기도 하다. */
+export const ARROW_MIN = { length: 16, width: 13 }
 /** 화살표 머리의 길이와 너비. 선 두께의 배수이고 min보다 작아지지 않는다. */
-const HEAD_LENGTH = { per: 5, min: 16 }
-const HEAD_WIDTH = { per: 4, min: 13 }
+const HEAD_LENGTH = { per: 5, min: ARROW_MIN.length }
+const HEAD_WIDTH = { per: 4, min: ARROW_MIN.width }
+
+/** tip이 뾰족한 끝이고 from 쪽으로 뻗는 삼각형 */
+export function arrowHead(
+  tip: Point,
+  from: Point,
+  headLength: number,
+  headWidth: number,
+): Point[] {
+  const length = Math.hypot(tip.x - from.x, tip.y - from.y) || 1
+  const ux = (tip.x - from.x) / length
+  const uy = (tip.y - from.y) / length
+  const x = tip.x - ux * headLength
+  const y = tip.y - uy * headLength
+  const half = headWidth / 2
+  return [
+    tip,
+    { x: x + uy * half, y: y - ux * half },
+    { x: x - uy * half, y: y + ux * half },
+  ]
+}
 
 export const routeWidth = (route: RouteObject) =>
   route.strokeWidth ?? OUTLINE_WIDTH
@@ -27,21 +49,12 @@ const headSize = (route: RouteObject, { per, min }: typeof HEAD_LENGTH) =>
 export function arrowHeads(route: RouteObject): Point[][] {
   const { points, arrows } = route
   if (arrows === 'none') return []
-  const headLength = headSize(route, HEAD_LENGTH)
-  const half = headSize(route, HEAD_WIDTH) / 2
+  const length = headSize(route, HEAD_LENGTH)
+  const width = headSize(route, HEAD_WIDTH)
   const ends = points.slice(1).map((tip, i) => ({ from: points[i], tip }))
-  return (arrows === 'each' ? ends : ends.slice(-1)).map(({ from, tip }) => {
-    const length = Math.hypot(tip.x - from.x, tip.y - from.y) || 1
-    const ux = (tip.x - from.x) / length
-    const uy = (tip.y - from.y) / length
-    const x = tip.x - ux * headLength
-    const y = tip.y - uy * headLength
-    return [
-      tip,
-      { x: x + uy * half, y: y - ux * half },
-      { x: x - uy * half, y: y + ux * half },
-    ]
-  })
+  return (arrows === 'each' ? ends : ends.slice(-1)).map(({ from, tip }) =>
+    arrowHead(tip, from, length, width),
+  )
 }
 
 /**

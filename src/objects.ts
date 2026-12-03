@@ -23,6 +23,12 @@ import { BODY_SIZE, DEFAULT_BODY_POSE, EVIDENCE_SIZE } from './markerShapes'
 import { BLOOD_SIZE } from './traceShapes'
 import { footpathReach } from './footpath'
 import { routeReach } from './route'
+import {
+  DEFAULT_OFFSET,
+  dimensionOffset,
+  dimensionReach,
+  offsetNormal,
+} from './dimension'
 import { sightBounds, SIGHT_TURN } from './sight'
 import {
   MARKER_KINDS,
@@ -39,6 +45,8 @@ import type {
   FootpathObject,
   PathObject,
   RouteObject,
+  DimensionMode,
+  DimensionObject,
   SightObject,
   FreeTextObject,
   FurnitureObject,
@@ -141,6 +149,7 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
   footpath: '발자국 경로',
   route: '이동 경로',
   sight: '시야 범위',
+  dimension: '치수선',
 }
 
 /** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
@@ -207,6 +216,65 @@ export function createRoute(
 ): RouteObject | null {
   const path = openPath(points)
   return path && { id, type: 'route', ...path }
+}
+
+const storedOffset = (offset: number) =>
+  offset === DEFAULT_OFFSET ? undefined : offset
+
+/** 잰 두 점이 같은 자리면 null이다. */
+export function createDimension(
+  start: Point,
+  end: Point,
+  offset: number,
+  id: string = newId(),
+): DimensionObject | null {
+  const a = storedPoint(start)
+  const b = storedPoint(end)
+  if (samePoint(a, b)) return null
+  return {
+    id,
+    type: 'dimension',
+    ...boundingBox([a, b]),
+    rotation: 0,
+    start: a,
+    end: b,
+    offset: storedOffset(offset),
+  }
+}
+
+/** 잰 점 하나를 옮긴다. 두 점이 겹치면 null이다. */
+export function moveMeasurePoint(
+  dimension: DimensionObject,
+  which: 'start' | 'end',
+  to: Point,
+): DimensionObject | null {
+  const next = { ...dimension, [which]: storedPoint(to) }
+  if (samePoint(next.start, next.end)) return null
+  return { ...next, ...boundingBox([next.start, next.end]) }
+}
+
+export const setDimensionOffset = (
+  dimension: DimensionObject,
+  offset: number,
+): DimensionObject => ({ ...dimension, offset: storedOffset(offset) })
+
+/**
+ * 표시 방식을 바꾼다. 떨어진 거리는 두고 부호만 맞춰, 치수선이 있던 쪽에
+ * 남긴다. 부호는 정렬을 기준으로 맞추므로 여러 번 바꿔 되돌아와도 같다.
+ */
+export function setDimensionMode(
+  dimension: DimensionObject,
+  mode: DimensionMode | undefined,
+): DimensionObject {
+  const normal = offsetNormal(dimension, undefined)
+  // 이 방식의 양수 쪽이 정렬의 양수 쪽과 같으면 1, 반대면 -1
+  const side = (of: DimensionMode | undefined) =>
+    of ? Math.sign(of === 'horizontal' ? normal.y : normal.x) || 1 : 1
+  return setDimensionOffset(
+    { ...dimension, mode },
+    // -0은 0으로 둔다.
+    dimensionOffset(dimension) * side(dimension.mode) * side(mode) + 0,
+  )
 }
 
 export function createWall(
@@ -703,6 +771,12 @@ export function translateObject(object: PlanObject, delta: Point): PlanObject {
     const points = object.points.map(move)
     return { ...object, points, ...boundingBox(points) }
   }
+  // 치수선은 끌어 옮기지 않지만 복제·붙여넣기·정렬은 잰 점째 옮긴다.
+  if (object.type === 'dimension') {
+    const start = move(object.start)
+    const end = move(object.end)
+    return { ...object, start, end, ...boundingBox([start, end]) }
+  }
   return { ...object, ...move(object) }
 }
 
@@ -858,8 +932,9 @@ export function positionObject(
 /** 크기를 속성 단에서 직접 고칠 수 있는 축인지 */
 export const canSetSize = (object: PlanObject, side: 'width' | 'height') =>
   // 문의 상자는 폭에서, 자유 글자의 영역은 글자 크기에서 정해진다.
-  // 경로의 크기는 점으로만 바꾼다. 폭이 0인 축은 늘릴 비율이 없다.
+  // 경로와 치수선의 크기는 점으로만 바꾼다. 폭이 0인 축은 늘릴 비율이 없다.
   object.type !== 'door' &&
+  object.type !== 'dimension' &&
   !isPath(object) &&
   object.type !== 'sight' &&
   !isFreeText(object) &&
@@ -979,7 +1054,8 @@ export const hasLineWidth = (object: PlanObject) =>
   object.type !== 'text' &&
   object.type !== 'marker' &&
   object.type !== 'footpath' &&
-  object.type !== 'sight'
+  object.type !== 'sight' &&
+  object.type !== 'dimension'
 
 export function setLineWidth(
   object: PlanObject,
@@ -1004,6 +1080,7 @@ export function isFillable(object: PlanObject): boolean {
     case 'footpath':
     case 'route':
     case 'sight':
+    case 'dimension':
       return false
     case 'door':
       return object.kind === 'sliding'
@@ -1038,6 +1115,7 @@ export function cloneObject(
 export function reach(object: PlanObject): Box {
   if (object.type === 'footpath') return footpathReach(object)
   if (object.type === 'route') return routeReach(object)
+  if (object.type === 'dimension') return dimensionReach(object)
   const half = object.type === 'wall' ? object.thickness / 2 : 0
   const box = boundsOf(object)
   return {

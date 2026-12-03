@@ -1,6 +1,9 @@
 import { Circle, Group, Layer, Line, Rect } from 'react-konva'
 import type { Box, SnapLines } from '../geometry'
-import type { PathDraft } from '../hooks/useCanvasInteraction'
+import type {
+  DimensionDraft,
+  PathDraft,
+} from '../hooks/useCanvasInteraction'
 import { createFootpath, createRoute } from '../objects'
 import { useEditorStore } from '../store'
 import { COLORS } from '../theme'
@@ -11,6 +14,8 @@ interface PreviewLayerProps {
   draft: PlanObject | null
   /** 점을 찍어 그리는 중인 다각형이나 경로 */
   path: PathDraft | null
+  /** 그리는 중인 치수선 */
+  dimension: DimensionDraft | null
   /** 커서 위치에 놓일 객체 */
   ghost: PlanObject | null
   /** 끌고 있는 범위 선택 상자 */
@@ -23,6 +28,7 @@ interface PreviewLayerProps {
 export function PreviewLayer({
   draft,
   path: pathDraft,
+  dimension,
   ghost,
   selectionBox,
   guides,
@@ -106,6 +112,27 @@ export function PreviewLayer({
         </Group>
       )}
       {pathShapes}
+      {dimension && (
+        <>
+          {dimension.preview && (
+            <Group name="dimension-draft">
+              <ObjectShape object={dimension.preview} scale={scale} />
+            </Group>
+          )}
+          {dimension.points.map((p, i) => (
+            <Circle
+              key={i}
+              name="dimension-draft-point"
+              x={p.x}
+              y={p.y}
+              radius={3 / scale}
+              fill={COLORS.background}
+              stroke={COLORS.selection}
+              strokeWidth={1 / scale}
+            />
+          ))}
+        </>
+      )}
       {ghost && (
         <Group name="placement-ghost" opacity={0.45}>
           <ObjectShape object={ghost} scale={scale} />

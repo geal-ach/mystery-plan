@@ -14,6 +14,7 @@ export type ObjectType =
   | 'footpath'
   | 'route'
   | 'sight'
+  | 'dimension'
 
 /** 'object'는 라이브러리에서 고른 물건을 놓는 도구다. */
 export type Tool =
@@ -39,6 +40,8 @@ export type Tool =
   | 'route'
   /** 시야 범위 */
   | 'sight'
+  /** 치수선 */
+  | 'dimension'
   | 'object'
 
 /** 객체를 놓을 방향(도, 시계 방향) */
@@ -147,6 +150,30 @@ export interface SightObject extends ObjectCore<'sight'> {
   distance?: number
   color?: string
   /** 채움 투명도. 기본 20이면 두지 않는다. */
+  colorOpacity?: number
+  hidden?: true
+}
+
+/** 치수선을 두 점의 방향대로, 가로로, 세로로 놓는 방식 */
+export type DimensionMode = 'horizontal' | 'vertical'
+
+/**
+ * 두 점 사이의 거리를 적은 치수선. x, y, width, height는 두 점을 감싼
+ * 영역이다. 값이 없으면 기본값이다.
+ */
+export interface DimensionObject extends BaseObject<'dimension'> {
+  /** 잰 두 점 */
+  start: Point
+  end: Point
+  /** 없으면 정렬(두 점의 방향)이다. */
+  mode?: DimensionMode
+  /** 기준선에서 치수선까지의 거리. 부호가 쪽을 정한다. */
+  offset?: number
+  fontSize?: number
+  /** 끈 경우에만 둔다. */
+  showArrows?: false
+  showExtension?: false
+  color?: string
   colorOpacity?: number
   hidden?: true
 }
@@ -314,6 +341,7 @@ export type PlanObject =
   | FootpathObject
   | RouteObject
   | SightObject
+  | DimensionObject
 
 export interface Size {
   width: number

@@ -1,5 +1,5 @@
 import type Konva from 'konva'
-import { useEffect, type ReactNode } from 'react'
+import { Fragment, useEffect, type ReactNode } from 'react'
 import {
   Wedge,
   Circle,
@@ -31,6 +31,13 @@ import {
   SIGHT_OPACITY,
   SIGHT_TICK,
 } from '../sight'
+import {
+  dimensionArrows,
+  dimensionEnds,
+  dimensionFont,
+  dimensionLabel,
+  extensionLines,
+} from '../dimension'
 import { libraryItem } from '../library'
 import {
   BODY_SHAPES,
@@ -63,6 +70,7 @@ import type {
   EvidenceMarkerObject,
   FootpathObject,
   RouteObject,
+  DimensionObject,
   SightObject,
   FootprintMarkerObject,
   FurnitureObject,
@@ -78,8 +86,8 @@ import type {
 
 /** 가는 객체를 클릭할 수 있게 보장하는 최소 화면 폭(px) */
 const MIN_HIT_WIDTH = 10
-/** 이동 경로의 선이 눌리는 폭(화면 px). 선에서 양쪽 6px이다. */
-const ROUTE_HIT_WIDTH = 12
+/** 이동 경로와 치수선의 선이 눌리는 폭(화면 px). 선에서 양쪽 6px이다. */
+const PATH_HIT_WIDTH = 12
 
 const flatten = (points: Point[]) => points.flatMap((p) => [p.x, p.y])
 
@@ -958,7 +966,7 @@ function RouteShape({ route, scale }: { route: RouteObject; scale: number }) {
         points={flatten(route.points)}
         stroke="transparent"
         strokeWidth={width}
-        hitStrokeWidth={Math.max(width, ROUTE_HIT_WIDTH / scale)}
+        hitStrokeWidth={Math.max(width, PATH_HIT_WIDTH / scale)}
         lineCap="round"
         lineJoin="round"
       />
@@ -1066,6 +1074,94 @@ function SightShape({ sight, scale }: { sight: SightObject; scale: number }) {
   )
 }
 
+/**
+ * 치수선: 보조선, 치수선, 화살촉, 종이 색으로 끊은 자리의 숫자. 선에서 화면상
+ * 6px 안과 숫자, 잰 점이 눌린다. 이름으로 어느 부분을 눌렀는지 가린다.
+ */
+function DimensionShape({
+  dimension,
+  scale,
+}: {
+  dimension: DimensionObject
+  scale: number
+}) {
+  // 늦게 실린 글꼴은 숫자의 폭이 다르다.
+  useFontVersion()
+  const color = paintColor(
+    dimension.color ?? COLORS.line,
+    dimension.colorOpacity,
+  )
+  const line = dimensionEnds(dimension)
+  const extensions = extensionLines(dimension)
+  const { text, paper } = dimensionLabel(dimension)
+  const font = dimensionFont(dimension)
+  const hit = {
+    stroke: 'transparent',
+    strokeWidth: 1,
+    hitStrokeWidth: PATH_HIT_WIDTH / scale,
+    lineCap: 'round' as const,
+  }
+
+  return (
+    <>
+      {extensions.map((points, index) => (
+        <Fragment key={index}>
+          <Line name="dimension-extension" points={flatten(points)} {...hit} />
+          <Line
+            name="dimension-extension-line"
+            points={flatten(points)}
+            stroke={color}
+            strokeWidth={1}
+            listening={false}
+          />
+        </Fragment>
+      ))}
+      <Line name="dimension-body" points={flatten(line)} {...hit} />
+      <Line
+        name="dimension-line"
+        points={flatten(line)}
+        stroke={color}
+        strokeWidth={DETAIL_WIDTH}
+        listening={false}
+      />
+      {dimensionArrows(dimension).map((head, index) => (
+        <Line
+          key={index}
+          name="dimension-arrow"
+          points={flatten(head)}
+          closed
+          fill={color}
+          listening={false}
+        />
+      ))}
+      <Rect name="dimension-body" {...paper} fill={COLORS.background} />
+      <Text
+        name="dimension-value"
+        x={text.x}
+        y={text.y}
+        text={font.content}
+        fontFamily={fontFamily(font.font)}
+        fontSize={font.fontSize}
+        lineHeight={LINE_HEIGHT}
+        wrap="none"
+        fill={color}
+        listening={false}
+      />
+      {(['start', 'end'] as const).map((which) => (
+        <Circle
+          key={which}
+          name="dimension-point"
+          measurePoint={which}
+          x={dimension[which].x}
+          y={dimension[which].y}
+          radius={PATH_HIT_WIDTH / 2 / scale}
+          fill="transparent"
+        />
+      ))}
+    </>
+  )
+}
+
 interface ObjectShapeProps {
   object: PlanObject
   scale: number
@@ -1117,5 +1213,7 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
       return <RouteShape route={object} scale={scale} />
     case 'sight':
       return <SightShape sight={object} scale={scale} />
+    case 'dimension':
+      return <DimensionShape dimension={object} scale={scale} />
   }
 }

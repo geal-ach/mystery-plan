@@ -28,6 +28,7 @@ export function CanvasArea() {
     cursor,
     draft,
     pathDraft,
+    dimensionDraft,
     ghost,
     movePreview,
     resizePreview,
@@ -97,6 +98,7 @@ export function CanvasArea() {
         <PreviewLayer
           draft={draft}
           path={pathDraft}
+          dimension={dimensionDraft}
           ghost={ghost}
           selectionBox={selectionBox}
           guides={guides}

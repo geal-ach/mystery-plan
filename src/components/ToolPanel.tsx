@@ -10,13 +10,13 @@ import {
   SquareText,
   TrendingUp,
   Type,
-  type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
 import { MARKER_KINDS } from '../markers'
 import { useEditorStore } from '../store'
 import type { Tool } from '../types'
 import { Button } from './Button'
+import { DimensionIcon } from './DimensionIcon'
 import { Library } from './Library'
 import { MARKER_ICONS } from './MarkerIcons'
 import { SightIcon } from './SightIcon'
@@ -26,7 +26,7 @@ import { Panel } from './Panel'
 const TOOLS: {
   id: Exclude<Tool, 'object'>
   label: string
-  icon: LucideIcon
+  icon: ComponentType<{ 'aria-hidden'?: 'true' }>
   tooltip: string
 }[] = [
   { id: 'select', label: '선택', icon: MousePointer2, tooltip: '선택 · Esc 선택 해제 · Delete 삭제' },
@@ -37,6 +37,7 @@ const TOOLS: {
   { id: 'window', label: '창문', icon: AppWindow, tooltip: '창문 · R 방향 전환' },
   { id: 'text', label: '텍스트', icon: Type, tooltip: '텍스트 · Enter 완료 · Shift+Enter 줄바꿈 · Esc 취소' },
   { id: 'textbox', label: '텍스트 상자', icon: SquareText, tooltip: '텍스트 상자 · Enter 완료 · Shift+Enter 줄바꿈 · Esc 취소' },
+  { id: 'dimension', label: '치수선', icon: DimensionIcon, tooltip: '치수선 · Esc 한 단계 뒤로' },
 ]
 
 /** 사건 현장 묶음의 도구 */

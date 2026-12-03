@@ -3,6 +3,11 @@
  * 형식에 맞지 않는 내용은 받아들이지 않는다.
  */
 import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from './footpath'
+import {
+  DEFAULT_DIMENSION_FONT,
+  DEFAULT_OFFSET,
+  DIMENSION_FONT_RANGE,
+} from './dimension'
 import { boundingBox } from './geometry'
 import {
   DEFAULT_SIGHT_ANGLE,
@@ -51,6 +56,8 @@ import type {
   BloodMarkerObject,
   FootpathObject,
   RouteObject,
+  DimensionObject,
+  Point,
   SightObject,
   FootprintMarkerObject,
   MarkerObject,
@@ -156,6 +163,8 @@ const EXTRA: Record<
   // 경로의 설정은 readFootpath가 기본값으로 채운다.
   footpath: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
   route: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
+  // 두 점 말고는 readDimension이 기본값으로 채운다.
+  dimension: (o) => isPoints([o.start, o.end], 2, 2),
   // 마커의 나머지 값은 readMarker가 기본값으로 채운다.
   marker: (o) =>
     o.kind === undefined || isOneOf(o.kind, Object.keys(MARKER_KINDS)),
@@ -368,6 +377,37 @@ function readRoute(route: RouteObject): RouteObject {
   }
 }
 
+/** 파일의 치수선. 빠지거나 잘못된 설정은 기본값으로 둔다. */
+function readDimension(dimension: DimensionObject): DimensionObject {
+  const point = ({ x, y }: Point) => ({ x, y })
+  const start = point(dimension.start)
+  const end = point(dimension.end)
+  const { mode, offset, fontSize, color } = dimension
+  const size = isNumber(fontSize)
+    ? Math.min(
+        DIMENSION_FONT_RANGE.max,
+        Math.max(DIMENSION_FONT_RANGE.min, Math.round(fontSize)),
+      )
+    : DEFAULT_DIMENSION_FONT
+  return {
+    ...dimension,
+    ...boundingBox([start, end]),
+    name: undefined,
+    rotation: 0,
+    start,
+    end,
+    mode: mode === 'horizontal' || mode === 'vertical' ? mode : undefined,
+    offset:
+      isCoordinate(offset) && offset !== DEFAULT_OFFSET ? offset : undefined,
+    fontSize: size === DEFAULT_DIMENSION_FONT ? undefined : size,
+    showArrows: dimension.showArrows === false ? false : undefined,
+    showExtension: dimension.showExtension === false ? false : undefined,
+    color: /^#[0-9a-f]{6}$/i.test(String(color)) ? color : undefined,
+    colorOpacity: readOpacity(dimension.colorOpacity),
+    hidden: dimension.hidden === true ? true : undefined,
+  }
+}
+
 /** 설명. 줄바꿈을 맞추고 길이를 자르며, 비어 있으면 두지 않는다. */
 function readDescription(value: unknown) {
   if (typeof value !== 'string') return undefined
@@ -513,6 +553,7 @@ export function parseDocument(text: string): DocumentSnapshot | null {
     if (o.type === 'footpath') list[i] = readFootpath(o)
     if (o.type === 'route') list[i] = readRoute(o)
     if (o.type === 'sight') list[i] = readSight(o)
+    if (o.type === 'dimension') list[i] = readDimension(o)
   })
   if (new Set(list.map((o) => o.id)).size !== list.length) return null
   return { project: project as Project, objects: list }

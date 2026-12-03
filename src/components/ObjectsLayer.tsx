@@ -20,6 +20,7 @@ import { sightDistance } from '../sight'
 import { useFontVersion } from '../text'
 import { COLORS } from '../theme'
 import type {
+  DimensionObject,
   DoorObject,
   FurnitureObject,
   MarkerObject,
@@ -211,6 +212,38 @@ function MarkerHandles({
   )
 }
 
+/** 치수선이 잰 두 점의 손잡이. 점을 더하거나 뺄 수는 없다. */
+function MeasureHandles({
+  dimension,
+  offset,
+  scale,
+}: {
+  dimension: DimensionObject
+  offset: Point
+  scale: number
+}) {
+  const size = HANDLE_SIZE / scale
+  return (
+    <Group x={offset.x} y={offset.y}>
+      {(['start', 'end'] as const).map((which) => (
+        <Rect
+          key={which}
+          name="measure-handle"
+          measurePoint={which}
+          x={dimension[which].x - size / 2}
+          y={dimension[which].y - size / 2}
+          width={size}
+          height={size}
+          fill={COLORS.selection}
+          stroke={COLORS.background}
+          strokeWidth={1 / scale}
+          hitStrokeWidth={6 / scale}
+        />
+      ))}
+    </Group>
+  )
+}
+
 /**
  * 벽의 양 끝점, 다각형의 꼭짓점, 경로의 점에 얹는 손잡이. middleEdge가 있으면 그 변의
  * 가운데에 누르면 꼭짓점이 되는 작은 예비 점을 둔다.
@@ -347,6 +380,7 @@ export function ObjectsLayer({
         const hidden =
           (object.type === 'marker' ||
             object.type === 'sight' ||
+            object.type === 'dimension' ||
             isPath(object)) &&
           object.hidden
         return (
@@ -430,6 +464,13 @@ export function ObjectsLayer({
             scale={scale}
           />
         </Group>
+      )}
+      {tool === 'select' && only?.type === 'dimension' && (
+        <MeasureHandles
+          dimension={only}
+          offset={offsetOf(only.id)}
+          scale={scale}
+        />
       )}
       {tool === 'select' && only && hasVertices(only) && (
         <VertexHandles
