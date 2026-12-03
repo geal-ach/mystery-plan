@@ -1,3 +1,11 @@
+import {
+  FilePlus,
+  FolderOpen,
+  ImageDown,
+  Redo2,
+  Save,
+  Undo2,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { downloadDocument, parseDocument } from '../files'
 import { ExportDialog } from './ExportDialog'
@@ -24,7 +32,7 @@ function ProjectName() {
     <input
       aria-label="도면 이름"
       maxLength={100}
-      className="w-56 min-w-0 rounded border border-transparent bg-transparent px-2 py-1 text-ink hover:border-edge focus:border-edge"
+      className="h-(--input-height) w-56 min-w-0 rounded-(--radius) border border-transparent bg-transparent px-2 text-ink hover:border-edge focus:border-edge focus:bg-input"
       value={draft ?? name}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {
@@ -51,6 +59,9 @@ function save() {
   downloadDocument(useEditorStore.getState())
 }
 
+/** 버튼 묶음 사이의 옅은 구분선 */
+const Divider = () => <div className="h-5 w-px shrink-0 bg-edge" />
+
 export function TopBar() {
   const canUndo = useEditorStore(
     (s) => s.history.past.length > 0 && !s.interacting,
@@ -60,8 +71,6 @@ export function TopBar() {
     (s) => s.history.future.length > 0 && !s.interacting,
   )
   const redo = useEditorStore((s) => s.redo)
-  const attachSnap = useEditorStore((s) => s.attachSnap)
-  const toggleAttachSnap = useEditorStore((s) => s.toggleAttachSnap)
   const newDocument = useEditorStore((s) => s.newDocument)
   const openDocument = useEditorStore((s) => s.openDocument)
   const interacting = useEditorStore((s) => s.interacting)
@@ -93,30 +102,34 @@ export function TopBar() {
   }
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-4 overflow-x-auto border-b border-edge bg-deep px-3">
+    <header className="flex h-(--toolbar-height) shrink-0 items-center gap-4 overflow-x-auto border-b border-edge bg-app px-3">
       <h1 className="whitespace-nowrap font-bold tracking-wide">
         MYSTERY PLAN
       </h1>
       <div className="border-l border-edge pl-2">
         <ProjectName />
       </div>
-      <div className="ml-auto flex gap-3">
-        <Button aria-pressed={attachSnap} onClick={toggleAttachSnap}>
-          붙임 스냅
-        </Button>
+      <div className="ml-auto flex items-center gap-2">
         <div className="flex gap-1">
           <Button
+            variant="ghost"
             disabled={interacting}
             onClick={() => {
               if (window.confirm(NEW_CONFIRM)) newDocument()
             }}
           >
-            새 도면
+            <FilePlus aria-hidden="true" />새 도면
           </Button>
-          <Button disabled={interacting} onClick={() => fileRef.current?.click()}>
+          <Button
+            variant="ghost"
+            disabled={interacting}
+            onClick={() => fileRef.current?.click()}
+          >
+            <FolderOpen aria-hidden="true" />
             열기
           </Button>
-          <Button title="저장 · Ctrl+S" onClick={save}>
+          <Button variant="ghost" title="저장 · Ctrl+S" onClick={save}>
+            <Save aria-hidden="true" />
             저장
           </Button>
           <input
@@ -127,20 +140,35 @@ export function TopBar() {
             onChange={(e) => void open(e.target)}
           />
         </div>
+        <Divider />
         <div className="flex gap-1">
-          <Button title="실행 취소 · Ctrl+Z" disabled={!canUndo} onClick={undo}>
+          <Button
+            variant="ghost"
+            title="실행 취소 · Ctrl+Z"
+            disabled={!canUndo}
+            onClick={undo}
+          >
+            <Undo2 aria-hidden="true" />
             실행 취소
           </Button>
           <Button
+            variant="ghost"
             title="다시 실행 · Ctrl+Y, Ctrl+Shift+Z"
             disabled={!canRedo}
             onClick={redo}
           >
+            <Redo2 aria-hidden="true" />
             다시 실행
           </Button>
         </div>
-        <Button disabled={interacting} onClick={() => setExporting(true)}>
-          PNG
+        <Divider />
+        <Button
+          variant="primary"
+          disabled={interacting}
+          onClick={() => setExporting(true)}
+        >
+          <ImageDown aria-hidden="true" />
+          PNG 내보내기
         </Button>
         {exporting && <ExportDialog onClose={() => setExporting(false)} />}
       </div>

@@ -32,7 +32,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       aria-label="PNG 내보내기"
       // Esc로 닫힐 때도 상태를 맞춘다.
       onClose={onClose}
-      className="m-auto w-64 rounded border border-edge bg-panel p-4 text-ink backdrop:bg-deep/60"
+      className="m-auto w-64 rounded-(--radius-lg) border border-edge bg-panel p-4 text-ink backdrop:bg-app/60"
     >
       <div className="flex flex-col gap-3">
         <h2 className="text-title font-semibold">PNG 내보내기</h2>
@@ -71,7 +71,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         </div>
         <div className="flex justify-end gap-1">
           <Button onClick={onClose}>취소</Button>
-          <Button onClick={() => void download()}>내려받기</Button>
+          <Button variant="primary" onClick={() => void download()}>
+            내려받기
+          </Button>
         </div>
       </div>
     </dialog>

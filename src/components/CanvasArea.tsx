@@ -22,7 +22,7 @@ export function CanvasArea() {
     handleClick,
     handleDoubleClick,
     trackHover,
-    trackHandle,
+    trackTarget,
     clearHover,
     cursor,
     draft,
@@ -32,6 +32,7 @@ export function CanvasArea() {
     resizePreview,
     selectionBox,
     guides,
+    hoveredId,
   } = useCanvasInteraction(containerRef)
 
   useLayoutEffect(() => {
@@ -60,7 +61,7 @@ export function CanvasArea() {
   return (
     <main
       ref={containerRef}
-      className={`relative min-h-0 min-w-0 flex-1 touch-none select-none overflow-hidden bg-background ${cursor}`}
+      className={`relative min-h-0 min-w-0 flex-1 touch-none select-none overflow-hidden bg-paper ${cursor}`}
       // 휠 클릭 자동 스크롤 방지
       onMouseDown={(e) => e.button === 1 && e.preventDefault()}
       onClick={handleClick}
@@ -78,13 +79,14 @@ export function CanvasArea() {
         scaleX={view.scale}
         scaleY={view.scale}
         onPointerDown={handlePointerDown}
-        onPointerMove={trackHandle}
+        onPointerMove={trackTarget}
         onWheel={handleWheel}
       >
         <GridLayer />
         <ObjectsLayer
           movePreview={movePreview}
           resizePreview={resizePreview}
+          hoveredId={hoveredId}
         />
         <PreviewLayer
           draft={draft}

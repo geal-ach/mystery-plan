@@ -55,6 +55,14 @@ export const WINDOW_OPEN_STATES: { state: WindowOpenState; name: string }[] = [
   { state: 'one', name: '한쪽 열림' },
 ]
 
+/** 상태바와 도면 속성에 보여 주는 격자 스냅 이름 */
+export const SNAP_NAMES: Record<SnapMode, string> = {
+  full: '1격자',
+  half: '0.5격자',
+  quarter: '0.25격자',
+  off: '꺼짐',
+}
+
 /** 문 종류. 첫째가 기본이다. width는 문틀 길이, depth는 벽에서 나오는 깊이 */
 export const DOOR_KINDS: {
   kind: DoorKind

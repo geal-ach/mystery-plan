@@ -1,12 +1,16 @@
-/** Konva에서 쓰는 도면 색. index.css의 @theme 값과 같게 유지한다. */
+/** Konva에서 쓰는 도면 색. index.css의 --canvas-* 값과 같게 유지한다. */
 export const COLORS = {
   background: '#FFFFFF',
-  line: '#222222',
+  line: '#000000',
   subLine: '#777777',
-  grid: '#E8E8E8',
+  grid: '#E5E5E5',
+  /** 화면 격자에서 5칸마다 긋는 선 */
+  gridMajor: '#D2D2D2',
   fill: '#F5F5F5',
-  /** UI 강조색. 붙임 안내선에 쓴다. */
-  accent: '#2563EB',
+  /** 편집 표시(선택 상자·손잡이·범위 상자·붙임 안내선). 도면 선에는 쓰지 않는다. */
+  selection: '#3978D6',
+  /** 마우스를 올린 객체의 상자 */
+  hover: 'rgba(57, 120, 214, 0.45)',
 } as const
 
 /** 속성 단에서 물건에 줄 수 있는 강조 색 */

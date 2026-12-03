@@ -19,21 +19,27 @@ interface SelectionBoxProps {
   scale: number
 }
 
-function SelectionBox({ object, offset, scale }: SelectionBoxProps) {
+/** 고른 객체의 파란 점선 상자. hover면 마우스를 올린 객체의 연한 실선이다. */
+function SelectionBox({
+  object,
+  offset,
+  scale,
+  hover = false,
+}: SelectionBoxProps & { hover?: boolean }) {
   // 벽은 경계 상자의 높이나 너비가 0일 수 있어 두께만큼 넓힌다.
   const half = object.type === 'wall' ? object.thickness / 2 : 0
   const gap = half + SELECTION_GAP / scale
 
   return (
     <Rect
-      name="selection-box"
+      name={hover ? 'hover-box' : 'selection-box'}
       x={object.x + offset.x - gap}
       y={object.y + offset.y - gap}
       width={object.width + gap * 2}
       height={object.height + gap * 2}
-      stroke={COLORS.subLine}
-      strokeWidth={1 / scale}
-      dash={[4 / scale, 4 / scale]}
+      stroke={hover ? COLORS.hover : COLORS.selection}
+      strokeWidth={(hover ? 2 : 1.5) / scale}
+      dash={hover ? undefined : [4 / scale, 4 / scale]}
       listening={false}
     />
   )
@@ -69,8 +75,8 @@ function ResizeHandles({ object, offset, scale }: SelectionBoxProps) {
       y={along(object.y + offset.y, object.height, handle.dy) - size / 2}
       width={size}
       height={size}
-      fill={COLORS.background}
-      stroke={COLORS.line}
+      fill={COLORS.selection}
+      stroke={COLORS.background}
       strokeWidth={1 / scale}
     />
   ))
@@ -80,9 +86,11 @@ function ResizeHandles({ object, offset, scale }: SelectionBoxProps) {
 export function ObjectsLayer({
   movePreview,
   resizePreview,
+  hoveredId,
 }: {
   movePreview: MovePreview | null
   resizePreview: PlanObject | null
+  hoveredId: string | null
 }) {
   const stored = useEditorStore((s) => s.objects)
   const tool = useEditorStore((s) => s.tool)
@@ -94,6 +102,9 @@ export function ObjectsLayer({
   const scale = useEditorStore((s) => s.view.scale)
   const selected = objects.filter((object) => selectedIds.includes(object.id))
   const only = selected.length === 1 ? selected[0] : undefined
+  const hovered = objects.find(
+    (object) => object.id === hoveredId && !selectedIds.includes(object.id),
+  )
 
   // Konva는 클릭 판정용 그림(히트 그래프)을 다음 프레임에 다시 그린다.
   // 물건을 놓고 곧바로 누르면 아직 옛 그림이라 눌러도 잡히지 않으므로,
@@ -139,6 +150,14 @@ export function ObjectsLayer({
           />
         </Group>
       ))}
+      {hovered && (
+        <SelectionBox
+          object={hovered}
+          offset={offsetOf(hovered.id)}
+          scale={scale}
+          hover
+        />
+      )}
       {selected.map((object) => (
         <SelectionBox
           key={object.id}

@@ -29,7 +29,7 @@ export function PreviewLayer({
   const canvas = useEditorStore((s) => s.project.canvas)
   const guideStyle = {
     name: 'snap-guide',
-    stroke: COLORS.accent,
+    stroke: COLORS.selection,
     strokeWidth: 1 / scale,
   }
 
@@ -84,7 +84,7 @@ export function PreviewLayer({
         <Rect
           name="range-box"
           {...selectionBox}
-          stroke={COLORS.subLine}
+          stroke={COLORS.selection}
           strokeWidth={1 / scale}
           dash={[4 / scale, 4 / scale]}
         />

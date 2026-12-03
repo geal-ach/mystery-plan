@@ -9,22 +9,58 @@
   font-display: swap;
 }
 
-@theme {
-  --color-*: initial;
-  /* UI 크롬(상시 다크) */
-  --color-panel: #23262d;
-  --color-deep: #17191f;
-  --color-edge: #3a3e47;
-  --color-ink: #edeef1;
-  --color-muted: #a7abb5;
-  --color-accent: #2563eb;
-  /* 도면 색. background는 눌린 버튼 글자와 썸네일 타일에도 쓴다. */
-  --color-background: #ffffff;
-  --color-line: #222222;
-  --color-subline: #777777;
-  --color-grid: #e8e8e8;
-  --color-fill: #f5f5f5;
+/* 디자인 토큰. 색과 치수는 여기에서만 정한다. */
+:root {
+  --app-bg: #171a20;
+  --panel-bg: #20242c;
+  --panel-elevated: #292e38;
+  --input-bg: #171b22;
+  --button-hover: #303744;
+  --border: #383f4b;
+  --text: #e3e8f0;
+  --text-secondary: #929cab;
+  --text-muted: #6f7988;
+  --accent: #3978d6;
+  --accent-hover: #2f68ba;
+  --accent-soft: rgba(57, 120, 214, 0.14);
+  --danger: #d64545;
+  /* 도면 색. Konva에서 쓰는 theme.ts의 값과 같게 유지한다. */
+  --canvas-bg: #ffffff;
+  --canvas-grid: #e5e5e5;
+  --canvas-line: #000000;
+  --selection: #3978d6;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --toolbar-height: 52px;
+  --statusbar-height: 32px;
+  --panel-left-width: 250px;
+  --panel-right-width: 280px;
+  --input-height: 34px;
+  --button-height: 34px;
+  --icon-size: 18px;
+}
 
+@theme inline {
+  --color-*: initial;
+  --color-app: var(--app-bg);
+  --color-panel: var(--panel-bg);
+  --color-elevated: var(--panel-elevated);
+  --color-input: var(--input-bg);
+  --color-hover: var(--button-hover);
+  --color-edge: var(--border);
+  --color-ink: var(--text);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-on-accent: #ffffff;
+  /* 도면 종이. 썸네일 타일에도 쓴다. */
+  --color-paper: var(--canvas-bg);
+}
+
+@theme {
   --font-sans: "SUIT Variable", "SUIT", system-ui, -apple-system, "Segoe UI",
     "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 
@@ -47,8 +83,8 @@
   }
 
   body {
-    background: var(--color-panel);
-    color: var(--color-ink);
+    background: var(--app-bg);
+    color: var(--text);
     font-family: var(--font-sans);
     font-size: var(--text-body);
   }
@@ -57,5 +93,37 @@
   h1,
   h2 {
     font-size: var(--text-body);
+  }
+}
+
+/* Lucide 아이콘은 모두 같은 크기의 단색 선이다. */
+.lucide {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+}
+
+/*
+ * 패널의 스크롤 영역. 스크롤바 자리를 늘 비워 두어, 목록이 길어져도
+ * 안의 버튼 폭이 바뀌지 않는다.
+ */
+.panel-scroll {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.panel-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.panel-scroll::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .panel-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
   }
 }

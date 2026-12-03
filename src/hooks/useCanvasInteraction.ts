@@ -268,6 +268,8 @@ export function useCanvasInteraction(
   const [hover, hoverRef, setHover] = useLiveState<Point | null>(null)
   /** 마우스가 올라가 있는 크기 손잡이 */
   const [overHandle, setOverHandle] = useState<ResizeHandle | null>(null)
+  /** 마우스가 올라가 있는 객체. 표시에만 쓴다. */
+  const [overObject, setOverObject] = useState<string | null>(null)
   /** 붙여 넣을 자리. 캔버스 위에 있는 마우스의 화면 좌표이고, 없으면 null */
   const mouseRef = useRef<Point | null>(null)
   /** 클릭이 될 수 있는 누름의 시작 위치 */
@@ -428,13 +430,16 @@ export function useCanvasInteraction(
     setHover(placing ? mouseRef.current : null)
   }
 
-  const trackHandle = (e: Konva.KonvaEventObject<PointerEvent>) => {
+  const trackTarget = (e: Konva.KonvaEventObject<PointerEvent>) => {
     const handle: ResizeHandle | undefined = e.target.attrs.resizeHandle
     setOverHandle(handle ?? null)
+    const node = e.target.findAncestor('.plan-object', true)
+    setOverObject(node?.id() ?? null)
   }
 
   const clearHover = () => {
     setOverHandle(null)
+    setOverObject(null)
     mouseRef.current = null
     setHover(null)
   }
@@ -891,12 +896,16 @@ export function useCanvasInteraction(
       : null)
   if (handle) cursor = resizeCursor(handle)
 
+  // 누르면 선택될 객체를 알려 준다. 끄는 중이나 다른 도구에서는 없다.
+  const hoveredId =
+    tool === 'select' && !gesture && !spaceDown ? overObject : null
+
   return {
     handlePointerDown,
     handleClick,
     handleDoubleClick,
     trackHover,
-    trackHandle,
+    trackTarget,
     clearHover,
     cursor,
     draft,
@@ -906,5 +915,6 @@ export function useCanvasInteraction(
     resizePreview,
     selectionBox,
     guides,
+    hoveredId,
   }
 }
