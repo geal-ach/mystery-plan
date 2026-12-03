@@ -39,6 +39,8 @@ export type SymbolPart = {
 const body = { strokeWidth: OUTLINE_WIDTH, fill: COLORS.background }
 /** 안쪽 세부선 */
 const detail = { strokeWidth: DETAIL_WIDTH }
+/** 테두리 없는 흰 면. fill을 바꾸면 그 색의 면이다. */
+const white = { strokeWidth: 0, fill: COLORS.background }
 
 const line = (x1: number, y1: number, x2: number, y2: number): SymbolPart => ({
   shape: 'line',
@@ -655,5 +657,49 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     ...[12, 24, 36, 48, 60, 72, 84, 96, 108].map((x) => line(x, 6, x, 14)),
     post(0, 5, 4, 10, COLORS.line), // 양끝 기둥
     post(116, 5, 4, 10, COLORS.line),
+  ],
+  // 설비 기호. 검은 원 안의 흰 가로줄과 점 두 개
+  outlet: [
+    { shape: 'circle', x: 15, y: 15, radius: 15, ...body, fill: COLORS.line },
+    { shape: 'rect', x: 2, y: 11, width: 26, height: 2.5, ...white },
+    { shape: 'circle', x: 10, y: 20.5, radius: 2.5, ...white },
+    { shape: 'circle', x: 20, y: 20.5, radius: 2.5, ...white },
+  ],
+  light_switch: [dot(15, 15, 8)], // 단로 스위치
+  ceiling_light: [{ shape: 'circle', x: 30, y: 30, radius: 30, ...body }],
+  // 전등용 분전반. 대각선 아래 삼각형을 칠한다.
+  panel_board: [
+    outline(40, 30),
+    {
+      shape: 'polygon',
+      points: [0, 30, 40, 30, 40, 0],
+      ...white,
+      fill: COLORS.line,
+    },
+  ],
+  floor_drain: [
+    outline(30, 30),
+    line(10, 0, 10, 30), // 격자
+    line(20, 0, 20, 30),
+    line(0, 10, 30, 10),
+    line(0, 20, 30, 20),
+    ring(15, 15, 13), // 동심원
+    ring(15, 15, 3),
+  ],
+  // 게이트 밸브. 나비넥타이의 가운데가 상자의 가운데이고 위에 T자 손잡이가 있다.
+  valve: [
+    { shape: 'polygon', points: [0, 4, 18, 12, 0, 20], ...body },
+    { shape: 'polygon', points: [36, 4, 18, 12, 36, 20], ...body },
+    line(18, 12, 18, 1),
+    edge(11, 1, 25, 1),
+  ],
+  // 배기 그릴. 45도 빗금
+  vent: [
+    outline(60, 30),
+    ...[10, 20, 30, 40, 50, 60, 70, 80].map((sum) => {
+      const from = Math.max(0, sum - 30)
+      const to = Math.min(60, sum)
+      return line(from, sum - from, to, sum - to)
+    }),
   ],
 }
