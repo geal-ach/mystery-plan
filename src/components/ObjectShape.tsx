@@ -1,6 +1,7 @@
 import type Konva from 'konva'
 import { useEffect, type ReactNode } from 'react'
 import { Circle, Ellipse, Group, Line, Rect, Shape, Text } from 'react-konva'
+import { paintColor } from '../colors'
 import { libraryItem } from '../library'
 import { boundsOf, isVertical, wallGaps } from '../objects'
 import { SYMBOLS, type SymbolPart } from '../symbols'
@@ -29,8 +30,13 @@ const MIN_HIT_WIDTH = 10
 
 const flatten = (points: Point[]) => points.flatMap((p) => [p.x, p.y])
 
-/** 객체에 고른 선 색. 없으면 기본색이다. */
-const lineColor = (object: PlanObject) => object.strokeColor ?? COLORS.line
+/** 객체에 고른 선 색. 없으면 기본색이다. 선 투명도를 입힌다. */
+const lineColor = (object: PlanObject) =>
+  paintColor(object.strokeColor ?? COLORS.line, object.strokeOpacity)
+
+/** 면의 색. 고른 채우기 색이 없으면 base이고, 채우기 투명도를 입힌다. */
+const faceColor = (object: PlanObject, base: string) =>
+  paintColor(object.fillColor ?? base, object.fillOpacity)
 
 /** 문 종류별 기호. 방향 0, 반전 없음 기준으로 0~width, 0~depth 상자 안에 그린다. */
 function DoorSymbol({ door }: { door: DoorObject }) {
@@ -78,7 +84,7 @@ function DoorSymbol({ door }: { door: DoorObject }) {
           <Rect
             width={w}
             height={depth}
-            fill={door.fillColor ?? COLORS.background}
+            fill={faceColor(door, COLORS.background)}
             {...lineStyle}
           />
           <Rect
@@ -86,7 +92,7 @@ function DoorSymbol({ door }: { door: DoorObject }) {
             y={0}
             width={w * 0.6}
             height={depth / 2}
-            fill={door.fillColor ?? COLORS.fill}
+            fill={faceColor(door, COLORS.fill)}
             {...lineStyle}
           />
           <Rect
@@ -94,7 +100,7 @@ function DoorSymbol({ door }: { door: DoorObject }) {
             y={depth / 2}
             width={w * 0.6}
             height={depth / 2}
-            fill={door.fillColor ?? COLORS.fill}
+            fill={faceColor(door, COLORS.fill)}
             {...lineStyle}
           />
         </>
@@ -213,6 +219,8 @@ function WallHatch({ wall }: { wall: WallObject }) {
       clipY={-half}
       clipWidth={length}
       clipHeight={wall.thickness}
+      // 무늬도 벽선과 함께 옅어진다.
+      opacity={(wall.strokeOpacity ?? 100) / 100}
       listening={false}
     >
       {parts}
@@ -278,10 +286,11 @@ function WallShape({
  * 속까지 칠한 면(solid)과 흰·회색 면은 채우기 색을 따른다.
  */
 function partFill(part: SymbolPart, furniture: FurnitureObject) {
-  if (part.solid) return furniture.fillColor ?? lineColor(furniture)
+  if (part.solid && !furniture.fillColor) return lineColor(furniture)
+  if (part.solid) return faceColor(furniture, COLORS.line)
   if (!part.fill) return undefined
   if (part.fill === COLORS.line) return lineColor(furniture)
-  return furniture.fillColor ?? part.fill
+  return faceColor(furniture, part.fill)
 }
 
 function SymbolShape({
@@ -471,7 +480,7 @@ function WindowShape({
     const panel = {
       width: half,
       height: depth / 2,
-      fill: pane.fillColor ?? COLORS.fill,
+      fill: faceColor(pane, COLORS.fill),
       ...lineStyle,
     }
     inside = (
@@ -493,7 +502,7 @@ function WindowShape({
       <Rect
         width={length}
         height={depth}
-        fill={pane.fillColor ?? COLORS.background}
+        fill={faceColor(pane, COLORS.background)}
         {...lineStyle}
         hitStrokeWidth={Math.max(OUTLINE_WIDTH, hitWidth)}
       />
@@ -513,6 +522,7 @@ function TextFrame({
   height: number
 }) {
   const { background, backgroundOpacity, borderColor, borderWidth } = box
+  const border = borderColor && paintColor(borderColor, box.borderOpacity)
   return (
     <>
       {/* 배경이 없어도 상자 어디든 눌러 고를 수 있게 한다. */}
@@ -526,14 +536,14 @@ function TextFrame({
           opacity={backgroundOpacity / 100}
         />
       )}
-      {borderColor && (
+      {border && (
         <Rect
           name="text-border"
           x={borderWidth / 2}
           y={borderWidth / 2}
           width={width - borderWidth}
           height={height - borderWidth}
-          stroke={borderColor}
+          stroke={border}
           strokeWidth={borderWidth}
         />
       )}
@@ -581,7 +591,7 @@ function TextShape({ text }: { text: TextObject }) {
         textDecoration={text.underline ? 'underline' : ''}
         align={text.align}
         lineHeight={LINE_HEIGHT}
-        fill={text.color ?? COLORS.line}
+        fill={paintColor(text.color ?? COLORS.line, text.colorOpacity)}
       />
     </Group>
   )
@@ -605,7 +615,7 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
           y={object.y}
           width={object.width}
           height={object.height}
-          fill={object.fillColor ?? COLORS.fill}
+          fill={faceColor(object, COLORS.fill)}
           stroke={lineColor(object)}
           strokeWidth={OUTLINE_WIDTH}
         />
@@ -615,7 +625,7 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
         <Line
           points={flatten(object.points)}
           closed
-          fill={object.fillColor ?? COLORS.fill}
+          fill={faceColor(object, COLORS.fill)}
           stroke={lineColor(object)}
           strokeWidth={OUTLINE_WIDTH}
         />

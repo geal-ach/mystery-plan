@@ -181,6 +181,7 @@ function readText(data: Data, used: Set<unknown>): TextObject {
     underline: data.underline === true,
     align: pick(data.align, TEXT_ALIGNS, base.align),
     color: color(data.color),
+    colorOpacity: readOpacity(data.colorOpacity),
   }
   if (data.form !== 'box') return text
 
@@ -211,6 +212,23 @@ function readText(data: Data, used: Set<unknown>): TextObject {
       BORDER_WIDTH_RANGE,
       DEFAULT_BORDER_WIDTH,
     ),
+    borderOpacity: readOpacity(data.borderOpacity),
+  }
+}
+
+/** 파일의 투명도. 0~100으로 맞추며, 불투명하거나 숫자가 아니면 두지 않는다. */
+const readOpacity = (value: unknown) =>
+  isNumber(value) && value < OPACITY_RANGE.max
+    ? Math.max(OPACITY_RANGE.min, value)
+    : undefined
+
+/** 글자가 아닌 객체의 투명도 값만 다듬는다. 값이 없으면 그대로다. */
+function readShape(data: PlanObject): PlanObject {
+  if (!('strokeOpacity' in data) && !('fillOpacity' in data)) return data
+  return {
+    ...data,
+    strokeOpacity: readOpacity(data.strokeOpacity),
+    fillOpacity: readOpacity(data.fillOpacity),
   }
 }
 
@@ -244,7 +262,7 @@ export function parseDocument(text: string): DocumentSnapshot | null {
     objects.filter((o) => !isTextData(o)).map((o) => (o as PlanObject).id),
   )
   const list = objects.map((o) =>
-    isTextData(o) ? readText(o, used) : (o as PlanObject),
+    isTextData(o) ? readText(o, used) : readShape(o as PlanObject),
   )
   if (new Set(list.map((o) => o.id)).size !== list.length) return null
   return { project: project as Project, objects: list }

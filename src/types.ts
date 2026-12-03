@@ -59,6 +59,9 @@ export interface ObjectCore<T extends ObjectType = ObjectType> {
   /** 속성 단에서 고른 색. 없으면 기본색이다. */
   strokeColor?: string
   fillColor?: string
+  /** 선·채우기 투명도 0~100. 없으면 100(불투명)이다. */
+  strokeOpacity?: number
+  fillOpacity?: number
 }
 
 /** 영역의 크기를 값으로 갖는 객체. width, height도 방향을 반영한다. */
@@ -127,6 +130,8 @@ interface TextCommon extends ObjectCore<'text'> {
   align: TextAlign
   /** 글자 색. 없으면 도면 기본 선 색이다. */
   color?: string
+  /** 글자 색 투명도 0~100. 없으면 100이다. */
+  colorOpacity?: number
 }
 
 /** 자유 글자. 너비와 높이는 두지 않고 내용과 글자 설정에서 계산한다. */
@@ -151,6 +156,8 @@ export interface TextBoxObject extends TextCommon {
   /** 테두리 색. 없으면 긋지 않는다. */
   borderColor?: string
   borderWidth: number
+  /** 테두리 투명도 0~100. 없으면 100이다. */
+  borderOpacity?: number
 }
 
 export type TextObject = FreeTextObject | TextBoxObject

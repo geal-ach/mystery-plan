@@ -23,8 +23,15 @@ import type {
   Tool,
   View,
 } from './types'
+import type { ColorSlot, Paint } from './colors'
 import { DEFAULT_PROJECT_NAME, MAX_OBJECTS } from './files'
 import { fitView, zoomAt } from './view'
+
+export interface ColorPreview {
+  id: string
+  slot: ColorSlot
+  paint: Paint
+}
 
 const HISTORY_LIMIT = 100
 
@@ -84,6 +91,9 @@ interface EditorState extends DocumentSnapshot {
   moveObjects: (ids: string[], delta: Point) => void
   removeObjects: (ids: string[]) => void
   resizeObject: (id: string, box: Box) => void
+  /** 색을 고르는 동안 도면에만 보이는 값. 저장도 이력도 남기지 않는다. */
+  colorPreview: ColorPreview | null
+  setColorPreview: (preview: ColorPreview | null) => void
   /** 속성 단의 편집. edit이 null이거나 같은 값을 주면 아무것도 하지 않는다. */
   editObject: (
     id: string,
@@ -216,6 +226,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
 
   // 크기가 그대로면 히스토리에 쌓지 않는다.
+  colorPreview: null,
+  setColorPreview: (colorPreview) => set({ colorPreview }),
+
   resizeObject: (id, box) => {
     const target = get().objects.find((object) => object.id === id)
     if (!target || !isResizable(target)) return

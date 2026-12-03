@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { paintColor } from '../colors'
 import { drawingToScreen } from '../geometry'
 import { boundsOf } from '../objects'
 import { useEditorStore } from '../store'
@@ -159,7 +160,7 @@ export function TextEditor({ text, onDone }: TextEditorProps) {
         <div
           className="pointer-events-none absolute inset-0"
           style={{
-            border: `${text.borderWidth}px solid ${text.borderColor}`,
+            border: `${text.borderWidth}px solid ${paintColor(text.borderColor, text.borderOpacity)}`,
           }}
         />
       )}
@@ -186,7 +187,7 @@ export function TextEditor({ text, onDone }: TextEditorProps) {
           lineHeight: LINE_HEIGHT,
           wordBreak: 'keep-all',
           overflowWrap: wraps ? 'anywhere' : 'normal',
-          color: text.color ?? COLORS.line,
+          color: paintColor(text.color ?? COLORS.line, text.colorOpacity),
           caretColor: COLORS.line,
           ...(text.form === 'free' && outline),
         }}

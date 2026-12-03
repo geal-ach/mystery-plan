@@ -35,7 +35,7 @@ import {
 } from '../objects'
 import { useEditorStore } from '../store'
 import { MAX_TEXT_LENGTH, TEXT_FONTS } from '../text'
-import { ACCENT_COLORS, COLORS } from '../theme'
+import { COLORS } from '../theme'
 import type {
   PlanObject,
   Size,
@@ -46,6 +46,7 @@ import type {
   VerticalAlign,
 } from '../types'
 import { Button } from './Button'
+import { ColorPicker } from './ColorPicker'
 import { Panel } from './Panel'
 
 const INPUT_CLASS =
@@ -145,70 +146,6 @@ function NumberField({
         if (text.trim() !== '' && Number.isFinite(number)) onCommit(number)
       }}
     />
-  )
-}
-
-/**
- * 기본색과 강조 색 여섯 개 중에서 고른다. allowNone이면 '없음'이 따로 있고,
- * 없음이 값 없음이며 기본색은 도면 선 색으로 남는다.
- */
-function ColorPicker({
-  label,
-  value,
-  disabled,
-  allowNone,
-  onPick,
-}: {
-  label: string
-  value: string | undefined
-  disabled?: boolean
-  allowNone?: boolean
-  onPick: (color: string | undefined) => void
-}) {
-  const standard = allowNone ? COLORS.line : undefined
-  return (
-    <div className="flex flex-col gap-1" role="group" aria-label={label}>
-      <div className="flex items-center justify-between">
-        <span className="text-secondary">{label}</span>
-        {allowNone && (
-          <Button
-            size="sm"
-            className="text-title"
-            aria-label={`${label} 없음`}
-            aria-pressed={value === undefined}
-            onClick={() => onPick(undefined)}
-          >
-            없음
-          </Button>
-        )}
-      </div>
-      <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          className="text-title"
-          disabled={disabled}
-          aria-pressed={!disabled && value === standard}
-          onClick={() => onPick(standard)}
-        >
-          기본
-        </Button>
-        {ACCENT_COLORS.map((color) => (
-          <button
-            key={color.value}
-            type="button"
-            title={color.name}
-            aria-label={`${label} ${color.name}`}
-            aria-pressed={value === color.value}
-            disabled={disabled}
-            className="size-6 shrink-0 rounded-(--radius) border border-edge outline-offset-2 outline-accent enabled:cursor-pointer disabled:opacity-30 aria-pressed:outline-2 aria-pressed:outline-solid"
-            style={{ backgroundColor: color.value }}
-            // 입력 칸의 포커스를 옮기지 않는 다른 버튼과 같게 둔다.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onPick(color.value)}
-          />
-        ))}
-      </div>
-    </div>
   )
 }
 
@@ -446,24 +383,19 @@ function TextBoxFields({
       <Section>
         <ColorPicker
           label="배경색"
+          object={box}
+          slot="background"
           allowNone
-          value={box.background}
           onPick={(background) => change({ background })}
-        />
-        <NumberField
-          label="투명도"
-          longLabel
-          value={box.backgroundOpacity}
-          disabled={!box.background}
-          onCommit={(backgroundOpacity) => change({ backgroundOpacity })}
         />
       </Section>
 
       <Section>
         <ColorPicker
           label="테두리"
+          object={box}
+          slot="border"
           allowNone
-          value={box.borderColor}
           onPick={(borderColor) => change({ borderColor })}
         />
         <NumberField
@@ -572,19 +504,27 @@ function ObjectFields({ object }: { object: PlanObject }) {
         {object.type === 'text' ? (
           <ColorPicker
             label="글자 색"
-            value={object.color}
+            object={object}
+            slot="text"
             onPick={(color) => changeText({ color })}
           />
         ) : (
           <>
             <ColorPicker
               label="선 색"
-              value={object.strokeColor}
+              object={object}
+              slot="stroke"
               onPick={(strokeColor) => edit((o) => ({ ...o, strokeColor }))}
             />
             <ColorPicker
               label="채우기"
-              value={object.fillColor}
+              object={object}
+              slot="fill"
+              base={
+                object.type === 'rect' || object.type === 'polygon'
+                  ? COLORS.fill
+                  : COLORS.background
+              }
               disabled={!isFillable(object)}
               onPick={(fillColor) => edit((o) => ({ ...o, fillColor }))}
             />

@@ -1,6 +1,7 @@
 import type Konva from 'konva'
 import { useLayoutEffect, useRef } from 'react'
 import { Group, Layer, Rect } from 'react-konva'
+import { withPaint } from '../colors'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
 import type { ResizeHandle } from '../geometry'
 import {
@@ -118,10 +119,15 @@ export function ObjectsLayer({
   const fontVersion = useFontVersion()
   const stored = useEditorStore((s) => s.objects)
   const tool = useEditorStore((s) => s.tool)
-  // 크기를 바꾸는 중에는 그 객체만 바뀐 크기로 그린다.
-  const objects = resizePreview
+  const colorPreview = useEditorStore((s) => s.colorPreview)
+  // 크기를 바꾸거나 색을 고르는 중에는 그 객체만 바뀐 모습으로 그린다.
+  let objects = resizePreview
     ? stored.map((o) => (o.id === resizePreview.id ? resizePreview : o))
     : stored
+  if (colorPreview) {
+    const { id, slot, paint } = colorPreview
+    objects = objects.map((o) => (o.id === id ? withPaint(o, slot, paint) : o))
+  }
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const scale = useEditorStore((s) => s.view.scale)
   const selected = objects.filter(
