@@ -1,5 +1,7 @@
 import { BODY_SHAPES, BODY_SIZE, DEFAULT_BODY_POSE } from '../markerShapes'
-import type { MarkerKind } from '../types'
+import { footprintStyle } from '../markers'
+import { BLOOD_PATTERNS, BLOOD_SIZE } from '../traceShapes'
+import type { MarkerKind, Size } from '../types'
 
 /** 시신 마커의 기본 자세를 줄인 아이콘 */
 function BodyIcon() {
@@ -34,8 +36,34 @@ function EvidenceIcon() {
   )
 }
 
+function TraceIcon({ path, size }: { path: string; size: Size }) {
+  return (
+    <svg
+      className="lucide"
+      viewBox={`0 0 ${size.width} ${size.height}`}
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d={path} />
+    </svg>
+  )
+}
+
+/** 흩뿌린 혈흔을 줄인 아이콘 */
+function BloodIcon() {
+  return <TraceIcon path={BLOOD_PATTERNS[1].path} size={BLOOD_SIZE} />
+}
+
+/** 맨발 자국을 줄인 아이콘. 작게 줄여도 발자국으로 읽힌다. */
+function FootprintIcon() {
+  const { path, size } = footprintStyle('barefoot')
+  return <TraceIcon path={path} size={size} />
+}
+
 /** 도구 버튼과 설명 목록이 함께 쓰는 종류 아이콘 */
 export const MARKER_ICONS: Record<MarkerKind, () => React.JSX.Element> = {
   body: BodyIcon,
   evidence: EvidenceIcon,
+  blood: BloodIcon,
+  footprint: FootprintIcon,
 }

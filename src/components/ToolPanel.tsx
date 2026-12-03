@@ -41,6 +41,12 @@ const SCENE_TOOLS = [
   { id: 'marker', kind: 'body', tooltip: '시신 마커 · R 방향 전환' },
   // 사각 표지는 돌려도 모양이 같아 R 안내를 두지 않는다.
   { id: 'evidence', kind: 'evidence', tooltip: '증거 마커 · Esc 취소' },
+  { id: 'blood', kind: 'blood', tooltip: '혈흔 마커 · R 방향 전환' },
+  {
+    id: 'footprint',
+    kind: 'footprint',
+    tooltip: '발자국 마커 · R 방향 전환 · F 반전',
+  },
 ] as const
 
 export function ToolPanel() {

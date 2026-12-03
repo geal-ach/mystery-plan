@@ -20,8 +20,12 @@ import {
   type LibraryItemId,
 } from './library'
 import { BODY_SIZE, DEFAULT_BODY_POSE, EVIDENCE_SIZE } from './markerShapes'
+import { BLOOD_SIZE } from './traceShapes'
 import {
   MARKER_KINDS,
+  DEFAULT_FOOTPRINT,
+  footprintStyle,
+  isNumbered,
   markerBounds,
   normalizeAngle,
   sizeMarker,
@@ -134,7 +138,8 @@ const defaultLabel = (object: PlanObject) => {
   if (object.type === 'furniture') return libraryItem(object.symbol).name
   if (object.type === 'text' && object.form === 'box') return '텍스트 상자'
   if (object.type === 'marker') {
-    return `${MARKER_KINDS[object.kind].label} ${object.number}`
+    const { label } = MARKER_KINDS[object.kind]
+    return isNumbered(object) ? `${label} ${object.number}` : label
   }
   return TYPE_LABELS[object.type]
 }
@@ -426,7 +431,7 @@ function settleMarker<T extends MarkerObject>(
 const markerAt = (
   at: Point,
   { width, height }: Size,
-  { direction, number }: Placement,
+  { direction }: Placement,
   id: string,
 ) => ({
   id,
@@ -436,7 +441,6 @@ const markerAt = (
   width,
   height,
   rotation: direction,
-  number,
   hidden: false,
 })
 
@@ -449,6 +453,7 @@ export function createMarker(
   return settleMarker(
     {
       ...markerAt(at, BODY_SIZE, placement, id),
+      number: placement.number,
       kind: 'body' as const,
       style: 'solid' as const,
       pose: DEFAULT_BODY_POSE,
@@ -464,7 +469,45 @@ export function createEvidence(
   id: string = newId(),
 ): MarkerObject {
   return settleMarker(
-    { ...markerAt(at, EVIDENCE_SIZE, placement, id), kind: 'evidence' as const },
+    {
+      ...markerAt(at, EVIDENCE_SIZE, placement, id),
+      number: placement.number,
+      kind: 'evidence' as const,
+    },
+    placement,
+  )
+}
+
+/** 혈흔 마커 */
+export function createBlood(
+  at: Point,
+  placement: Placement,
+  id: string = newId(),
+): MarkerObject {
+  return settleMarker(
+    {
+      ...markerAt(at, BLOOD_SIZE, placement, id),
+      kind: 'blood' as const,
+      pattern: 'pool' as const,
+    },
+    placement,
+  )
+}
+
+/** 발자국 마커. F로 뒤집어 놓으면 오른발이다. */
+export function createFootprint(
+  at: Point,
+  placement: Placement,
+  id: string = newId(),
+): MarkerObject {
+  const { style, size } = footprintStyle(DEFAULT_FOOTPRINT)
+  return settleMarker(
+    {
+      ...markerAt(at, size, placement, id),
+      kind: 'footprint' as const,
+      style,
+      flipped: placement.flipped,
+    },
     placement,
   )
 }
@@ -491,6 +534,8 @@ const TOOL_PLACERS: Partial<Record<Tool, Placer>> = {
   },
   marker: { create: createMarker, flippable: false, kinds: [] },
   evidence: { create: createEvidence, flippable: false, kinds: [] },
+  blood: { create: createBlood, flippable: false, kinds: [] },
+  footprint: { create: createFootprint, flippable: true, kinds: [] },
 }
 
 const ITEM_PLACERS = new Map<LibraryItemId, Placer>(
@@ -659,6 +704,9 @@ export function flipObject(object: PlanObject): PlanObject | null {
     return { ...object, openDirection }
   }
   if (object.type === 'furniture' && libraryItem(object.symbol).flippable) {
+    return { ...object, flipped: !object.flipped }
+  }
+  if (object.type === 'marker' && object.kind === 'footprint') {
     return { ...object, flipped: !object.flipped }
   }
   return null

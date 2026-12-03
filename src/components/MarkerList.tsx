@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { listedMarkers, MARKER_KINDS } from '../markers'
 import { objectLabel } from '../objects'
 import { useEditorStore } from '../store'
-import type { MarkerObject } from '../types'
+import type { NumberedMarkerObject } from '../types'
 import { Button } from './Button'
 import { MARKER_ICONS } from './MarkerIcons'
 
@@ -13,7 +13,7 @@ function MarkerItem({
   selected,
   onSelect,
 }: {
-  marker: MarkerObject
+  marker: NumberedMarkerObject
   selected: boolean
   onSelect: () => void
 }) {

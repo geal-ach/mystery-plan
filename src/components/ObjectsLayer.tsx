@@ -11,6 +11,7 @@ import {
   isResizable,
   translateObject,
 } from '../objects'
+import { turnsFreely } from '../markers'
 import { useEditorStore } from '../store'
 import { useFontVersion } from '../text'
 import { COLORS } from '../theme'
@@ -139,7 +140,7 @@ const ROTATE_STEM = 22
 
 const CORNERS = HANDLES.filter((handle) => handle.dx && handle.dy)
 
-/** 마커의 손잡이: 비율을 지키는 모서리 넷. 시신 마커는 회전 손잡이도 둔다. */
+/** 마커의 손잡이: 모서리 넷. 자유롭게 도는 마커는 회전 손잡이도 둔다. */
 function MarkerHandles({
   object,
   offset,
@@ -155,7 +156,7 @@ function MarkerHandles({
   return (
     <Group {...turnedFrame(object, offset)}>
       {/* 회전 손잡이는 머리 쪽에 둔다. */}
-      {object.kind === 'body' && (
+      {turnsFreely(object) && (
         <>
           <Line
             points={[middle, -gap, middle, knob]}

@@ -1,5 +1,6 @@
 import type { LibraryItemId } from './library'
 import type { BodyPose } from './markerShapes'
+import type { BloodPattern, FootprintStyle } from './traceShapes'
 
 export type ObjectType =
   | 'rect'
@@ -25,6 +26,10 @@ export type Tool =
   | 'marker'
   /** 증거 마커 */
   | 'evidence'
+  /** 혈흔 마커 */
+  | 'blood'
+  /** 발자국 마커 */
+  | 'footprint'
   | 'object'
 
 /** 객체를 놓을 방향(도, 시계 방향) */
@@ -183,10 +188,6 @@ export type MarkerStyle = 'solid' | 'outline'
  * 전의 크기이고 rotation은 그 중심을 축으로 돈다.
  */
 interface MarkerCommon extends BaseObject<'marker'> {
-  /** 종류마다 따로 매긴다. */
-  number: number
-  /** 설명 목록에 보여 줄 글. 비어 있으면 두지 않는다. */
-  description?: string
   /** 숨긴 마커는 편집 화면에서 흐리게 보이고 그림 내보내기에서 빠진다. */
   hidden: boolean
   /** 없으면 종류의 기본색이다. */
@@ -194,20 +195,53 @@ interface MarkerCommon extends BaseObject<'marker'> {
   colorOpacity?: number
 }
 
+/** 번호와 설명을 갖고 설명 목록에 오르는 마커 */
+interface NumberedCommon extends MarkerCommon {
+  /** 종류마다 따로 매긴다. */
+  number: number
+  /** 설명 목록에 보여 줄 글. 비어 있으면 두지 않는다. */
+  description?: string
+}
+
 /** 시신 마커. rotation은 0~359이고 색은 채우기(외곽선이면 선) 색이다. */
-export interface BodyMarkerObject extends MarkerCommon {
+export interface BodyMarkerObject extends NumberedCommon {
   kind: 'body'
   style: MarkerStyle
   pose: BodyPose
 }
 
 /** 번호를 적은 사각 증거 표지. rotation은 90도 단위이고 색은 바탕색이다. */
-export interface EvidenceMarkerObject extends MarkerCommon {
+export interface EvidenceMarkerObject extends NumberedCommon {
   kind: 'evidence'
 }
 
-export type MarkerObject = BodyMarkerObject | EvidenceMarkerObject
+/** 혈흔. 크기는 비율에 묶이지 않고 rotation은 0~359다. */
+export interface BloodMarkerObject extends MarkerCommon {
+  kind: 'blood'
+  pattern: BloodPattern
+  /** 방향 화살표를 켰으면 true. 끄면 값을 두지 않는다. */
+  showDirection?: true
+  /** 화살표 방향. 위가 0이고 시계 방향이며, 패턴의 회전과 무관하다. 0이면 두지 않는다. */
+  directionAngle?: number
+  /** 중심에서 화살표 끝까지(도면 px). 기본 길이면 두지 않는다. */
+  arrowLength?: number
+}
+
+/** 발자국. 위에서 본 자국이며 rotation은 0~359다. */
+export interface FootprintMarkerObject extends MarkerCommon {
+  kind: 'footprint'
+  style: FootprintStyle
+  /** false면 왼발, true면 좌우를 뒤집은 오른발 */
+  flipped: boolean
+}
+
+export type NumberedMarkerObject = BodyMarkerObject | EvidenceMarkerObject
+export type MarkerObject =
+  | NumberedMarkerObject
+  | BloodMarkerObject
+  | FootprintMarkerObject
 export type MarkerKind = MarkerObject['kind']
+export type NumberedMarkerKind = NumberedMarkerObject['kind']
 
 export type PlanObject =
   | RectObject

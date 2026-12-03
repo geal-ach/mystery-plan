@@ -61,7 +61,12 @@ import {
 } from '../objects'
 import { MAX_POLYGON_POINTS } from '../files'
 import { libraryItem } from '../library'
-import { angleAt, nextMarkerNumber, resizeMarker } from '../markers'
+import {
+  angleAt,
+  nextMarkerNumber,
+  resizeMarker,
+  turnsFreely,
+} from '../markers'
 import { useEditorStore } from '../store'
 import { TEXT_BOX_MIN, turnSize } from '../text'
 import type { PlanObject, Point, TextObject, Tool } from '../types'
@@ -176,8 +181,15 @@ function shapeFromDrag(
   )
 }
 
-const snapsOnPlace = (tool: Tool) =>
-  tool === 'object' || tool === 'marker' || tool === 'evidence'
+/** 놓을 때 영역 전체를 맞추는 도구. 지점은 스냅하지 않는다. */
+const AREA_TOOLS: Tool[] = [
+  'object',
+  'marker',
+  'evidence',
+  'blood',
+  'footprint',
+]
+const snapsOnPlace = (tool: Tool) => AREA_TOOLS.includes(tool)
 
 /** 화면 좌표를 현재 보기와 스냅 설정에 따른 도면 입력 지점으로 바꾼다. */
 function inputPointAt(screen: Point): Point {
@@ -290,13 +302,17 @@ function resizedAt(
   const object = objects.find((o) => o.id === gesture.id)
   if (!object || !isResizable(object)) return null
   const now = screenToDrawing(screen, view)
-  // 마커는 늘 비율을 지키고, 돌아간 몸을 격자에 맞추지 않는다.
+  // 마커는 돌아간 몸을 격자에 맞추지 않는다. Shift는 혈흔에서는 비율을
+  // 지키고 발자국에서는 푼다. 시신과 증거는 늘 비율을 지킨다.
   if (object.type === 'marker') {
     return resizeMarker(
       object,
       gesture.handle,
       { x: now.x - gesture.grab.x, y: now.y - gesture.grab.y },
       project.canvas,
+      object.kind === 'blood'
+        ? keepRatio
+        : object.kind !== 'footprint' || !keepRatio,
     )
   }
   const box = resizeBox(
@@ -322,7 +338,7 @@ function resizedAt(
 function rotatedAt(id: string, screen: Point, snap: boolean) {
   const { objects, view, project } = useEditorStore.getState()
   const marker = objects.find((o) => o.id === id)
-  if (marker?.type !== 'marker' || marker.kind !== 'body') return null
+  if (marker?.type !== 'marker' || !turnsFreely(marker)) return null
   const angle = angleAt(marker, screenToDrawing(screen, view), snap)
   return turnMarker(marker, angle, project.canvas)
 }

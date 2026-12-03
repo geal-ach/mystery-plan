@@ -1,10 +1,48 @@
 /**
- * 사건 현장 마커의 계산. 마커는 비율을 지키며 크기를 바꾸고, 시신 마커만
- * 0~359도로 자유롭게 돈다.
+ * 사건 현장 마커의 계산. 증거 표지만 90도 단위로 돌고 나머지는 0~359도로
+ * 자유롭게 돈다. 크기는 혈흔만 비율 없이, 나머지는 비율을 지키며 바꾼다.
  */
-import { clamp, type Box, type ResizeHandle } from './geometry'
+import { clamp, MIN_SIZE, type Box, type ResizeHandle } from './geometry'
 import { BODY_SIZE, EVIDENCE_SIZE } from './markerShapes'
-import type { MarkerKind, MarkerObject, PlanObject, Point, Size } from './types'
+import {
+  BLOOD_SIZE,
+  FOOTPRINT_STYLES,
+  type FootprintStyle,
+} from './traceShapes'
+import type {
+  FootprintMarkerObject,
+  MarkerKind,
+  MarkerObject,
+  NumberedMarkerKind,
+  NumberedMarkerObject,
+  PlanObject,
+  Point,
+  Size,
+} from './types'
+
+export const DEFAULT_FOOTPRINT = 'sneaker'
+/** 발자국 종류의 값. 모르는 종류는 기본 종류다. */
+export const footprintStyle = (style: unknown) =>
+  FOOTPRINT_STYLES.find((s) => s.style === style) ??
+  FOOTPRINT_STYLES.find((s) => s.style === DEFAULT_FOOTPRINT)!
+
+/**
+ * 발자국의 종류를 바꾼다. 중심과 높이를 두고 너비만 그 종류의 비율로 정한다.
+ * 너비를 0.02 단위로 잡아, 거듭 바꿔도 저장할 때의 반올림에 중심이 밀리지 않는다.
+ */
+export function restyleFootprint(
+  marker: FootprintMarkerObject,
+  style: FootprintStyle,
+): FootprintMarkerObject {
+  if (marker.style === style) return marker
+  const { size } = footprintStyle(style)
+  const width = Math.round((marker.height * size.width * 50) / size.height) / 50
+  const x = Math.round((marker.x + (marker.width - width) / 2) * 100) / 100
+  return { ...marker, style, x, width }
+}
+
+export const ARROW_LENGTH_RANGE = { min: 20, max: 200 }
+export const DEFAULT_ARROW_LENGTH = 60
 
 /** 종류마다의 이름, 기본 크기, 줄일 수 있는 가장 작은 높이(도면 px) */
 export const MARKER_KINDS: Record<
@@ -18,10 +56,29 @@ export const MARKER_KINDS: Record<
     minHeight: 16,
   },
   body: { name: '시신 마커', label: '시신', size: BODY_SIZE, minHeight: 40 },
+  blood: {
+    name: '혈흔 마커',
+    label: '혈흔',
+    size: BLOOD_SIZE,
+    minHeight: MIN_SIZE,
+  },
+  footprint: {
+    name: '발자국 마커',
+    label: '발자국',
+    size: footprintStyle(DEFAULT_FOOTPRINT).size,
+    minHeight: 20,
+  },
 }
 
 /** 설명 목록에서 종류를 늘어놓는 순서 */
-const LIST_ORDER: MarkerKind[] = ['evidence', 'body']
+const LIST_ORDER: NumberedMarkerKind[] = ['evidence', 'body']
+
+export const isNumbered = (object: PlanObject): object is NumberedMarkerObject =>
+  object.type === 'marker' &&
+  (object.kind === 'body' || object.kind === 'evidence')
+
+/** 증거 표지 말고는 어느 각도로든 돈다. */
+export const turnsFreely = (marker: MarkerObject) => marker.kind !== 'evidence'
 
 export const MARKER_NUMBER_RANGE = { min: 1, max: 999 }
 /** 회전 손잡이를 Shift와 함께 끌 때 붙는 각도 */
@@ -44,11 +101,12 @@ const trim = (value: number) => Math.round(value * 1e6) / 1e6
 const round = (value: number) => Math.round(value * 100) / 100
 
 /**
- * 높이에 맞춘 마커의 크기. 너비는 늘 종류의 비율로 계산해, 크기를 거듭
- * 바꿔도 반올림 오차가 비율에 쌓이지 않는다.
+ * 비율을 지키며 높이에 맞춘 마커의 크기. 시신과 증거는 늘 종류의 비율로
+ * 계산해 반올림 오차가 쌓이지 않는다. 혈흔과 발자국은 종류를 바꿔도 크기가
+ * 남으므로 지금 비율을 쓴다.
  */
-const sizeFor = (kind: MarkerKind, height: number): Size => {
-  const { size } = MARKER_KINDS[kind]
+const sizeFor = (marker: MarkerObject, height: number): Size => {
+  const size = isNumbered(marker) ? MARKER_KINDS[marker.kind].size : marker
   return {
     width: round((height * size.width) / size.height),
     height: round(height),
@@ -82,12 +140,14 @@ export function markerBounds(marker: MarkerObject): Box {
 /** 같은 종류의 마커가 쓰지 않는 가장 작은 번호 */
 export function nextMarkerNumber(
   objects: PlanObject[],
-  kind: MarkerKind,
+  kind: NumberedMarkerKind,
 ): number {
   const used = new Set(
     // 파일에서 읽는 중이라 kind가 아직 없는 마커는 시신이다.
     objects.flatMap((o) =>
-      o.type === 'marker' && (o.kind ?? 'body') === kind ? [o.number] : [],
+      o.type === 'marker' && (o.kind ?? 'body') === kind
+        ? [(o as NumberedMarkerObject).number]
+        : [],
     ),
   )
   let number = MARKER_NUMBER_RANGE.min
@@ -102,19 +162,18 @@ export function numberCopies(
 ): PlanObject[] {
   const all = [...objects]
   return copies.map((copy) => {
-    const next =
-      copy.type === 'marker'
-        ? { ...copy, number: nextMarkerNumber(all, copy.kind) }
-        : copy
+    const next = isNumbered(copy)
+      ? { ...copy, number: nextMarkerNumber(all, copy.kind) }
+      : copy
     all.push(next)
     return next
   })
 }
 
 /** 설명 목록의 순서: 종류, 번호. 번호가 같으면 놓인 순서다. */
-export const listedMarkers = (objects: PlanObject[]): MarkerObject[] =>
+export const listedMarkers = (objects: PlanObject[]): NumberedMarkerObject[] =>
   objects
-    .filter((o): o is MarkerObject => o.type === 'marker')
+    .filter(isNumbered)
     .sort(
       (a, b) =>
         LIST_ORDER.indexOf(a.kind) - LIST_ORDER.indexOf(b.kind) ||
@@ -131,15 +190,83 @@ export function angleAt(marker: MarkerObject, at: Point, snap: boolean) {
 }
 
 /**
- * 모서리 손잡이를 delta만큼 끌었을 때의 마커. 비율을 지키고 맞은편 모서리를
- * 제자리에 둔다. 도면 밖으로는 늘어나지 않는다.
+ * 비율에 묶이지 않고 모서리를 끈 마커. 맞은편 모서리를 제자리에 두고, 돌아간
+ * 몸의 가로·세로를 따로 바꾼다. 도면 밖으로는 더 나가지 않는다.
  */
-export function resizeMarker(
+function stretchMarker(
   marker: MarkerObject,
   { dx, dy }: ResizeHandle,
   delta: Point,
   canvas: Size,
 ): MarkerObject {
+  const { width, height, rotation } = marker
+  const center = centerOf(marker)
+  const offset = turn({ x: (-dx * width) / 2, y: (-dy * height) / 2 }, rotation)
+  const anchor = { x: center.x + offset.x, y: center.y + offset.y }
+  const local = turn(delta, -rotation)
+
+  const sized = (w: number, h: number): MarkerObject => {
+    const half = turn({ x: (dx * w) / 2, y: (dy * h) / 2 }, rotation)
+    return {
+      ...marker,
+      width: w,
+      height: h,
+      x: round(anchor.x + half.x - w / 2),
+      y: round(anchor.y + half.y - h / 2),
+    }
+  }
+  /** 이미 걸쳐 있던 만큼까지는 둔다. */
+  const before = markerBounds(marker)
+  const left = Math.min(0, before.x) - 0.02
+  const top = Math.min(0, before.y) - 0.02
+  const right = Math.max(canvas.width, before.x + before.width) + 0.02
+  const bottom = Math.max(canvas.height, before.y + before.height) + 0.02
+  const fits = (next: MarkerObject) => {
+    const box = markerBounds(next)
+    return (
+      box.x >= left &&
+      box.y >= top &&
+      box.x + box.width <= right &&
+      box.y + box.height <= bottom
+    )
+  }
+  /** from에서 to 쪽으로 가며 도면 안에 남는 가장 먼 길이 */
+  const reach = (
+    from: number,
+    to: number,
+    make: (value: number) => MarkerObject,
+  ) => {
+    if (fits(make(to))) return to
+    let low = from
+    let high = to
+    for (let i = 0; i < 30; i++) {
+      const middle = (low + high) / 2
+      if (fits(make(middle))) low = middle
+      else high = middle
+    }
+    return Math.floor(low)
+  }
+
+  const aimW = Math.max(MIN_SIZE, Math.round(width + dx * local.x))
+  const aimH = Math.max(MIN_SIZE, Math.round(height + dy * local.y))
+  const w = reach(width, aimW, (value) => sized(value, height))
+  const h = reach(height, aimH, (value) => sized(w, value))
+  return sized(w, h)
+}
+
+/**
+ * 모서리 손잡이를 delta만큼 끌었을 때의 마커. keepRatio면 비율을 지킨다.
+ * 맞은편 모서리를 제자리에 두고 도면 밖으로는 늘어나지 않는다.
+ */
+export function resizeMarker(
+  marker: MarkerObject,
+  handle: ResizeHandle,
+  delta: Point,
+  canvas: Size,
+  keepRatio: boolean,
+): MarkerObject {
+  if (!keepRatio) return stretchMarker(marker, handle, delta, canvas)
+  const { dx, dy } = handle
   const { width, height, rotation } = marker
   const center = centerOf(marker)
   const offset = turn({ x: (-dx * width) / 2, y: (-dy * height) / 2 }, rotation)
@@ -175,7 +302,7 @@ export function resizeMarker(
     Math.min(Math.round(height * scale), Math.floor(height * largest + 1e-6)),
   )
   const ratio = next / height
-  const size = sizeFor(marker.kind, next)
+  const size = sizeFor(marker, next)
   return {
     ...marker,
     ...size,
@@ -184,13 +311,27 @@ export function resizeMarker(
   }
 }
 
-/** 속성 단에서 너비나 높이를 넣는다. 비율을 지키고 중심을 둔다. */
+/** 속성 단에서 너비나 높이를 넣는다. 중심을 두며, 혈흔 말고는 비율을 지킨다. */
 export function sizeMarker(
   marker: MarkerObject,
   side: 'width' | 'height',
   value: number,
   canvas: Size,
 ): MarkerObject {
+  const center = centerOf(marker)
+  const placed = (size: Size): MarkerObject => ({
+    ...marker,
+    ...size,
+    x: round(center.x - size.width / 2),
+    y: round(center.y - size.height / 2),
+  })
+  if (marker.kind === 'blood') {
+    return placed({
+      width: marker.width,
+      height: marker.height,
+      [side]: clamp(round(value), MIN_SIZE, canvas[side]),
+    })
+  }
   const bounds = markerBounds(marker)
   const smallest = MARKER_KINDS[marker.kind].minHeight / marker.height
   const largest = Math.min(
@@ -202,12 +343,5 @@ export function sizeMarker(
     smallest,
     Math.max(smallest, largest),
   )
-  const size = sizeFor(marker.kind, marker.height * ratio)
-  const center = centerOf(marker)
-  return {
-    ...marker,
-    ...size,
-    x: round(center.x - size.width / 2),
-    y: round(center.y - size.height / 2),
-  }
+  return placed(sizeFor(marker, marker.height * ratio))
 }

@@ -15,6 +15,7 @@ import {
   Bold,
   BringToFront,
   EyeOff,
+  MoveUpRight,
   Italic,
   SendToBack,
   TextAlignCenter,
@@ -26,7 +27,15 @@ import {
 } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { BODY_POSES } from '../markerShapes'
-import { MARKER_NUMBER_RANGE, normalizeAngle } from '../markers'
+import {
+  ARROW_LENGTH_RANGE,
+  DEFAULT_ARROW_LENGTH,
+  MARKER_NUMBER_RANGE,
+  normalizeAngle,
+  restyleFootprint,
+  turnsFreely,
+} from '../markers'
+import { BLOOD_COLOR, BLOOD_PATTERNS, FOOTPRINT_STYLES } from '../traceShapes'
 import { clamp } from '../geometry'
 import {
   type AlignKind,
@@ -53,8 +62,12 @@ import { useEditorStore } from '../store'
 import { MAX_TEXT_LENGTH, TEXT_FONTS } from '../text'
 import { COLORS, EVIDENCE_COLOR, OUTLINE_WIDTH } from '../theme'
 import type {
+  BloodMarkerObject,
   BodyMarkerObject,
+  FootprintMarkerObject,
+  MarkerKind,
   MarkerObject,
+  NumberedMarkerObject,
   MarkerStyle,
   PlanObject,
   Size,
@@ -430,6 +443,14 @@ function TextBoxFields({
   )
 }
 
+/** 색을 고르지 않은 마커에 보이는 색 */
+const MARKER_BASE_COLORS: Record<MarkerKind, string> = {
+  body: COLORS.line,
+  evidence: EVIDENCE_COLOR,
+  blood: BLOOD_COLOR,
+  footprint: COLORS.line,
+}
+
 const MARKER_STYLES: { style: MarkerStyle; name: string }[] = [
   { style: 'solid', name: '단색 실루엣' },
   { style: 'outline', name: '외곽선' },
@@ -525,15 +546,102 @@ function BodyFields({
   )
 }
 
-/** 마커의 설명, 종류별 값, 번호, 숨김 */
-function MarkerFields({
+/** 혈흔의 패턴과 방향 화살표. 각도와 길이는 화살표를 켰을 때만 고친다. */
+function BloodFields({
+  marker,
+  change,
+}: {
+  marker: BloodMarkerObject
+  change: (patch: Partial<BloodMarkerObject>) => void
+}) {
+  const shown = marker.showDirection === true
+  return (
+    <>
+      <div className="flex flex-col gap-1" role="group" aria-label="패턴">
+        <span className="text-secondary">패턴</span>
+        <div className="grid grid-cols-2 gap-1">
+          {BLOOD_PATTERNS.map(({ pattern, name }) => (
+            <Button
+              key={pattern}
+              className="px-0! text-title"
+              aria-pressed={marker.pattern === pattern}
+              onClick={() => change({ pattern })}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <Button
+        aria-pressed={shown}
+        onClick={() => change({ showDirection: shown ? undefined : true })}
+      >
+        <MoveUpRight aria-hidden="true" />
+        방향 화살표
+      </Button>
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField
+          label="각도"
+          value={marker.directionAngle ?? 0}
+          disabled={!shown}
+          onCommit={(value) =>
+            change({ directionAngle: normalizeAngle(value) || undefined })
+          }
+        />
+        <NumberField
+          label="길이"
+          value={marker.arrowLength ?? DEFAULT_ARROW_LENGTH}
+          disabled={!shown}
+          onCommit={(value) => {
+            const { min, max } = ARROW_LENGTH_RANGE
+            const length = clamp(Math.round(value), min, max)
+            change({
+              arrowLength:
+                length === DEFAULT_ARROW_LENGTH ? undefined : length,
+            })
+          }}
+        />
+      </div>
+    </>
+  )
+}
+
+/** 발자국의 종류. 중심과 높이를 두고 너비는 종류의 비율을 따른다. */
+function FootprintFields({
+  marker,
+  change,
+}: {
+  marker: FootprintMarkerObject
+  change: (patch: Partial<FootprintMarkerObject>) => void
+}) {
+  return (
+    <div className="flex flex-col gap-1" role="group" aria-label="종류">
+      <span className="text-secondary">종류</span>
+      <div className="grid grid-cols-3 gap-1">
+        {FOOTPRINT_STYLES.map(({ style, name }) => (
+          <Button
+            key={style}
+            className="px-0! text-title"
+            aria-pressed={marker.style === style}
+            onClick={() => change(restyleFootprint(marker, style))}
+          >
+            {name}
+          </Button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** 번호가 있는 마커의 설명, 시신의 표현, 번호 */
+function NumberedFields({
   marker,
   edit,
 }: {
-  marker: MarkerObject
+  marker: NumberedMarkerObject
   edit: (change: (target: MarkerObject) => MarkerObject) => void
 }) {
-  const change = (patch: Partial<Omit<MarkerObject, 'kind'>>) =>
+  const change = (patch: { number?: number; description?: string }) =>
     edit((o) => ({ ...o, ...patch }))
   return (
     <>
@@ -557,9 +665,42 @@ function MarkerFields({
           change({ number: clamp(Math.round(value), min, max) })
         }}
       />
+    </>
+  )
+}
+
+/** 마커의 종류별 값과 숨김 */
+function MarkerFields({
+  marker,
+  edit,
+}: {
+  marker: MarkerObject
+  edit: (change: (target: MarkerObject) => MarkerObject) => void
+}) {
+  return (
+    <>
+      {(marker.kind === 'body' || marker.kind === 'evidence') && (
+        <NumberedFields marker={marker} edit={edit} />
+      )}
+      {marker.kind === 'blood' && (
+        <BloodFields
+          marker={marker}
+          change={(patch) =>
+            edit((o) => (o.kind === 'blood' ? { ...o, ...patch } : o))
+          }
+        />
+      )}
+      {marker.kind === 'footprint' && (
+        <FootprintFields
+          marker={marker}
+          change={(patch) =>
+            edit((o) => (o.kind === 'footprint' ? { ...o, ...patch } : o))
+          }
+        />
+      )}
       <Button
         aria-pressed={marker.hidden}
-        onClick={() => change({ hidden: !marker.hidden })}
+        onClick={() => edit((o) => ({ ...o, hidden: !o.hidden }))}
       >
         <EyeOff aria-hidden="true" />
         숨김
@@ -663,8 +804,8 @@ function ObjectFields({ object }: { object: PlanObject }) {
       </Section>
 
       <Section>
-        {/* 자유 각도는 시신 마커만 넣는다. */}
-        {object.type === 'marker' && object.kind === 'body' ? (
+        {/* 자유 각도는 증거 표지를 뺀 마커만 넣는다. */}
+        {object.type === 'marker' && turnsFreely(object) ? (
           <NumberField
             label="회전"
             value={object.rotation}
@@ -687,7 +828,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
             label="색상"
             object={object}
             slot="text"
-            base={object.kind === 'evidence' ? EVIDENCE_COLOR : COLORS.line}
+            base={MARKER_BASE_COLORS[object.kind]}
             onPick={(color) =>
               edit((o) => (o.type === 'marker' ? { ...o, color } : null))
             }

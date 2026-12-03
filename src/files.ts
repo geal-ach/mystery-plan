@@ -4,9 +4,13 @@
  */
 import { LIBRARY } from './library'
 import { BODY_POSES, DEFAULT_BODY_POSE } from './markerShapes'
+import { BLOOD_PATTERNS } from './traceShapes'
 import {
   MARKER_KINDS,
   MARKER_NUMBER_RANGE,
+  ARROW_LENGTH_RANGE,
+  DEFAULT_ARROW_LENGTH,
+  footprintStyle,
   nextMarkerNumber,
   normalizeAngle,
 } from './markers'
@@ -35,6 +39,8 @@ import {
 import { LINE_WIDTH_RANGE, OUTLINE_WIDTH } from './theme'
 import type {
   DocumentSnapshot,
+  BloodMarkerObject,
+  FootprintMarkerObject,
   MarkerObject,
   PlanObject,
   Project,
@@ -262,12 +268,62 @@ function readDescription(value: unknown) {
   return text.trim() ? text : undefined
 }
 
+/** 파일의 혈흔·발자국. 번호와 설명은 두지 않는다. */
+function readTrace(
+  marker: BloodMarkerObject | FootprintMarkerObject,
+): MarkerObject {
+  const size =
+    marker.kind === 'footprint'
+      ? footprintStyle(marker.style).size
+      : MARKER_KINDS.blood.size
+  const common = {
+    width: marker.width || size.width,
+    height: marker.height || size.height,
+    rotation: normalizeAngle(marker.rotation),
+    hidden: marker.hidden === true,
+    color: /^#[0-9a-f]{6}$/i.test(String(marker.color))
+      ? marker.color
+      : undefined,
+    colorOpacity: readOpacity(marker.colorOpacity),
+    number: undefined,
+    description: undefined,
+  }
+  if (marker.kind === 'footprint') {
+    return {
+      ...marker,
+      ...common,
+      style: footprintStyle(marker.style).style,
+      flipped: marker.flipped === true,
+    }
+  }
+  const angle = isNumber(marker.directionAngle)
+    ? normalizeAngle(marker.directionAngle)
+    : 0
+  const { min, max } = ARROW_LENGTH_RANGE
+  const length = isNumber(marker.arrowLength)
+    ? Math.min(max, Math.max(min, Math.round(marker.arrowLength)))
+    : DEFAULT_ARROW_LENGTH
+  return {
+    ...marker,
+    ...common,
+    pattern:
+      BLOOD_PATTERNS.find((p) => p.pattern === marker.pattern)?.pattern ??
+      'pool',
+    showDirection: marker.showDirection === true ? true : undefined,
+    directionAngle: angle || undefined,
+    arrowLength: length === DEFAULT_ARROW_LENGTH ? undefined : length,
+  }
+}
+
 /**
  * 파일의 마커. 빠지거나 잘못된 값은 기본값으로 채운다. 번호가 없으면
  * others의 같은 종류가 쓰지 않는 가장 작은 번호를 준다.
  */
 function readMarker(data: PlanObject, others: PlanObject[]): MarkerObject {
   const marker = data as MarkerObject
+  if (marker.kind === 'blood' || marker.kind === 'footprint') {
+    return readTrace(marker)
+  }
   const kind = marker.kind ?? 'body'
   const { size } = MARKER_KINDS[kind]
   const { min, max } = MARKER_NUMBER_RANGE

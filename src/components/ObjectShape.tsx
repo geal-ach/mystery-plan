@@ -18,6 +18,7 @@ import {
   HEAD_RADIUS,
   scalePath,
 } from '../markerShapes'
+import { DEFAULT_ARROW_LENGTH, footprintStyle } from '../markers'
 import { boundsOf, isVertical, wallGaps } from '../objects'
 import { SYMBOLS, type SymbolPart } from '../symbols'
 import {
@@ -34,13 +35,18 @@ import {
   EVIDENCE_COLOR,
   OUTLINE_WIDTH,
 } from '../theme'
+import { BLOOD_COLOR, BLOOD_PATTERNS, BLOOD_SIZE } from '../traceShapes'
 import type {
+  BloodMarkerObject,
   BodyMarkerObject,
   DoorObject,
   EvidenceMarkerObject,
+  FootprintMarkerObject,
   FurnitureObject,
+  MarkerObject,
   PlanObject,
   Point,
+  Size,
   TextBoxObject,
   TextObject,
   WallObject,
@@ -627,13 +633,7 @@ function TextShape({ text }: { text: TextObject }) {
 const BADGE_RADIUS = 10
 
 /** 마커를 상자 중심을 축으로 돌려 놓는 값. 안쪽 좌표는 왼쪽 위가 0이다. */
-const markerFrame = ({
-  x,
-  y,
-  width,
-  height,
-  rotation,
-}: BodyMarkerObject | EvidenceMarkerObject) => ({
+const markerFrame = ({ x, y, width, height, rotation }: MarkerObject) => ({
   x: x + width / 2,
   y: y + height / 2,
   offsetX: width / 2,
@@ -748,6 +748,123 @@ function EvidenceShape({
   )
 }
 
+/** 혈흔과 발자국의 몸. 무늬 사이를 눌러도 고를 수 있게 상자 전체가 눌린다. */
+function TraceBody({
+  marker,
+  path,
+  base,
+  color,
+  mirrored = false,
+}: {
+  marker: BloodMarkerObject | FootprintMarkerObject
+  path: string
+  /** path가 그려진 좌표의 크기 */
+  base: Size
+  color: string
+  mirrored?: boolean
+}) {
+  const { width, height } = marker
+  return (
+    <>
+      <Rect width={width} height={height} fill="transparent" />
+      <Path
+        name="marker-body"
+        data={scalePath(path, width / base.width, height / base.height)}
+        fill={color}
+        x={mirrored ? width : 0}
+        scaleX={mirrored ? -1 : 1}
+        listening={false}
+      />
+    </>
+  )
+}
+
+/**
+ * 중심에서 도면의 angle 방향(위가 0)으로 긋는 화살표. 혈흔 위에서도 보이게
+ * 흰 테두리를 두른다. 아래의 물건을 가리지 않도록 눌리지 않는다.
+ */
+function DirectionArrow({
+  angle,
+  length,
+  color,
+  edge,
+}: {
+  angle: number
+  length: number
+  color: string
+  edge: string
+}) {
+  const shaft = [0, 0, 0, -(length - 8)]
+  const head = [0, -length, 6, -(length - 11), -6, -(length - 11)]
+  return (
+    <Group name="direction-arrow" rotation={angle} listening={false}>
+      <Line points={shaft} stroke={edge} strokeWidth={6} />
+      <Line points={head} closed fill={edge} stroke={edge} strokeWidth={3} />
+      <Line points={shaft} stroke={color} strokeWidth={3} />
+      <Line points={head} closed fill={color} />
+    </Group>
+  )
+}
+
+function BloodShape({ marker }: { marker: BloodMarkerObject }) {
+  const { width, height, rotation, colorOpacity } = marker
+  const color = paintColor(marker.color ?? BLOOD_COLOR, colorOpacity)
+  const { path } =
+    BLOOD_PATTERNS.find((p) => p.pattern === marker.pattern) ??
+    BLOOD_PATTERNS[0]
+
+  return (
+    <Group {...markerFrame(marker)}>
+      <TraceBody marker={marker} path={path} base={BLOOD_SIZE} color={color} />
+      {marker.showDirection && (
+        // 패턴의 회전을 되돌려 화살표 각도를 도면 기준으로 둔다.
+        <Group x={width / 2} y={height / 2} rotation={-rotation}>
+          <DirectionArrow
+            angle={marker.directionAngle ?? 0}
+            length={marker.arrowLength ?? DEFAULT_ARROW_LENGTH}
+            color={color}
+            edge={paintColor(COLORS.background, colorOpacity)}
+          />
+        </Group>
+      )}
+    </Group>
+  )
+}
+
+function FootprintShape({ marker }: { marker: FootprintMarkerObject }) {
+  const { path, size } = footprintStyle(marker.style)
+  return (
+    <Group {...markerFrame(marker)}>
+      <TraceBody
+        marker={marker}
+        path={path}
+        base={size}
+        color={paintColor(marker.color ?? COLORS.line, marker.colorOpacity)}
+        mirrored={marker.flipped}
+      />
+    </Group>
+  )
+}
+
+function MarkerShape({
+  marker,
+  hitWidth,
+}: {
+  marker: MarkerObject
+  hitWidth: number
+}) {
+  switch (marker.kind) {
+    case 'body':
+      return <BodyMarkerShape marker={marker} hitWidth={hitWidth} />
+    case 'evidence':
+      return <EvidenceShape marker={marker} hitWidth={hitWidth} />
+    case 'blood':
+      return <BloodShape marker={marker} />
+    case 'footprint':
+      return <FootprintShape marker={marker} />
+  }
+}
+
 interface ObjectShapeProps {
   object: PlanObject
   scale: number
@@ -792,10 +909,6 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
     case 'text':
       return <TextShape text={object} />
     case 'marker':
-      return object.kind === 'body' ? (
-        <BodyMarkerShape marker={object} hitWidth={hitWidth} />
-      ) : (
-        <EvidenceShape marker={object} hitWidth={hitWidth} />
-      )
+      return <MarkerShape marker={object} hitWidth={hitWidth} />
   }
 }
