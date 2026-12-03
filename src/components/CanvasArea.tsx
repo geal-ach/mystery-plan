@@ -22,6 +22,7 @@ export function CanvasArea() {
     handleClick,
     handleDoubleClick,
     trackHover,
+    trackHandle,
     clearHover,
     cursor,
     draft,
@@ -77,6 +78,7 @@ export function CanvasArea() {
         scaleX={view.scale}
         scaleY={view.scale}
         onPointerDown={handlePointerDown}
+        onPointerMove={trackHandle}
         onWheel={handleWheel}
       >
         <GridLayer />

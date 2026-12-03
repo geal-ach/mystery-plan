@@ -249,6 +249,12 @@ function resizedAt(
   return { ...object, ...box }
 }
 
+/** 손잡이를 끄는 방향에 맞는 커서 */
+const resizeCursor = ({ dx, dy }: ResizeHandle) => {
+  if (dx && dy) return dx === dy ? 'cursor-nwse-resize' : 'cursor-nesw-resize'
+  return dx ? 'cursor-ew-resize' : 'cursor-ns-resize'
+}
+
 export function useCanvasInteraction(
   containerRef: RefObject<HTMLElement | null>,
 ) {
@@ -260,6 +266,8 @@ export function useCanvasInteraction(
   const [pointer, setPointer] = useState<Point | null>(null)
   /** 배치 도구를 든 채 캔버스 위에 있는 포인터. 벗어나면 null이다. */
   const [hover, hoverRef, setHover] = useLiveState<Point | null>(null)
+  /** 마우스가 올라가 있는 크기 손잡이 */
+  const [overHandle, setOverHandle] = useState<ResizeHandle | null>(null)
   /** 붙여 넣을 자리. 캔버스 위에 있는 마우스의 화면 좌표이고, 없으면 null */
   const mouseRef = useRef<Point | null>(null)
   /** 클릭이 될 수 있는 누름의 시작 위치 */
@@ -420,7 +428,13 @@ export function useCanvasInteraction(
     setHover(placing ? mouseRef.current : null)
   }
 
+  const trackHandle = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    const handle: ResizeHandle | undefined = e.target.attrs.resizeHandle
+    setOverHandle(handle ?? null)
+  }
+
   const clearHover = () => {
+    setOverHandle(null)
     mouseRef.current = null
     setHover(null)
   }
@@ -758,6 +772,18 @@ export function useCanvasInteraction(
     useEditorStore.getState().setInteracting(interacting)
   }, [interacting])
 
+  // 크기를 바꾸다 캔버스 밖으로 나가도 커서가 이어지게 문서에도 건다.
+  const dragCursor =
+    gesture?.kind === 'resize'
+      ? resizeCursor(gesture.handle).replace('cursor-', '')
+      : ''
+  useEffect(() => {
+    document.body.style.cursor = dragCursor
+    return () => {
+      document.body.style.cursor = ''
+    }
+  }, [dragCursor])
+
   // 도구를 바꾸면 그리던 것을 버린다.
   useEffect(
     () =>
@@ -856,12 +882,21 @@ export function useCanvasInteraction(
   if (spaceDown) cursor = 'cursor-grab'
   if (gesture?.kind === 'pan') cursor = 'cursor-grabbing'
   if (movePreview) cursor = 'cursor-move'
+  // 크기를 바꾸는 동안에는 포인터가 손잡이를 벗어나도 같은 커서를 둔다.
+  const resizing = gesture?.kind === 'resize' ? gesture.handle : null
+  const handle =
+    resizing ??
+    (!gesture && !spaceDown && tool === 'select' && store.selectedIds.length === 1
+      ? overHandle
+      : null)
+  if (handle) cursor = resizeCursor(handle)
 
   return {
     handlePointerDown,
     handleClick,
     handleDoubleClick,
     trackHover,
+    trackHandle,
     clearHover,
     cursor,
     draft,
