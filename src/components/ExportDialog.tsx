@@ -1,19 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadImage, type ExportOptions } from '../exportImage'
+import type { Box } from '../geometry'
 import { useEditorStore } from '../store'
 import { Button } from './Button'
+import { RegionPicker } from './RegionPicker'
 
-/** 배경·격자·배율을 고르고 PNG로 내려받는다. 열 때마다 흰 배경, 격자 없이 1배다. */
+/**
+ * 범위·배경·격자·배율을 고르고 PNG로 내려받는다. 열 때마다 전체 도면,
+ * 흰 배경, 격자 없이 1배다. '선택 영역'을 누르면 창을 잠시 치우고 도면에서
+ * 영역을 고른 뒤 돌아온다.
+ */
 export function ExportDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [transparent, setTransparent] = useState(false)
   const [grid, setGrid] = useState(false)
   const [scale, setScale] = useState<ExportOptions['scale']>(1)
 
+  /** 고른 출력 영역. null이면 전체 도면이다. */
+  const [region, setRegion] = useState<Box | null>(null)
+  const [picking, setPicking] = useState(false)
+
   useEffect(() => {
-    const dialog = ref.current!
-    if (!dialog.open) dialog.showModal()
-  }, [])
+    const dialog = ref.current
+    if (dialog && !dialog.open) dialog.showModal()
+  }, [picking])
 
   const download = async () => {
     const { project, objects } = useEditorStore.getState()
@@ -21,9 +31,23 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       transparent,
       grid,
       scale,
+      region: region ?? undefined,
     })
     if (error) window.alert(error)
     onClose()
+  }
+
+  // 영역을 고르는 동안에도 고른 옵션은 이 컴포넌트에 남는다.
+  if (picking) {
+    return (
+      <RegionPicker
+        onPick={(picked) => {
+          setRegion(picked)
+          setPicking(false)
+        }}
+        onCancel={() => setPicking(false)}
+      />
+    )
   }
 
   return (
@@ -36,6 +60,22 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="flex flex-col gap-3">
         <h2 className="text-title font-semibold">PNG 내보내기</h2>
+        <div className="flex gap-1" role="group" aria-label="범위">
+          <Button
+            className="flex-1"
+            aria-pressed={region === null}
+            onClick={() => setRegion(null)}
+          >
+            전체 도면
+          </Button>
+          <Button
+            className="flex-1"
+            aria-pressed={region !== null}
+            onClick={() => setPicking(true)}
+          >
+            선택 영역
+          </Button>
+        </div>
         <div className="flex gap-1" role="group" aria-label="배경">
           {[false, true].map((value) => (
             <Button
@@ -58,7 +98,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           격자
         </label>
         <div className="flex gap-1" role="group" aria-label="배율">
-          {([1, 2] as const).map((value) => (
+          {([1, 2, 3] as const).map((value) => (
             <Button
               key={value}
               className="flex-1"

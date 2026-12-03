@@ -55,7 +55,7 @@ import {
   textSize,
   turnSize,
 } from './text'
-import { COLORS } from './theme'
+import { COLORS, LINE_WIDTH_RANGE, OUTLINE_WIDTH } from './theme'
 
 export const WALL_THICKNESS = 8
 
@@ -649,6 +649,20 @@ export function setText(
   return fitText(next, canvas)
 }
 
+/** 선 두께를 바꿀 수 있는 객체인지. 벽은 thickness가, 글자는 굵게가 맡는다. */
+export const hasLineWidth = (object: PlanObject) =>
+  object.type !== 'wall' && object.type !== 'text'
+
+export function setLineWidth(
+  object: PlanObject,
+  value: number,
+): PlanObject | null {
+  if (!hasLineWidth(object)) return null
+  const width = within(value, LINE_WIDTH_RANGE)
+  // 기본 두께는 값을 두지 않는다.
+  return { ...object, strokeWidth: width === OUTLINE_WIDTH ? undefined : width }
+}
+
 /** 채우기 색을 줄 면이 있는 객체인지. 선으로만 된 객체는 없다. */
 export function isFillable(object: PlanObject): boolean {
   switch (object.type) {
@@ -790,6 +804,119 @@ export function pasteObjects(
     gridSize,
   )
   return cloneObjects(objects, delta, canvas)
+}
+
+export type AlignKind =
+  | 'left'
+  | 'center'
+  | 'right'
+  | 'top'
+  | 'middle'
+  | 'bottom'
+
+/** 정렬마다 맞추는 축과, 영역 안에서 맞추는 자리(앞 0, 가운데 0.5, 끝 1) */
+const ALIGNMENTS: Record<AlignKind, { axis: 'x' | 'y'; at: number }> = {
+  left: { axis: 'x', at: 0 },
+  center: { axis: 'x', at: 0.5 },
+  right: { axis: 'x', at: 1 },
+  top: { axis: 'y', at: 0 },
+  middle: { axis: 'y', at: 0.5 },
+  bottom: { axis: 'y', at: 1 },
+}
+
+const SIDE = { x: 'width', y: 'height' } as const
+
+/**
+ * 객체마다 axis 방향으로 옮길 거리를 받아 옮긴 목록. 옮길 것이 없으면
+ * null이다. 격자 스냅은 걸지 않으며, 도면 밖으로는 내보내지 않는다.
+ */
+function shiftAlong(
+  objects: PlanObject[],
+  axis: 'x' | 'y',
+  shifts: Map<string, number>,
+  canvas: Size,
+): PlanObject[] | null {
+  const side = SIDE[axis]
+  const along = (amount: number) => ({
+    x: axis === 'x' ? amount : 0,
+    y: axis === 'y' ? amount : 0,
+  })
+  let moved = false
+  const next = objects.map((object) => {
+    const shift = shifts.get(object.id) ?? 0
+    if (Math.abs(shift) < 1e-6) return object
+    const shifted = translateObject(object, along(shift))
+    // 도면 가장자리의 벽 두께처럼 영역이 도면 밖까지면 안으로 밀어 넣는다.
+    const box = moveBounds(shifted)
+    const push = pushInside(box[axis], box[side], canvas[side])
+    if (Math.abs(shift + push) < 1e-6) return object
+    moved = true
+    return translateObject(shifted, along(push))
+  })
+  return moved ? next : null
+}
+
+/** 고른 객체들을 감싸는 영역의 변이나 가운데에 맞춘다. 둘 이상일 때만이다. */
+export function alignObjects(
+  objects: PlanObject[],
+  ids: string[],
+  kind: AlignKind,
+  canvas: Size,
+): PlanObject[] | null {
+  const targets = objects.filter((o) => ids.includes(o.id))
+  if (targets.length < 2) return null
+  const { axis, at } = ALIGNMENTS[kind]
+  const side = SIDE[axis]
+  const boxes = targets.map(reach)
+  const start = Math.min(...boxes.map((box) => box[axis]))
+  const end = Math.max(...boxes.map((box) => box[axis] + box[side]))
+  const line = start + (end - start) * at
+  return shiftAlong(
+    objects,
+    axis,
+    new Map(
+      targets.map((o, i) => [
+        o.id,
+        line - (boxes[i][axis] + boxes[i][side] * at),
+      ]),
+    ),
+    canvas,
+  )
+}
+
+/**
+ * 가운데 자리 순서로 양끝 객체는 두고, 사이 객체를 간격이 같게 놓는다.
+ * 셋 이상일 때만이다. 자리가 모자라면 간격이 음수가 되어 고르게 겹친다.
+ */
+export function distributeObjects(
+  objects: PlanObject[],
+  ids: string[],
+  axis: 'x' | 'y',
+  canvas: Size,
+): PlanObject[] | null {
+  const side = SIDE[axis]
+  const items = objects
+    .filter((o) => ids.includes(o.id))
+    .map((o) => {
+      const box = reach(o)
+      return { id: o.id, start: box[axis], size: box[side] }
+    })
+    .sort((a, b) => a.start + a.size / 2 - (b.start + b.size / 2))
+  if (items.length < 3) return null
+  const first = items[0]
+  const last = items[items.length - 1]
+  const between = items.slice(1, -1)
+  const filled = between.reduce((sum, item) => sum + item.size, 0)
+  const gap =
+    (last.start - (first.start + first.size) - filled) / (items.length - 1)
+
+  const shifts = new Map<string, number>()
+  let next = first.start + first.size + gap
+  for (const item of between) {
+    shifts.set(item.id, next - item.start)
+    next += item.size + gap
+  }
+  return shiftAlong(objects, axis, shifts, canvas)
 }
 
 export type OrderMove = 'front' | 'forward' | 'backward' | 'back'

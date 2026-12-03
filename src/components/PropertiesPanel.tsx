@@ -1,4 +1,12 @@
 import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalSpaceBetween,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalSpaceBetween,
   AlignVerticalJustifyCenter,
   AlignVerticalJustifyEnd,
   AlignVerticalJustifyStart,
@@ -17,7 +25,9 @@ import {
 } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import {
+  type AlignKind,
   canSetSize,
+  hasLineWidth,
   isFillable,
   isFreeText,
   objectLabel,
@@ -26,6 +36,7 @@ import {
   type OrderMove,
   renameObject,
   setDoorWidth,
+  setLineWidth,
   setText,
   setWallThickness,
   sizeObject,
@@ -35,7 +46,7 @@ import {
 } from '../objects'
 import { useEditorStore } from '../store'
 import { MAX_TEXT_LENGTH, TEXT_FONTS } from '../text'
-import { COLORS } from '../theme'
+import { COLORS, OUTLINE_WIDTH } from '../theme'
 import type {
   PlanObject,
   Size,
@@ -510,6 +521,14 @@ function ObjectFields({ object }: { object: PlanObject }) {
           />
         ) : (
           <>
+            {hasLineWidth(object) && (
+              <NumberField
+                label="선 두께"
+                longLabel
+                value={object.strokeWidth ?? OUTLINE_WIDTH}
+                onCommit={(v) => edit((o) => setLineWidth(o, v))}
+              />
+            )}
             <ColorPicker
               label="선 색"
               object={object}
@@ -544,6 +563,66 @@ function ObjectFields({ object }: { object: PlanObject }) {
         <DeleteButton ids={[object.id]} />
       </Section>
     </>
+  )
+}
+
+const ALIGN_ROWS: { kind: AlignKind; name: string; icon: LucideIcon }[][] = [
+  [
+    { kind: 'left', name: '왼쪽 맞춤', icon: AlignStartVertical },
+    { kind: 'center', name: '가로 가운데 맞춤', icon: AlignCenterVertical },
+    { kind: 'right', name: '오른쪽 맞춤', icon: AlignEndVertical },
+  ],
+  [
+    { kind: 'top', name: '위쪽 맞춤', icon: AlignStartHorizontal },
+    { kind: 'middle', name: '세로 가운데 맞춤', icon: AlignCenterHorizontal },
+    { kind: 'bottom', name: '아래쪽 맞춤', icon: AlignEndHorizontal },
+  ],
+]
+
+const DISTRIBUTE_BUTTONS: {
+  axis: 'x' | 'y'
+  name: string
+  icon: LucideIcon
+}[] = [
+  { axis: 'x', name: '가로 간격 같게', icon: AlignHorizontalSpaceBetween },
+  { axis: 'y', name: '세로 간격 같게', icon: AlignVerticalSpaceBetween },
+]
+
+/** 여러 객체의 정렬과 분배. 분배는 셋 이상일 때 켜진다. */
+function AlignFields({ count }: { count: number }) {
+  const alignSelected = useEditorStore((s) => s.alignSelected)
+  const distributeSelected = useEditorStore((s) => s.distributeSelected)
+
+  return (
+    <Section>
+      {ALIGN_ROWS.map((row) => (
+        <div key={row[0].kind} className="grid grid-cols-3 gap-1">
+          {row.map(({ kind, name, icon: Icon }) => (
+            <Button
+              key={kind}
+              title={name}
+              aria-label={name}
+              onClick={() => alignSelected(kind)}
+            >
+              <Icon aria-hidden="true" />
+            </Button>
+          ))}
+        </div>
+      ))}
+      <div className="grid grid-cols-2 gap-1">
+        {DISTRIBUTE_BUTTONS.map(({ axis, name, icon: Icon }) => (
+          <Button
+            key={axis}
+            title={name}
+            aria-label={name}
+            disabled={count < 3}
+            onClick={() => distributeSelected(axis)}
+          >
+            <Icon aria-hidden="true" />
+          </Button>
+        ))}
+      </div>
+    </Section>
   )
 }
 
@@ -589,7 +668,10 @@ export function PropertiesPanel() {
       {count > 1 && (
         <>
           <span>{count}개 선택</span>
-          <DeleteButton ids={selectedIds} />
+          <AlignFields count={count} />
+          <Section>
+            <DeleteButton ids={selectedIds} />
+          </Section>
         </>
       )}
     </Panel>

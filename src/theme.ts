@@ -25,5 +25,7 @@ export const ACCENT_COLORS = [
 
 /** 도형과 기호의 외곽선 굵기(도면 px) */
 export const OUTLINE_WIDTH = 2
+/** 속성 단에서 줄 수 있는 선 두께. 기본은 OUTLINE_WIDTH다. */
+export const LINE_WIDTH_RANGE = { min: 1, max: 10 }
 /** 라이브러리 기호의 안쪽 세부선 굵기(도면 px) */
 export const DETAIL_WIDTH = 1.5

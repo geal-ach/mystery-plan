@@ -9,6 +9,7 @@ import {
   fileName,
   GRID_RANGE,
 } from './files'
+import type { Box } from './geometry'
 import { loadTextFont } from './text'
 import { COLORS } from './theme'
 import type { PlanObject, Project } from './types'
@@ -17,7 +18,9 @@ export interface ExportOptions {
   /** 배경을 칠하지 않는다. 이때 격자도 넣지 않는다. */
   transparent: boolean
   grid: boolean
-  scale: 1 | 2
+  scale: 1 | 2 | 3
+  /** 이 영역(도면 px)만 담는다. 없으면 도면 전체다. */
+  region?: Box
 }
 
 /** 그림에 긋는 격자선의 상한. 파일이 허용하는 가장 촘촘한 도면의 선 수다. */
@@ -44,10 +47,10 @@ function gridLines({ canvas, gridSize }: Project): Konva.Line[] {
   return lines
 }
 
-/** 화면에 그려진 객체를 옮겨 담아 도면 크기의 그림판을 만든다. */
+/** 화면에 그려진 객체를 옮겨 담아 도면이나 고른 영역의 그림판을 만든다. */
 function render(
   project: Project,
-  { transparent, grid, scale }: ExportOptions,
+  { transparent, grid, scale, region }: ExportOptions,
 ): HTMLCanvasElement {
   const { width, height } = project.canvas
   const stage = new Konva.Stage({
@@ -69,7 +72,7 @@ function render(
       layer.add(node.clone({ x: 0, y: 0 }))
     }
   }
-  const image = stage.toCanvas({ pixelRatio: scale })
+  const image = stage.toCanvas({ pixelRatio: scale, ...region })
   stage.destroy()
   return image
 }

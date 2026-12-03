@@ -25,6 +25,7 @@ import {
   turnSize,
   VERTICAL_ALIGNS,
 } from './text'
+import { LINE_WIDTH_RANGE, OUTLINE_WIDTH } from './theme'
 import type {
   DocumentSnapshot,
   PlanObject,
@@ -222,13 +223,24 @@ const readOpacity = (value: unknown) =>
     ? Math.max(OPACITY_RANGE.min, value)
     : undefined
 
-/** 글자가 아닌 객체의 투명도 값만 다듬는다. 값이 없으면 그대로다. */
+/** 파일의 선 두께. 범위로 맞추며, 기본 두께이거나 숫자가 아니면 두지 않는다. */
+function readLineWidth(value: unknown) {
+  if (!isNumber(value)) return undefined
+  const { min, max } = LINE_WIDTH_RANGE
+  const width = Math.min(max, Math.max(min, value))
+  return width === OUTLINE_WIDTH ? undefined : width
+}
+
+/** 글자가 아닌 객체의 투명도와 선 두께만 다듬는다. 값이 없으면 그대로다. */
 function readShape(data: PlanObject): PlanObject {
-  if (!('strokeOpacity' in data) && !('fillOpacity' in data)) return data
+  const extra = ['strokeOpacity', 'fillOpacity', 'strokeWidth']
+  if (!extra.some((key) => key in data)) return data
   return {
     ...data,
     strokeOpacity: readOpacity(data.strokeOpacity),
     fillOpacity: readOpacity(data.fillOpacity),
+    strokeWidth:
+      data.type === 'wall' ? undefined : readLineWidth(data.strokeWidth),
   }
 }
 

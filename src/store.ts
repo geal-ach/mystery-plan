@@ -2,8 +2,11 @@ import { create } from 'zustand'
 import type { Box } from './geometry'
 import type { LibraryCategory, LibraryItemId } from './library'
 import {
+  type AlignKind,
+  alignObjects,
   boundsOf,
   cloneObjects,
+  distributeObjects,
   isResizable,
   flipObject,
   kindCount,
@@ -107,6 +110,10 @@ interface EditorState extends DocumentSnapshot {
   copySelected: () => void
   /** 하나만 골랐을 때 같은 층 안에서 순서를 바꾼다. */
   reorderSelected: (move: OrderMove) => void
+  /** 고른 객체를 맞춘다. 한 번이 이력 한 건이다. */
+  alignSelected: (kind: AlignKind) => void
+  /** 고른 객체의 사이 간격을 axis 방향으로 같게 한다. */
+  distributeSelected: (axis: 'x' | 'y') => void
   /** 복사한 객체를 도면 좌표 at에 붙인다. null이면 도면 가운데다. */
   paste: (at: Point | null) => void
   flipSelected: () => void
@@ -225,10 +232,10 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     }))
   },
 
-  // 크기가 그대로면 히스토리에 쌓지 않는다.
   colorPreview: null,
   setColorPreview: (colorPreview) => set({ colorPreview }),
 
+  // 크기가 그대로면 히스토리에 쌓지 않는다.
   resizeObject: (id, box) => {
     const target = get().objects.find((object) => object.id === id)
     if (!target || !isResizable(target)) return
@@ -293,6 +300,18 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     const { objects, selectedIds, commit } = get()
     if (selectedIds.length !== 1) return
     const next = reorderObjects(objects, selectedIds[0], move)
+    if (next) commit(() => ({ objects: next }))
+  },
+
+  alignSelected: (kind) => {
+    const { project, objects, selectedIds, commit } = get()
+    const next = alignObjects(objects, selectedIds, kind, project.canvas)
+    if (next) commit(() => ({ objects: next }))
+  },
+
+  distributeSelected: (axis) => {
+    const { project, objects, selectedIds, commit } = get()
+    const next = distributeObjects(objects, selectedIds, axis, project.canvas)
     if (next) commit(() => ({ objects: next }))
   },
 

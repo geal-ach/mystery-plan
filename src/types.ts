@@ -62,6 +62,11 @@ export interface ObjectCore<T extends ObjectType = ObjectType> {
   /** 선·채우기 투명도 0~100. 없으면 100(불투명)이다. */
   strokeOpacity?: number
   fillOpacity?: number
+  /**
+   * 외곽선 두께 1~10(도면 px). 없으면 2다. 세부선은 같은 비율로 따라간다.
+   * 벽(thickness를 쓴다)과 글자에는 쓰지 않는다.
+   */
+  strokeWidth?: number
 }
 
 /** 영역의 크기를 값으로 갖는 객체. width, height도 방향을 반영한다. */

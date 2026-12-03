@@ -34,6 +34,9 @@ const flatten = (points: Point[]) => points.flatMap((p) => [p.x, p.y])
 const lineColor = (object: PlanObject) =>
   paintColor(object.strokeColor ?? COLORS.line, object.strokeOpacity)
 
+/** 객체의 외곽선 두께 */
+const lineWidth = (object: PlanObject) => object.strokeWidth ?? OUTLINE_WIDTH
+
 /** 면의 색. 고른 채우기 색이 없으면 base이고, 채우기 투명도를 입힌다. */
 const faceColor = (object: PlanObject, base: string) =>
   paintColor(object.fillColor ?? base, object.fillOpacity)
@@ -42,7 +45,7 @@ const faceColor = (object: PlanObject, base: string) =>
 function DoorSymbol({ door }: { door: DoorObject }) {
   const { doorWidth: w } = door
   const depth = door.rotation % 180 === 0 ? door.height : door.width
-  const lineStyle = { stroke: lineColor(door), strokeWidth: OUTLINE_WIDTH }
+  const lineStyle = { stroke: lineColor(door), strokeWidth: lineWidth(door) }
 
   switch (door.kind) {
     case 'double': {
@@ -302,7 +305,8 @@ function SymbolShape({
 }) {
   const style = {
     stroke: lineColor(furniture),
-    strokeWidth: part.strokeWidth,
+    // 세부선을 포함한 모든 선이 외곽선 두께에 비례한다.
+    strokeWidth: (part.strokeWidth * lineWidth(furniture)) / OUTLINE_WIDTH,
     fill: partFill(part, furniture),
   }
   switch (part.shape) {
@@ -452,7 +456,7 @@ function WindowShape({
   const length = vertical ? pane.height : pane.width
   const depth = vertical ? pane.width : pane.height
   const half = length / 2
-  const lineStyle = { stroke: lineColor(pane), strokeWidth: OUTLINE_WIDTH }
+  const lineStyle = { stroke: lineColor(pane), strokeWidth: lineWidth(pane) }
   const { openState } = pane
 
   let inside
@@ -504,7 +508,7 @@ function WindowShape({
         height={depth}
         fill={faceColor(pane, COLORS.background)}
         {...lineStyle}
-        hitStrokeWidth={Math.max(OUTLINE_WIDTH, hitWidth)}
+        hitStrokeWidth={Math.max(lineWidth(pane), hitWidth)}
       />
       {inside}
     </Group>
@@ -617,7 +621,7 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
           height={object.height}
           fill={faceColor(object, COLORS.fill)}
           stroke={lineColor(object)}
-          strokeWidth={OUTLINE_WIDTH}
+          strokeWidth={lineWidth(object)}
         />
       )
     case 'polygon':
@@ -627,7 +631,7 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
           closed
           fill={faceColor(object, COLORS.fill)}
           stroke={lineColor(object)}
-          strokeWidth={OUTLINE_WIDTH}
+          strokeWidth={lineWidth(object)}
         />
       )
     case 'wall':
