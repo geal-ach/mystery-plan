@@ -451,12 +451,10 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(0, 23, 120, 23), // 살 나눔
     line(0, 33, 120, 33),
   ],
-  // 카메라가 오른쪽을 본다.
+  // 박스형 카메라. 렌즈가 향한 오른쪽이 촬영 방향이다.
   cctv: [
-    dot(6, 18, 3), // 기둥
-    line(6, 18, 14, 18), // 팔
-    { shape: 'rect', x: 14, y: 13, width: 16, height: 10, ...body },
-    line(30, 18, 35, 18), // 렌즈
+    { shape: 'rect', x: 0, y: 4, width: 26, height: 16, ...body },
+    { shape: 'polygon', points: [26, 9, 36, 5, 36, 19, 26, 15], ...body },
   ],
   trash_can: [
     { shape: 'rect', x: 3, y: 3, width: 30, height: 30, radius: 4, ...body },
