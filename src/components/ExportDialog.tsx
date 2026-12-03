@@ -16,8 +16,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   }, [])
 
   const download = async () => {
-    const { project } = useEditorStore.getState()
-    const error = await downloadImage(project, {
+    const { project, objects } = useEditorStore.getState()
+    const error = await downloadImage(project, objects, {
       transparent,
       grid,
       scale,

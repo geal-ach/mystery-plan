@@ -53,8 +53,12 @@ function ProjectName() {
 
 /** 입력 중이던 값을 확정한 뒤 지금 도면을 파일로 내려받는다. */
 function save() {
-  if (document.activeElement instanceof HTMLInputElement) {
-    document.activeElement.blur()
+  const focused = document.activeElement
+  if (
+    focused instanceof HTMLInputElement ||
+    focused instanceof HTMLTextAreaElement
+  ) {
+    focused.blur()
   }
   downloadDocument(useEditorStore.getState())
 }

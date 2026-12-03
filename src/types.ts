@@ -7,6 +7,7 @@ export type ObjectType =
   | 'door'
   | 'window'
   | 'furniture'
+  | 'text'
 
 /** 'object'는 라이브러리에서 고른 물건을 놓는 도구다. */
 export type Tool =
@@ -16,6 +17,7 @@ export type Tool =
   | 'wall'
   | 'door'
   | 'window'
+  | 'text'
   | 'object'
 
 /** 객체를 놓을 방향(도, 시계 방향) */
@@ -44,20 +46,25 @@ export interface Point {
 
 /**
  * 모든 도면 객체의 공통 필드. rotation 단위는 도(degree).
- * x, y, width, height는 방향을 반영해 화면에서 차지하는 영역이다.
+ * x, y는 방향을 반영해 화면에서 차지하는 영역의 왼쪽 위다.
  */
-export interface BaseObject<T extends ObjectType = ObjectType> {
+export interface ObjectCore<T extends ObjectType = ObjectType> {
   id: string
   type: T
   name?: string
   x: number
   y: number
-  width: number
-  height: number
   rotation: number
   /** 속성 단에서 고른 색. 없으면 기본색이다. */
   strokeColor?: string
   fillColor?: string
+}
+
+/** 영역의 크기를 값으로 갖는 객체. width, height도 방향을 반영한다. */
+export interface BaseObject<T extends ObjectType = ObjectType>
+  extends ObjectCore<T> {
+  width: number
+  height: number
 }
 
 export type RectObject = BaseObject<'rect'>
@@ -99,6 +106,27 @@ export interface FurnitureObject extends BaseObject<'furniture'> {
   flipped: boolean
 }
 
+/** 자유 글자(free)와 글자 상자(box). 상자는 아직 만들지 않는다. */
+export type TextForm = 'free' | 'box'
+export type TextFont = 'suit' | 'pretendard' | 'noto'
+export type TextAlign = 'left' | 'center' | 'right'
+
+/** 글자. 너비와 높이는 두지 않고 내용과 글자 설정에서 계산한다. */
+export interface TextObject extends ObjectCore<'text'> {
+  form: TextForm
+  /** 줄바꿈은 \n이다. */
+  content: string
+  font: TextFont
+  /** 도면 px */
+  fontSize: number
+  bold: boolean
+  italic: boolean
+  underline: boolean
+  align: TextAlign
+  /** 글자 색. 없으면 도면 기본 선 색이다. */
+  color?: string
+}
+
 export type PlanObject =
   | RectObject
   | PolygonObject
@@ -106,6 +134,7 @@ export type PlanObject =
   | DoorObject
   | WindowObject
   | FurnitureObject
+  | TextObject
 
 export interface Size {
   width: number

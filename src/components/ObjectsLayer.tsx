@@ -3,10 +3,16 @@ import { useLayoutEffect, useRef } from 'react'
 import { Group, Layer, Rect } from 'react-konva'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
 import type { ResizeHandle } from '../geometry'
-import { drawOrder, translateObject } from '../objects'
+import { boundsOf, drawOrder, translateObject } from '../objects'
 import { useEditorStore } from '../store'
+import { useFontVersion } from '../text'
 import { COLORS } from '../theme'
-import type { DoorObject, PlanObject, Point } from '../types'
+import type {
+  DoorObject,
+  FurnitureObject,
+  PlanObject,
+  Point,
+} from '../types'
 import { ObjectShape } from './ObjectShape'
 
 /** 선택 상자와 객체 사이의 화면 간격(px) */
@@ -29,14 +35,15 @@ function SelectionBox({
   // 벽은 경계 상자의 높이나 너비가 0일 수 있어 두께만큼 넓힌다.
   const half = object.type === 'wall' ? object.thickness / 2 : 0
   const gap = half + SELECTION_GAP / scale
+  const box = boundsOf(object)
 
   return (
     <Rect
       name={hover ? 'hover-box' : 'selection-box'}
-      x={object.x + offset.x - gap}
-      y={object.y + offset.y - gap}
-      width={object.width + gap * 2}
-      height={object.height + gap * 2}
+      x={box.x + offset.x - gap}
+      y={box.y + offset.y - gap}
+      width={box.width + gap * 2}
+      height={box.height + gap * 2}
       stroke={hover ? COLORS.hover : COLORS.selection}
       strokeWidth={(hover ? 2 : 1.5) / scale}
       dash={hover ? undefined : [4 / scale, 4 / scale]}
@@ -59,8 +66,12 @@ const HANDLES: ResizeHandle[] = [
   { dx: 1, dy: 1 },
 ]
 
-/** 선택 상자의 모서리와 변에 두는 크기 손잡이 */
-function ResizeHandles({ object, offset, scale }: SelectionBoxProps) {
+/** 선택 상자의 모서리와 변에 두는 크기 손잡이. 라이브러리 물건에만 둔다. */
+function ResizeHandles({
+  object,
+  offset,
+  scale,
+}: Omit<SelectionBoxProps, 'object'> & { object: FurnitureObject }) {
   const gap = SELECTION_GAP / scale
   const size = HANDLE_SIZE / scale
   const along = (start: number, length: number, dir: number) =>
@@ -87,11 +98,16 @@ export function ObjectsLayer({
   movePreview,
   resizePreview,
   hoveredId,
+  editingId,
 }: {
   movePreview: MovePreview | null
   resizePreview: PlanObject | null
   hoveredId: string | null
+  /** 입력 칸이 열려 있는 글자. 캔버스에는 그리지 않는다. */
+  editingId: string | null
 }) {
+  // 글꼴이 늦게 실리면 글자의 선택 상자와 클릭 영역도 다시 잰다.
+  const fontVersion = useFontVersion()
   const stored = useEditorStore((s) => s.objects)
   const tool = useEditorStore((s) => s.tool)
   // 크기를 바꾸는 중에는 그 객체만 바뀐 크기로 그린다.
@@ -100,10 +116,15 @@ export function ObjectsLayer({
     : stored
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const scale = useEditorStore((s) => s.view.scale)
-  const selected = objects.filter((object) => selectedIds.includes(object.id))
+  const selected = objects.filter(
+    (object) => selectedIds.includes(object.id) && object.id !== editingId,
+  )
   const only = selected.length === 1 ? selected[0] : undefined
   const hovered = objects.find(
-    (object) => object.id === hoveredId && !selectedIds.includes(object.id),
+    (object) =>
+      object.id === hoveredId &&
+      object.id !== editingId &&
+      !selectedIds.includes(object.id),
   )
 
   // Konva는 클릭 판정용 그림(히트 그래프)을 다음 프레임에 다시 그린다.
@@ -112,7 +133,7 @@ export function ObjectsLayer({
   const layerRef = useRef<Konva.Layer>(null)
   useLayoutEffect(() => {
     layerRef.current?.drawHit()
-  }, [stored, scale, selectedIds, tool])
+  }, [stored, scale, selectedIds, tool, fontVersion, editingId])
 
   const offsetOf = (id: string) =>
     movePreview?.ids.includes(id) ? movePreview.delta : NO_OFFSET
@@ -140,6 +161,7 @@ export function ObjectsLayer({
           key={object.id}
           id={object.id}
           name="plan-object"
+          visible={object.id !== editingId}
           x={offsetOf(object.id).x}
           y={offsetOf(object.id).y}
         >

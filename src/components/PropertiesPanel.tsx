@@ -1,9 +1,15 @@
 import {
   ArrowDown,
   ArrowUp,
+  Bold,
   BringToFront,
+  Italic,
   SendToBack,
+  TextAlignCenter,
+  TextAlignEnd,
+  TextAlignStart,
   Trash2,
+  Underline,
   type LucideIcon,
 } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
@@ -16,14 +22,22 @@ import {
   type OrderMove,
   renameObject,
   setDoorWidth,
+  setText,
   setWallThickness,
   sizeObject,
   SNAP_NAMES,
   WINDOW_OPEN_STATES,
 } from '../objects'
 import { useEditorStore } from '../store'
+import { MAX_TEXT_LENGTH, TEXT_FONTS } from '../text'
 import { ACCENT_COLORS } from '../theme'
-import type { PlanObject, Size } from '../types'
+import type {
+  PlanObject,
+  Size,
+  TextAlign,
+  TextFont,
+  TextObject,
+} from '../types'
 import { Button } from './Button'
 import { Panel } from './Panel'
 
@@ -204,21 +218,162 @@ function DeleteButton({ ids }: { ids: string[] }) {
   )
 }
 
+/**
+ * 글자 내용의 여러 줄 칸. 캔버스의 입력 칸과 같은 키를 쓴다: Enter나 칸을
+ * 벗어나면 확정, Shift+Enter는 줄바꿈, Esc는 원래대로. 비우면 확정하지 않는다.
+ */
+function ContentField({
+  value,
+  onCommit,
+}: {
+  value: string
+  onCommit: (content: string) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [seen, setSeen] = useState(value)
+  const cancelled = useRef(false)
+  if (seen !== value) {
+    setSeen(value)
+    setDraft(null)
+  }
+
+  return (
+    <label className="flex min-w-0 items-start gap-2">
+      <span className="w-8 shrink-0 pt-1.5 text-secondary">내용</span>
+      <textarea
+        className="min-w-0 flex-1 resize-none whitespace-pre rounded-(--radius) border border-edge bg-input px-2 py-1.5 text-ink"
+        rows={3}
+        wrap="off"
+        spellCheck={false}
+        maxLength={MAX_TEXT_LENGTH}
+        value={draft ?? value}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          const next = draft?.trimEnd()
+          if (next?.trim() && !cancelled.current) onCommit(next)
+          cancelled.current = false
+          setDraft(null)
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (e.key !== 'Escape' && (e.key !== 'Enter' || e.shiftKey)) return
+          e.preventDefault()
+          cancelled.current = e.key === 'Escape'
+          e.currentTarget.blur()
+        }}
+      />
+    </label>
+  )
+}
+
+const ALIGN_BUTTONS: { align: TextAlign; name: string; icon: LucideIcon }[] = [
+  { align: 'left', name: '왼쪽 정렬', icon: TextAlignStart },
+  { align: 'center', name: '가운데 정렬', icon: TextAlignCenter },
+  { align: 'right', name: '오른쪽 정렬', icon: TextAlignEnd },
+]
+
+const STYLE_BUTTONS: {
+  key: 'bold' | 'italic' | 'underline'
+  name: string
+  icon: LucideIcon
+}[] = [
+  { key: 'bold', name: '굵게', icon: Bold },
+  { key: 'italic', name: '기울임', icon: Italic },
+  { key: 'underline', name: '밑줄', icon: Underline },
+]
+
+/** 글자의 내용과 모양. 바꿀 때마다 이력이 한 건 생긴다. */
+function TextContentFields({
+  text,
+  change,
+}: {
+  text: TextObject
+  change: (patch: Partial<TextObject>) => void
+}) {
+  return (
+    <>
+      <ContentField
+        value={text.content}
+        onCommit={(content) => change({ content })}
+      />
+      <label className="flex min-w-0 items-center gap-2">
+        <span className="w-8 shrink-0 text-secondary">글꼴</span>
+        <select
+          className={INPUT_CLASS}
+          value={text.font}
+          onChange={(e) => {
+            change({ font: e.target.value as TextFont })
+            // 포커스가 남으면 방향키와 단축키가 이 칸에 걸린다.
+            e.target.blur()
+          }}
+        >
+          {TEXT_FONTS.map(({ font, name }) => (
+            <option key={font} value={font}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex items-center gap-1">
+        <div className="mr-1 flex min-w-0 flex-1">
+          <NumberField
+            label="크기"
+            value={text.fontSize}
+            onCommit={(fontSize) => change({ fontSize })}
+          />
+        </div>
+        {STYLE_BUTTONS.map(({ key, name, icon: Icon }) => (
+          <Button
+            key={key}
+            size="custom"
+            className="size-(--button-height) justify-center"
+            title={name}
+            aria-label={name}
+            aria-pressed={text[key]}
+            onClick={() => change({ [key]: !text[key] })}
+          >
+            <Icon aria-hidden="true" />
+          </Button>
+        ))}
+      </div>
+      <div className="grid grid-cols-3 gap-1" role="group" aria-label="정렬">
+        {ALIGN_BUTTONS.map(({ align, name, icon: Icon }) => (
+          <Button
+            key={align}
+            title={name}
+            aria-label={name}
+            aria-pressed={text.align === align}
+            onClick={() => change({ align })}
+          >
+            <Icon aria-hidden="true" />
+          </Button>
+        ))}
+      </div>
+    </>
+  )
+}
+
 /** 고른 객체의 속성. 기본 정보, 위치·크기, 회전, 색, 순서, 삭제 순이다. */
 function ObjectFields({ object }: { object: PlanObject }) {
   const editObject = useEditorStore((s) => s.editObject)
   const edit = (
     change: (target: PlanObject, canvas: Size) => PlanObject | null,
   ) => editObject(object.id, change)
+  const changeText = (patch: Partial<TextObject>) =>
+    edit((o, canvas) => setText(o, patch, canvas))
 
   return (
     <>
       <Section>
-        <Field
-          label="이름"
-          value={objectLabel(object)}
-          onCommit={(name) => edit((o) => renameObject(o, name))}
-        />
+        {object.type === 'text' ? (
+          <TextContentFields text={object} change={changeText} />
+        ) : (
+          <Field
+            label="이름"
+            value={objectLabel(object)}
+            onCommit={(name) => edit((o) => renameObject(o, name))}
+          />
+        )}
         {object.type === 'window' && (
           <div className="flex flex-col gap-1" role="group" aria-label="열림">
             <span className="text-secondary">열림</span>
@@ -254,17 +409,19 @@ function ObjectFields({ object }: { object: PlanObject }) {
               }
             />
           ))}
-          {(['width', 'height'] as const).map((side) => (
-            <NumberField
-              key={side}
-              label={side === 'width' ? '너비' : '높이'}
-              value={object[side]}
-              disabled={!canSetSize(object, side)}
-              onCommit={(v) =>
-                edit((o, canvas) => sizeObject(o, side, v, canvas))
-              }
-            />
-          ))}
+          {/* 글자의 크기는 글자 크기로만 정해지므로 칸을 두지 않는다. */}
+          {object.type !== 'text' &&
+            (['width', 'height'] as const).map((side) => (
+              <NumberField
+                key={side}
+                label={side === 'width' ? '너비' : '높이'}
+                value={object[side]}
+                disabled={!canSetSize(object, side)}
+                onCommit={(v) =>
+                  edit((o, canvas) => sizeObject(o, side, v, canvas))
+                }
+              />
+            ))}
           {object.type === 'wall' && (
             <NumberField
               label="두께"
@@ -287,17 +444,27 @@ function ObjectFields({ object }: { object: PlanObject }) {
       </Section>
 
       <Section>
-        <ColorPicker
-          label="선 색"
-          value={object.strokeColor}
-          onPick={(strokeColor) => edit((o) => ({ ...o, strokeColor }))}
-        />
-        <ColorPicker
-          label="채우기"
-          value={object.fillColor}
-          disabled={!isFillable(object)}
-          onPick={(fillColor) => edit((o) => ({ ...o, fillColor }))}
-        />
+        {object.type === 'text' ? (
+          <ColorPicker
+            label="글자 색"
+            value={object.color}
+            onPick={(color) => changeText({ color })}
+          />
+        ) : (
+          <>
+            <ColorPicker
+              label="선 색"
+              value={object.strokeColor}
+              onPick={(strokeColor) => edit((o) => ({ ...o, strokeColor }))}
+            />
+            <ColorPicker
+              label="채우기"
+              value={object.fillColor}
+              disabled={!isFillable(object)}
+              onPick={(fillColor) => edit((o) => ({ ...o, fillColor }))}
+            />
+          </>
+        )}
       </Section>
 
       <Section>

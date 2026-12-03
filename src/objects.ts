@@ -32,6 +32,7 @@ import type {
   RectObject,
   Size,
   SnapMode,
+  TextObject,
   Tool,
   WallMaterial,
   WallObject,
@@ -40,6 +41,7 @@ import type {
   WindowOpenState,
 } from './types'
 import { SYMBOLS } from './symbols'
+import { DEFAULT_FONT_SIZE, FONT_SIZE_RANGE, textSize } from './text'
 import { COLORS } from './theme'
 
 export const WALL_THICKNESS = 8
@@ -102,6 +104,7 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
   door: '문',
   window: '창문',
   furniture: '가구',
+  text: '텍스트',
 }
 
 /** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
@@ -153,6 +156,38 @@ export function createWall(
     points,
     thickness: WALL_THICKNESS,
     material: (WALL_MATERIALS[kind] ?? WALL_MATERIALS[0]).material,
+  }
+}
+
+/** at을 왼쪽 위로 하는 빈 자유 글자. 글자를 넣기 전에는 도면에 없다. */
+export function createText(at: Point, id: string = newId()): TextObject {
+  return {
+    id,
+    type: 'text',
+    form: 'free',
+    x: Math.round(at.x),
+    y: Math.round(at.y),
+    rotation: 0,
+    content: '',
+    font: 'suit',
+    fontSize: DEFAULT_FONT_SIZE,
+    bold: false,
+    italic: false,
+    underline: false,
+    align: 'left',
+  }
+}
+
+/** 객체가 차지하는 영역. 글자는 지금 내용과 글꼴로 계산한다. */
+export function boundsOf(object: PlanObject): Box {
+  if (object.type !== 'text') return object
+  const { width, height } = textSize(object)
+  const turned = isVertical(object.rotation)
+  return {
+    x: object.x,
+    y: object.y,
+    width: turned ? height : width,
+    height: turned ? width : height,
   }
 }
 
@@ -347,7 +382,7 @@ export const drawOrder = (objects: PlanObject[]): PlanObject[] => [
  * 창문은 배치할 때처럼 긴 방향의 가운데 선을 기준으로 한다.
  */
 export function moveBounds(object: PlanObject): Box {
-  if (object.type !== 'window') return object
+  if (object.type !== 'window') return boundsOf(object)
   if (isVertical(object.rotation)) {
     return { ...object, x: object.x + object.width / 2, width: 0 }
   }
@@ -375,12 +410,13 @@ export function translateObject(object: PlanObject, delta: Point): PlanObject {
 }
 
 /** 놓인 뒤에 돌리거나 뒤집을 수 있는 객체. 사각형·다각형·벽은 모양이 좌표라 제외한다. */
-type Turnable = DoorObject | WindowObject | FurnitureObject
+type Turnable = DoorObject | WindowObject | FurnitureObject | TextObject
 
 const isTurnable = (object: PlanObject): object is Turnable =>
   object.type === 'door' ||
   object.type === 'window' ||
-  object.type === 'furniture'
+  object.type === 'furniture' ||
+  object.type === 'text'
 
 /** 영역을 도면 안으로 밀어 넣는 데 필요한 한 축의 이동량 */
 const pushInside = (start: number, size: number, limit: number) =>
@@ -395,15 +431,17 @@ export function rotateObject(
   canvas: Size,
 ): PlanObject | null {
   if (!isTurnable(object)) return null
-  const { x, y, width, height } = object
-  const turned = {
-    ...object,
+  const { x, y, width, height } = boundsOf(object)
+  const placed = {
     x: x + (width - height) / 2,
     y: y + (height - width) / 2,
-    width: height,
-    height: width,
     rotation: (object.rotation + 90) % 360,
   }
+  // 글자는 크기를 갖지 않으므로 자리와 각도만 바꾼다.
+  const turned =
+    object.type === 'text'
+      ? { ...object, ...placed }
+      : { ...object, ...placed, width: height, height: width }
   const box = moveBounds(turned)
   return translateObject(turned, {
     x: pushInside(box.x, box.width, canvas.width),
@@ -457,8 +495,9 @@ export function positionObject(
 
 /** 크기를 속성 단에서 직접 고칠 수 있는 축인지 */
 export const canSetSize = (object: PlanObject, side: 'width' | 'height') =>
-  // 문의 상자는 폭에서 정해진다. 폭이 0인 축은 늘릴 비율이 없다.
-  object.type !== 'door' && object[side] > 0
+  // 문의 상자는 폭에서, 글자의 영역은 글자 크기에서 정해진다.
+  // 폭이 0인 축은 늘릴 비율이 없다.
+  object.type !== 'door' && object.type !== 'text' && object[side] > 0
 
 /** 왼쪽 위를 두고 크기를 바꾼다. 도면 끝을 넘지 않는다. */
 export function sizeObject(
@@ -467,7 +506,7 @@ export function sizeObject(
   value: number,
   canvas: Size,
 ): PlanObject | null {
-  if (!canSetSize(object, side)) return null
+  if (object.type === 'text' || !canSetSize(object, side)) return null
   const axis = side === 'width' ? 'x' : 'y'
   const room = canvas[side] - object[axis]
   const size = clamp(value, MIN_SIZE, Math.max(MIN_SIZE, room))
@@ -526,6 +565,30 @@ export function setDoorWidth(
   }
 }
 
+/** 글자 영역이 도면 밖으로 나가면 안으로 밀어 넣는다. */
+export function fitText(text: TextObject, canvas: Size): TextObject {
+  const box = boundsOf(text)
+  return {
+    ...text,
+    x: text.x + pushInside(box.x, box.width, canvas.width),
+    y: text.y + pushInside(box.y, box.height, canvas.height),
+  }
+}
+
+/** 속성 단에서 글자의 내용이나 모양을 바꾼다. */
+export function setText(
+  object: PlanObject,
+  patch: Partial<TextObject>,
+  canvas: Size,
+): PlanObject | null {
+  if (object.type !== 'text') return null
+  const next = { ...object, ...patch }
+  const { min, max } = FONT_SIZE_RANGE
+  // 파일에는 소수 둘째 자리까지만 남으므로 미리 맞춘다.
+  next.fontSize = Math.round(clamp(next.fontSize, min, max) * 100) / 100
+  return fitText(next, canvas)
+}
+
 /** 채우기 색을 줄 면이 있는 객체인지. 선으로만 된 객체는 없다. */
 export function isFillable(object: PlanObject): boolean {
   switch (object.type) {
@@ -534,6 +597,7 @@ export function isFillable(object: PlanObject): boolean {
     case 'window':
       return true
     case 'wall':
+    case 'text':
       return false
     case 'door':
       return object.kind === 'sliding'
@@ -564,11 +628,12 @@ export function cloneObject(
 /** 객체가 차지하는 영역. 벽은 두께의 절반만큼 넓다. */
 function reach(object: PlanObject): Box {
   const half = object.type === 'wall' ? object.thickness / 2 : 0
+  const box = boundsOf(object)
   return {
-    x: object.x - half,
-    y: object.y - half,
-    width: object.width + half * 2,
-    height: object.height + half * 2,
+    x: box.x - half,
+    y: box.y - half,
+    width: box.width + half * 2,
+    height: box.height + half * 2,
   }
 }
 

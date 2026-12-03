@@ -6,6 +6,7 @@ import { useEditorStore } from '../store'
 import { GridLayer } from './GridLayer'
 import { ObjectsLayer } from './ObjectsLayer'
 import { PreviewLayer } from './PreviewLayer'
+import { TextEditor } from './TextEditor'
 
 const ZOOM_SPEED = 0.0015
 /** deltaMode가 줄 단위인 휠 이벤트의 한 줄 높이(px) */
@@ -33,6 +34,8 @@ export function CanvasArea() {
     selectionBox,
     guides,
     hoveredId,
+    editing,
+    finishText,
   } = useCanvasInteraction(containerRef)
 
   useLayoutEffect(() => {
@@ -87,6 +90,7 @@ export function CanvasArea() {
           movePreview={movePreview}
           resizePreview={resizePreview}
           hoveredId={hoveredId}
+          editingId={editing?.text.id ?? null}
         />
         <PreviewLayer
           draft={draft}
@@ -96,6 +100,13 @@ export function CanvasArea() {
           guides={guides}
         />
       </Stage>
+      {editing && (
+        <TextEditor
+          key={editing.text.id}
+          text={editing.text}
+          onDone={finishText}
+        />
+      )}
     </main>
   )
 }

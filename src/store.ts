@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { Box } from './geometry'
 import type { LibraryCategory, LibraryItemId } from './library'
 import {
+  boundsOf,
   cloneObjects,
   flipObject,
   kindCount,
@@ -426,7 +427,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           state.selectedIds.includes(o.id),
         )
         if (selected.length) {
-          const edge = Math.max(...selected.map((o) => o.x + o.width))
+          const edge = Math.max(
+            ...selected.map(boundsOf).map((box) => box.x + box.width),
+          )
           const right = edge * state.view.scale + x
           const push = Math.min(Math.max(right - size.width, 0), -panel)
           x -= push

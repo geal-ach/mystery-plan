@@ -3,8 +3,25 @@
  * 형식에 맞지 않는 내용은 받아들이지 않는다.
  */
 import { LIBRARY } from './library'
-import { DOOR_KINDS, WALL_MATERIALS, WINDOW_KINDS, WINDOW_OPEN_STATES } from './objects'
-import type { DocumentSnapshot, PlanObject, Project } from './types'
+import {
+  createText,
+  DOOR_KINDS,
+  WALL_MATERIALS,
+  WINDOW_KINDS,
+  WINDOW_OPEN_STATES,
+} from './objects'
+import {
+  FONT_SIZE_RANGE,
+  MAX_TEXT_LENGTH,
+  TEXT_ALIGNS,
+  TEXT_FONTS,
+} from './text'
+import type {
+  DocumentSnapshot,
+  PlanObject,
+  Project,
+  TextObject,
+} from './types'
 
 const FORMAT = 'mystery-plan'
 const VERSION = 1
@@ -55,8 +72,11 @@ const isPoints = (value: unknown, min: number, max = Infinity) =>
   value.length <= max &&
   value.every((p) => isData(p) && isCoordinate(p.x) && isCoordinate(p.y))
 
-/** 객체 종류마다 더 있어야 하는 값 */
-const EXTRA: Record<PlanObject['type'], (o: Data) => boolean> = {
+/** 글자를 뺀 객체 종류마다 더 있어야 하는 값. 글자는 readText가 읽는다. */
+const EXTRA: Record<
+  Exclude<PlanObject['type'], 'text'>,
+  (o: Data) => boolean
+> = {
   rect: () => true,
   polygon: (o) => isPoints(o.points, 3, MAX_POLYGON_POINTS),
   wall: (o) =>
@@ -96,7 +116,64 @@ const isObject = (o: unknown) =>
   [o.width, o.height].every(isLength) &&
   [o.name, o.strokeColor, o.fillColor].every(isOptionalText) &&
   Object.hasOwn(EXTRA, String(o.type)) &&
-  EXTRA[o.type as PlanObject['type']](o)
+  EXTRA[o.type as keyof typeof EXTRA](o)
+
+/** 글자로 보여 줄 것이 없는 글자 객체에 넣는 내용 */
+const EMPTY_TEXT = '텍스트'
+
+/**
+ * 파일의 글자 객체. 빠지거나 잘못된 값은 기본값으로 채워, 글자 하나 때문에
+ * 파일을 못 여는 일이 없게 한다. used에 있는 id는 새로 붙인다.
+ */
+function readText(data: Data, used: Set<unknown>): TextObject {
+  const base = createText({ x: 0, y: 0 })
+  const pick = <T>(value: unknown, allowed: readonly T[], fallback: T) =>
+    isOneOf(value, allowed) ? (value as T) : fallback
+  const optional = (value: unknown) =>
+    typeof value === 'string' ? value : undefined
+  const coordinate = (value: unknown) =>
+    isCoordinate(value) ? (value as number) : 0
+
+  const id =
+    typeof data.id === 'string' && data.id && !used.has(data.id)
+      ? data.id
+      : base.id
+  used.add(id)
+  const content =
+    typeof data.content === 'string'
+      ? data.content.replace(/\r\n?/g, '\n').slice(0, MAX_TEXT_LENGTH)
+      : ''
+  const { min, max } = FONT_SIZE_RANGE
+
+  return {
+    ...base,
+    id,
+    form: pick(data.form, ['free', 'box'] as const, base.form),
+    name: optional(data.name),
+    x: coordinate(data.x),
+    y: coordinate(data.y),
+    rotation: pick(data.rotation, [0, 90, 180, 270], 0),
+    content: content.trim() ? content : EMPTY_TEXT,
+    font: pick(
+      data.font,
+      TEXT_FONTS.map((f) => f.font),
+      base.font,
+    ),
+    fontSize: isNumber(data.fontSize)
+      ? Math.min(max, Math.max(min, data.fontSize))
+      : base.fontSize,
+    bold: data.bold === true,
+    italic: data.italic === true,
+    underline: data.underline === true,
+    align: pick(data.align, TEXT_ALIGNS, base.align),
+    color:
+      typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color)
+        ? data.color
+        : undefined,
+  }
+}
+
+const isTextData = (o: unknown): o is Data => isData(o) && o.type === 'text'
 
 const isProject = (p: unknown) =>
   isData(p) &&
@@ -119,8 +196,15 @@ export function parseDocument(text: string): DocumentSnapshot | null {
   }
   const { project, objects } = data
   if (!isProject(project) || !Array.isArray(objects)) return null
-  if (objects.length > MAX_OBJECTS || !objects.every(isObject)) return null
-  const list = objects as PlanObject[]
+  if (objects.length > MAX_OBJECTS) return null
+  if (!objects.every((o) => isTextData(o) || isObject(o))) return null
+  // 글자의 id가 다른 객체와 겹치면 글자 쪽에 새 id를 붙인다.
+  const used = new Set<unknown>(
+    objects.filter((o) => !isTextData(o)).map((o) => (o as PlanObject).id),
+  )
+  const list = objects.map((o) =>
+    isTextData(o) ? readText(o, used) : (o as PlanObject),
+  )
   if (new Set(list.map((o) => o.id)).size !== list.length) return null
   return { project: project as Project, objects: list }
 }

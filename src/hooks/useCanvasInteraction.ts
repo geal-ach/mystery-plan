@@ -31,15 +31,19 @@ import {
 } from '../geometry'
 import {
   attachBox,
+  boundsOf,
   createPolygon,
   createRect,
+  createText,
   createWall,
+  fitText,
   groupMoveDelta,
   objectsTouching,
   placerFor,
   toolKinds,
   isGround,
   placeObject,
+  setText,
   snapLines,
   stepFor,
   translateObject,
@@ -47,7 +51,12 @@ import {
 import { MAX_POLYGON_POINTS } from '../files'
 import { libraryItem } from '../library'
 import { useEditorStore } from '../store'
-import type { FurnitureObject, PlanObject, Point } from '../types'
+import type {
+  FurnitureObject,
+  PlanObject,
+  Point,
+  TextObject,
+} from '../types'
 
 /** 이 화면 거리(px) 안에서 누르고 떼면 드래그가 아니라 클릭이다. */
 const CLICK_SLOP = 4
@@ -94,6 +103,12 @@ type Gesture =
       grab: Point
       dragged: boolean
     }
+
+/** 열려 있는 글자 입력 칸. isNew면 아직 도면에 없는 글자다. */
+export interface TextEditing {
+  text: TextObject
+  isNew: boolean
+}
 
 export interface PolygonDraft {
   points: Point[]
@@ -150,7 +165,9 @@ function attachFor(excluded: string[]): Attach | undefined {
   const { objects, view, attachSnap } = useEditorStore.getState()
   if (!attachSnap) return undefined
   return {
-    targets: snapLines(objects.filter((o) => !excluded.includes(o.id))),
+    targets: snapLines(
+      objects.filter((o) => !excluded.includes(o.id)).map(boundsOf),
+    ),
     threshold: ATTACH_DISTANCE / view.scale,
   }
 }
@@ -219,11 +236,12 @@ function pressedJustPlaced(
     libraryItem(state.libraryItemId).area
   if (isGround(last) && !placingGround) return false
   const p = screenToDrawing(screen, state.view)
+  const box = boundsOf(last)
   return (
-    p.x >= last.x &&
-    p.x <= last.x + last.width &&
-    p.y >= last.y &&
-    p.y <= last.y + last.height
+    p.x >= box.x &&
+    p.x <= box.x + box.width &&
+    p.y >= box.y &&
+    p.y <= box.y + box.height
   )
 }
 
@@ -276,6 +294,11 @@ export function useCanvasInteraction(
   const pressRef = useRef<Point | null>(null)
   /** 직전 클릭이 그리기·선택 입력이었는지. 더블클릭 판정에 쓴다. */
   const tappedRef = useRef(false)
+  const [editing, editingRef, setEditing] = useLiveState<TextEditing | null>(
+    null,
+  )
+  /** 선택 도구에서 마지막으로 누른 객체. 글자의 더블클릭 판정에 쓴다. */
+  const pressedIdRef = useRef<string | null>(null)
 
   const toLocal = useCallback(
     (e: { clientX: number; clientY: number }): Point => {
@@ -291,6 +314,35 @@ export function useCanvasInteraction(
     // 더하지 못하면 그리던 점을 남겨 둔다.
     if (useEditorStore.getState().addObject(object)) setPolygon([])
   }, [polygonRef, setPolygon])
+
+  /**
+   * 글자 입력을 마친다. content가 null이면 취소다. 빈 내용으로는 글자를
+   * 만들지 않고, 고치던 글자는 그대로 둔다. 이력은 여기에서 한 건만 생긴다.
+   */
+  const finishText = useCallback(
+    (content: string | null) => {
+      const current = editingRef.current
+      if (!current) return
+      setEditing(null)
+      const next = content?.trimEnd()
+      if (!next?.trim()) return
+      const state = useEditorStore.getState()
+      if (current.isNew) {
+        const text = fitText(
+          { ...current.text, content: next },
+          state.project.canvas,
+        )
+        if (!state.addObject(text)) return
+        state.setTool('select')
+        state.select(text.id)
+      } else if (content !== current.text.content) {
+        state.editObject(current.text.id, (object, canvas) =>
+          setText(object, { content: next }, canvas),
+        )
+      }
+    },
+    [editingRef, setEditing],
+  )
 
   const addVertex = (screen: Point) => {
     const points = polygonRef.current
@@ -316,6 +368,7 @@ export function useCanvasInteraction(
   const handlePointerDown = (e: Konva.KonvaEventObject<PointerEvent>) => {
     if (gestureRef.current) return
     pressRef.current = null
+    pressedIdRef.current = null
     const { button, shiftKey } = e.evt
     if (button !== 0 && button !== 1) return
 
@@ -354,6 +407,7 @@ export function useCanvasInteraction(
       if (node && additive) {
         toggleSelect(node.id())
       } else if (node) {
+        pressedIdRef.current = node.id()
         // 속성 단은 누르고 있는 동안 바뀌지 않으므로 선택보다 먼저 알린다.
         useEditorStore.getState().setInteracting(true)
         // 이미 고른 것을 누르면 고른 것을 모두 함께 끈다.
@@ -404,6 +458,17 @@ export function useCanvasInteraction(
       if (!e.shiftKey && !e.ctrlKey && !e.metaKey) select(null)
       return
     }
+    if (tool === 'text') {
+      const point = screenToDrawing(screen, state.view)
+      const { width, height } = state.project.canvas
+      const inside =
+        point.x >= 0 && point.y >= 0 && point.x <= width && point.y <= height
+      if (inside && e.detail <= 1) {
+        select(null)
+        setEditing({ text: createText(point), isNew: true })
+      }
+      return
+    }
     const placer = placerFor(state)
     // 방금 놓은 물건을 누르면 배치하지 않고 그 물건을 선택한다.
     // 빠른 두 번째 클릭도 막히지 않도록 더블클릭 가드보다 먼저 본다.
@@ -445,7 +510,14 @@ export function useCanvasInteraction(
   }
 
   const handleDoubleClick = () => {
-    if (tappedRef.current && useEditorStore.getState().tool === 'polygon') {
+    const state = useEditorStore.getState()
+    if (state.tool === 'select') {
+      const target = state.objects.find((o) => o.id === pressedIdRef.current)
+      pressedIdRef.current = null
+      if (target?.type !== 'text') return
+      state.select(target.id)
+      setEditing({ text: target, isNew: false })
+    } else if (tappedRef.current && state.tool === 'polygon') {
       finishPolygon()
     }
   }
@@ -558,7 +630,8 @@ export function useCanvasInteraction(
     /** 캔버스에서 누른 우클릭은 바깥에서 떼도 메뉴를 막는다. */
     let pressedOnCanvas = false
     const onCanvas = (e: Event) =>
-      containerRef.current?.contains(e.target as Node) ?? false
+      !(e.target instanceof HTMLTextAreaElement) &&
+      (containerRef.current?.contains(e.target as Node) ?? false)
     const press = (e: PointerEvent) => {
       if (e.button === 2 && e.buttons & 2) pressedOnCanvas = onCanvas(e)
     }
@@ -583,6 +656,7 @@ export function useCanvasInteraction(
     // 다른 버튼을 누른 채의 우클릭은 pointerdown 없이 pointermove로 온다.
     const rightPress = (e: PointerEvent) => {
       if (e.button !== 2 || !(e.buttons & 2)) return
+      if (e.target instanceof HTMLTextAreaElement) return
       if (!containerRef.current?.contains(e.target as Node)) return
       const current = gestureRef.current
       const state = useEditorStore.getState()
@@ -857,7 +931,11 @@ export function useCanvasInteraction(
     store.attachSnap
       ? alignedLines(
           moving,
-          snapLines(store.objects.filter((o) => !excluded.includes(o.id))),
+          snapLines(
+            store.objects
+              .filter((o) => !excluded.includes(o.id))
+              .map(boundsOf),
+          ),
         )
       : null
   let guides: SnapLines | null = null
@@ -884,6 +962,7 @@ export function useCanvasInteraction(
   }
 
   let cursor = tool === 'select' ? '' : 'cursor-crosshair'
+  if (tool === 'text') cursor = 'cursor-text'
   if (spaceDown) cursor = 'cursor-grab'
   if (gesture?.kind === 'pan') cursor = 'cursor-grabbing'
   if (movePreview) cursor = 'cursor-move'
@@ -916,5 +995,7 @@ export function useCanvasInteraction(
     selectionBox,
     guides,
     hoveredId,
+    editing,
+    finishText,
   }
 }

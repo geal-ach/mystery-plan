@@ -9,8 +9,9 @@ import {
   fileName,
   GRID_RANGE,
 } from './files'
+import { loadTextFont } from './text'
 import { COLORS } from './theme'
-import type { Project } from './types'
+import type { PlanObject, Project } from './types'
 
 export interface ExportOptions {
   /** 배경을 칠하지 않는다. 이때 격자도 넣지 않는다. */
@@ -73,15 +74,25 @@ function render(
   return image
 }
 
+/** 글자의 글꼴이 실리고 화면이 그 글꼴로 다시 그려질 때까지 기다린다. */
+async function fontsReady(objects: PlanObject[]) {
+  const texts = objects.filter((object) => object.type === 'text')
+  if (!texts.length) return
+  await Promise.all(texts.map(loadTextFont))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+}
+
 /** 내려받았으면 null, 아니면 사용자에게 알릴 말이다. */
 export async function downloadImage(
   project: Project,
+  objects: PlanObject[],
   options: ExportOptions,
 ): Promise<string | null> {
   const drawsGrid = options.grid && !options.transparent
   if (drawsGrid && !(gridLineCount(project) <= MAX_GRID_LINES)) {
     return '격자선이 너무 많아 내보낼 수 없습니다. 격자를 끄고 내보내세요.'
   }
+  await fontsReady(objects)
   const image = render(project, options)
   const blob = await new Promise<Blob | null>((resolve) =>
     image.toBlob(resolve, 'image/png'),

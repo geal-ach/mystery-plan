@@ -1,15 +1,23 @@
 import type Konva from 'konva'
-import type { ReactNode } from 'react'
-import { Circle, Ellipse, Group, Line, Rect, Shape } from 'react-konva'
+import { useEffect, type ReactNode } from 'react'
+import { Circle, Ellipse, Group, Line, Rect, Shape, Text } from 'react-konva'
 import { libraryItem } from '../library'
-import { isVertical, wallGaps } from '../objects'
+import { boundsOf, isVertical, wallGaps } from '../objects'
 import { SYMBOLS, type SymbolPart } from '../symbols'
+import {
+  fontFamily,
+  LINE_HEIGHT,
+  loadTextFont,
+  textSize,
+  useFontVersion,
+} from '../text'
 import { COLORS, DETAIL_WIDTH, OUTLINE_WIDTH } from '../theme'
 import type {
   DoorObject,
   FurnitureObject,
   PlanObject,
   Point,
+  TextObject,
   WallObject,
   WindowObject,
 } from '../types'
@@ -492,6 +500,44 @@ function WindowShape({
   )
 }
 
+/** 글자. 영역의 중심을 축으로 돌린다. 영역 전체를 눌러 고를 수 있다. */
+function TextShape({ text }: { text: TextObject }) {
+  const fontVersion = useFontVersion()
+  const { width, height } = textSize(text)
+  const box = boundsOf(text)
+
+  // 이 글에 필요한 글꼴 조각을 부른다. 실리면 fontVersion이 바뀐다.
+  useEffect(() => {
+    void loadTextFont(text)
+  }, [text])
+
+  return (
+    <Group
+      x={text.x + box.width / 2}
+      y={text.y + box.height / 2}
+      offsetX={width / 2}
+      offsetY={height / 2}
+      rotation={text.rotation}
+    >
+      {/* Konva는 속성이 바뀔 때만 글자 폭을 다시 재므로 새로 만든다. */}
+      <Text
+        key={fontVersion}
+        text={text.content}
+        fontFamily={fontFamily(text.font)}
+        fontSize={text.fontSize}
+        fontStyle={
+          `${text.italic ? 'italic ' : ''}${text.bold ? 'bold' : ''}`.trim() ||
+          'normal'
+        }
+        textDecoration={text.underline ? 'underline' : ''}
+        align={text.align}
+        lineHeight={LINE_HEIGHT}
+        fill={text.color ?? COLORS.line}
+      />
+    </Group>
+  )
+}
+
 interface ObjectShapeProps {
   object: PlanObject
   scale: number
@@ -533,5 +579,7 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
       return <WindowShape window={object} hitWidth={hitWidth} />
     case 'furniture':
       return <FurnitureShape furniture={object} />
+    case 'text':
+      return <TextShape text={object} />
   }
 }
