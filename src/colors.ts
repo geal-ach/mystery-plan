@@ -2,6 +2,7 @@
  * 색과 투명도. 색은 '#RRGGBB' 문자열, 투명도는 0~100(100이 불투명)이다.
  * 객체의 색 자리마다 색 값과 투명도 값을 따로 둔다.
  */
+import { SIGHT_OPACITY } from './sight'
 import type { PlanObject } from './types'
 
 export type ColorSlot = 'stroke' | 'fill' | 'text' | 'background' | 'border'
@@ -21,16 +22,22 @@ export interface Paint {
   opacity: number
 }
 
+/** 값이 없을 때의 투명도. 시야 범위의 채움만 옅다. */
+const defaultOpacity = (object: PlanObject, slot: ColorSlot) =>
+  object.type === 'sight' && slot === 'text' ? SIGHT_OPACITY : 100
+
 export function readPaint(object: PlanObject, slot: ColorSlot): Paint {
   const [colorKey, opacityKey] = KEYS[slot]
   const values = object as unknown as Record<string, unknown>
   return {
     color: values[colorKey] as string | undefined,
-    opacity: (values[opacityKey] as number | undefined) ?? 100,
+    opacity:
+      (values[opacityKey] as number | undefined) ??
+      defaultOpacity(object, slot),
   }
 }
 
-/** 색과 투명도를 바꾼 객체. 불투명(100)은 값을 두지 않는다. */
+/** 색과 투명도를 바꾼 객체. 기본 투명도는 값을 두지 않는다. */
 export function withPaint(
   object: PlanObject,
   slot: ColorSlot,
@@ -38,7 +45,8 @@ export function withPaint(
 ): PlanObject {
   const [colorKey, opacityKey] = KEYS[slot]
   // 상자의 배경 투명도는 전부터 늘 저장하던 값이라 100도 남긴다.
-  const keep = slot === 'background' || opacity < 100
+  const keep =
+    slot === 'background' || opacity !== defaultOpacity(object, slot)
   return {
     ...object,
     [colorKey]: color,

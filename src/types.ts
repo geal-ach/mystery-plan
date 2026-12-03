@@ -13,6 +13,7 @@ export type ObjectType =
   | 'marker'
   | 'footpath'
   | 'route'
+  | 'sight'
 
 /** 'object'는 라이브러리에서 고른 물건을 놓는 도구다. */
 export type Tool =
@@ -36,6 +37,8 @@ export type Tool =
   | 'footpath'
   /** 이동 경로 */
   | 'route'
+  /** 시야 범위 */
+  | 'sight'
   | 'object'
 
 /** 객체를 놓을 방향(도, 시계 방향) */
@@ -44,6 +47,8 @@ export type PlacementDirection = 0 | 90 | 180 | 270
 /** 놓기 전에 정하는 값. 이미 놓인 객체의 편집과는 무관하다. */
 export interface Placement {
   direction: PlacementDirection
+  /** 시야 범위를 놓을 방향(도, 15도 단위) */
+  sightDirection: number
   /** 좌우가 비대칭인 객체를 뒤집어 놓는다. */
   flipped: boolean
   /** 현재 스냅 간격(px). 스냅이 꺼져 있으면 null이다. */
@@ -127,6 +132,21 @@ export interface RouteObject extends PointsObject<'route'> {
   /** 끝에만이면 두지 않는다. */
   arrows?: 'each' | 'none'
   color?: string
+  colorOpacity?: number
+  hidden?: true
+}
+
+/**
+ * 카메라나 인물이 보는 부채꼴. x, y는 바라보는 위치이고 크기는 갖지 않는다.
+ * rotation은 보는 방향(위가 0, 시계 방향, 0~359)이다.
+ */
+export interface SightObject extends ObjectCore<'sight'> {
+  /** 시야각(도). 기본값이면 두지 않는다. */
+  angle?: number
+  /** 보는 거리(도면 px). 기본값이면 두지 않는다. */
+  distance?: number
+  color?: string
+  /** 채움 투명도. 기본 20이면 두지 않는다. */
   colorOpacity?: number
   hidden?: true
 }
@@ -293,6 +313,7 @@ export type PlanObject =
   | MarkerObject
   | FootpathObject
   | RouteObject
+  | SightObject
 
 export interface Size {
   width: number

@@ -17,6 +17,7 @@ import {
   translateObject,
 } from './objects'
 import { numberCopies } from './markers'
+import { SIGHT_TURN } from './sight'
 import type {
   DocumentSnapshot,
   PlacementDirection,
@@ -48,6 +49,7 @@ const NEXT_SNAP: Record<SnapMode, SnapMode> = {
 
 /** 도구나 놓을 물건을 바꿨을 때의 배치 값 */
 const NEW_PLACEMENT = {
+  sightDirection: 0,
   placementDirection: 0,
   placementFlipped: false,
   placementKind: 0,
@@ -64,6 +66,8 @@ interface EditorState extends DocumentSnapshot {
   /** 다른 객체의 변·중앙선에 달라붙는 스냅 */
   attachSnap: boolean
   placementDirection: PlacementDirection
+  /** 시야 범위를 놓을 방향. R키로 15도씩 돈다. */
+  sightDirection: number
   placementFlipped: boolean
   /** 문·창문 종류 번호 */
   placementKind: number
@@ -184,6 +188,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   gridVisible: true,
   snapMode: 'full',
   attachSnap: true,
+  sightDirection: 0,
   placementDirection: 0,
   placementFlipped: false,
   placementKind: 0,
@@ -417,10 +422,14 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set((state) => ({ attachSnap: !state.attachSnap })),
 
   rotatePlacement: () =>
-    set((state) => ({
-      placementDirection: ((state.placementDirection + 90) %
-        360) as PlacementDirection,
-    })),
+    set((state) =>
+      state.tool === 'sight'
+        ? { sightDirection: (state.sightDirection + SIGHT_TURN) % 360 }
+        : {
+            placementDirection: ((state.placementDirection + 90) %
+              360) as PlacementDirection,
+          },
+    ),
 
   togglePlacementFlip: () =>
     set((state) => ({ placementFlipped: !state.placementFlipped })),

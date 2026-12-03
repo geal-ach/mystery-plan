@@ -1,6 +1,7 @@
 import type Konva from 'konva'
 import { useEffect, type ReactNode } from 'react'
 import {
+  Wedge,
   Circle,
   Ellipse,
   Group,
@@ -21,6 +22,15 @@ import {
   routeWidth,
   START_RADIUS,
 } from '../route'
+import {
+  pointToward,
+  sightAngle,
+  sightDistance,
+  sightLabel,
+  SIGHT_CENTER_RADIUS,
+  SIGHT_OPACITY,
+  SIGHT_TICK,
+} from '../sight'
 import { libraryItem } from '../library'
 import {
   BODY_SHAPES,
@@ -53,6 +63,7 @@ import type {
   EvidenceMarkerObject,
   FootpathObject,
   RouteObject,
+  SightObject,
   FootprintMarkerObject,
   FurnitureObject,
   MarkerObject,
@@ -994,6 +1005,67 @@ function RouteShape({ route, scale }: { route: RouteObject; scale: number }) {
   )
 }
 
+/**
+ * 시야 범위: 부채꼴, 방향 눈금, 중심 원, 이름표. 투명도는 채움에만 입힌다.
+ * 중심 원은 부채꼴 밖으로 반쯤 나와 있어 화면에서 눌리는 폭을 넓힌다.
+ */
+function SightShape({ sight, scale }: { sight: SightObject; scale: number }) {
+  // 늦게 실린 글꼴은 이름표의 폭이 다르다.
+  useFontVersion()
+  const base = sight.color ?? COLORS.line
+  const color = paintColor(base, 100)
+  const angle = sightAngle(sight)
+  const label = sight.name
+    ? sightLabel(sight, routeLabelFont(sight.name))
+    : null
+  const tip = pointToward(sight, sight.rotation, SIGHT_TICK)
+
+  return (
+    <>
+      <Wedge
+        name="sight-fan"
+        x={sight.x}
+        y={sight.y}
+        radius={sightDistance(sight)}
+        angle={angle}
+        rotation={sight.rotation - 90 - angle / 2}
+        fill={paintColor(base, sight.colorOpacity ?? SIGHT_OPACITY)}
+        stroke={color}
+        strokeWidth={DETAIL_WIDTH}
+      />
+      <Line
+        name="sight-tick"
+        points={[sight.x, sight.y, tip.x, tip.y]}
+        stroke={color}
+        strokeWidth={OUTLINE_WIDTH}
+        listening={false}
+      />
+      <Circle
+        name="sight-center"
+        x={sight.x}
+        y={sight.y}
+        radius={SIGHT_CENTER_RADIUS}
+        fill={color}
+        hitStrokeWidth={MIN_HIT_WIDTH / scale}
+      />
+      {label && (
+        <Text
+          name="sight-label"
+          x={label.x}
+          y={label.y}
+          text={label.text}
+          fontFamily={fontFamily('suit')}
+          fontSize={routeLabelFont(label.text).fontSize}
+          fontStyle="bold"
+          lineHeight={LINE_HEIGHT}
+          wrap="none"
+          fill={color}
+        />
+      )}
+    </>
+  )
+}
+
 interface ObjectShapeProps {
   object: PlanObject
   scale: number
@@ -1043,5 +1115,7 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
       return <FootpathShape path={object} />
     case 'route':
       return <RouteShape route={object} scale={scale} />
+    case 'sight':
+      return <SightShape sight={object} scale={scale} />
   }
 }

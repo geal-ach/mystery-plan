@@ -64,6 +64,7 @@ import {
   turnMarker,
   turnPath,
 } from '../objects'
+import { sightContains } from '../sight'
 import { MAX_POLYGON_POINTS } from '../files'
 import { libraryItem } from '../library'
 import {
@@ -262,6 +263,7 @@ function placedAt(screen: Point, id?: string): PlanObject | null {
     inputPointAt(screen),
     {
       direction: state.placementDirection,
+      sightDirection: state.sightDirection,
       flipped: state.placementFlipped,
       kind: state.placementKind,
       step: stepFor(snapMode, project.gridSize, libraryItemId),
@@ -315,6 +317,8 @@ function pressedJustPlaced(
     libraryItem(state.libraryItemId).area
   if (isGround(last) && !placingGround) return false
   const p = screenToDrawing(screen, state.view)
+  // 시야의 영역 상자는 넓으므로 부채꼴 위만 센다.
+  if (last.type === 'sight') return sightContains(last, p)
   const box = boundsOf(last)
   return (
     p.x >= box.x &&
@@ -390,6 +394,10 @@ function rotatedAt(
     const step = snap ? SNAP_ANGLE : 1
     const turned = angleOf(now) - angleOf(gesture.grab)
     return turnPath(object, Math.round(turned / step) * step, project.canvas)
+  }
+  if (object?.type === 'sight') {
+    const center = { x: object.x, y: object.y, width: 0, height: 0 }
+    return { ...object, rotation: angleAt(center, now, snap) }
   }
   if (object?.type !== 'marker' || !turnsFreely(object)) return null
   return turnMarker(object, angleAt(object, now, snap), project.canvas)

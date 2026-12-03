@@ -23,6 +23,7 @@ import { BODY_SIZE, DEFAULT_BODY_POSE, EVIDENCE_SIZE } from './markerShapes'
 import { BLOOD_SIZE } from './traceShapes'
 import { footpathReach } from './footpath'
 import { routeReach } from './route'
+import { sightBounds, SIGHT_TURN } from './sight'
 import {
   MARKER_KINDS,
   DEFAULT_FOOTPRINT,
@@ -38,6 +39,7 @@ import type {
   FootpathObject,
   PathObject,
   RouteObject,
+  SightObject,
   FreeTextObject,
   FurnitureObject,
   MarkerObject,
@@ -138,6 +140,7 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
   marker: '마커',
   footpath: '발자국 경로',
   route: '이동 경로',
+  sight: '시야 범위',
 }
 
 /** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
@@ -355,6 +358,7 @@ export function createTextBox(
 /** 객체가 차지하는 영역. 자유 글자는 지금 내용과 글꼴로 계산한다. */
 export function boundsOf(object: PlanObject): Box {
   if (object.type === 'marker') return markerBounds(object)
+  if (object.type === 'sight') return sightBounds(object)
   if (!isFreeText(object)) return object
   return {
     x: object.x,
@@ -574,7 +578,17 @@ export interface Placer {
   kinds: string[]
 }
 
+/** 시야 범위. 놓는 지점이 바라보는 위치다. */
+export function createSight(
+  at: Point,
+  { sightDirection }: Placement,
+  id: string = newId(),
+): SightObject {
+  return { id, type: 'sight', x: at.x, y: at.y, rotation: sightDirection }
+}
+
 const TOOL_PLACERS: Partial<Record<Tool, Placer>> = {
+  sight: { create: createSight, flippable: false, kinds: [] },
   door: {
     create: createDoor,
     flippable: true,
@@ -661,6 +675,10 @@ export const drawOrder = (objects: PlanObject[]): PlanObject[] => [
  * 창문은 배치할 때처럼 긴 방향의 가운데 선을 기준으로 한다.
  */
 export function moveBounds(object: PlanObject): Box {
+  // 시야는 바라보는 위치만 도면 안에 남기면 되고 부채꼴은 나갈 수 있다.
+  if (object.type === 'sight') {
+    return { x: object.x, y: object.y, width: 0, height: 0 }
+  }
   if (object.type !== 'window') return boundsOf(object)
   if (isVertical(object.rotation)) {
     return { ...object, x: object.x + object.width / 2, width: 0 }
@@ -759,6 +777,12 @@ export function rotateObject(
   canvas: Size,
 ): PlanObject | null {
   if (isPath(object)) return turnPath(object, 90, canvas)
+  if (object.type === 'sight') {
+    return {
+      ...object,
+      rotation: normalizeAngle(object.rotation + SIGHT_TURN),
+    }
+  }
   if (!isTurnable(object)) return null
   if (object.type === 'marker') {
     return turnMarker(object, object.rotation + 90, canvas)
@@ -837,6 +861,7 @@ export const canSetSize = (object: PlanObject, side: 'width' | 'height') =>
   // 경로의 크기는 점으로만 바꾼다. 폭이 0인 축은 늘릴 비율이 없다.
   object.type !== 'door' &&
   !isPath(object) &&
+  object.type !== 'sight' &&
   !isFreeText(object) &&
   object[side] > 0
 
@@ -953,7 +978,8 @@ export const hasLineWidth = (object: PlanObject) =>
   object.type !== 'wall' &&
   object.type !== 'text' &&
   object.type !== 'marker' &&
-  object.type !== 'footpath'
+  object.type !== 'footpath' &&
+  object.type !== 'sight'
 
 export function setLineWidth(
   object: PlanObject,
@@ -977,6 +1003,7 @@ export function isFillable(object: PlanObject): boolean {
     case 'marker':
     case 'footpath':
     case 'route':
+    case 'sight':
       return false
     case 'door':
       return object.kind === 'sliding'

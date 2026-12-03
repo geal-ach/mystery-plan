@@ -181,8 +181,8 @@ export const listedMarkers = (objects: PlanObject[]): NumberedMarkerObject[] =>
     )
 
 /** 회전 손잡이를 at까지 끌었을 때의 각도. 손잡이는 머리 쪽(0도에서 위)이다. */
-export function angleAt(marker: MarkerObject, at: Point, snap: boolean) {
-  const center = centerOf(marker)
+export function angleAt(body: Box, at: Point, snap: boolean) {
+  const center = centerOf(body)
   const angle =
     (Math.atan2(at.y - center.y, at.x - center.x) * 180) / Math.PI + 90
   const step = snap ? SNAP_ANGLE : 1

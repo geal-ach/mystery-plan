@@ -16,6 +16,7 @@ import {
 } from '../objects'
 import { turnsFreely } from '../markers'
 import { useEditorStore } from '../store'
+import { sightDistance } from '../sight'
 import { useFontVersion } from '../text'
 import { COLORS } from '../theme'
 import type {
@@ -344,7 +345,10 @@ export function ObjectsLayer({
       {drawOrder(objects).map((object) => {
         // 숨긴 마커와 경로는 흐리게 보이고 고를 수 있지만 내보내지 않는다.
         const hidden =
-          (object.type === 'marker' || isPath(object)) && object.hidden
+          (object.type === 'marker' ||
+            object.type === 'sight' ||
+            isPath(object)) &&
+          object.hidden
         return (
           <Group
             key={object.id}
@@ -408,6 +412,16 @@ export function ObjectsLayer({
             scale={scale}
           />
         ))}
+      {/* 시야의 회전 손잡이는 보는 쪽 호 바깥에 둔다. */}
+      {tool === 'select' && only?.type === 'sight' && (
+        <Group
+          x={only.x + offsetOf(only.id).x}
+          y={only.y + offsetOf(only.id).y}
+          rotation={only.rotation}
+        >
+          <RotateKnob x={0} top={-sightDistance(only)} scale={scale} />
+        </Group>
+      )}
       {tool === 'select' && only && isPath(only) && (
         <Group x={offsetOf(only.id).x} y={offsetOf(only.id).y}>
           <RotateKnob

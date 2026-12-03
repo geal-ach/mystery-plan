@@ -39,6 +39,14 @@ import { BLOOD_COLOR, BLOOD_PATTERNS, FOOTPRINT_STYLES } from '../traceShapes'
 import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from '../footpath'
 import { clamp } from '../geometry'
 import {
+  DEFAULT_SIGHT_ANGLE,
+  DEFAULT_SIGHT_DISTANCE,
+  sightAngle,
+  sightDistance,
+  SIGHT_ANGLE_RANGE,
+  SIGHT_DISTANCE_RANGE,
+} from '../sight'
+import {
   type AlignKind,
   canSetSize,
   hasLineWidth,
@@ -67,6 +75,7 @@ import type {
   BodyMarkerObject,
   FootpathObject,
   RouteObject,
+  SightObject,
   FootprintMarkerObject,
   MarkerKind,
   MarkerObject,
@@ -713,25 +722,29 @@ function MarkerFields({
 }
 
 /**
- * 발 간격. 숫자는 확정할 때, 슬라이더는 놓을 때 적용한다. 끄는 동안에는
- * 도면에만 보여 한 번 끌기가 이력 한 건이다.
+ * 숫자 칸과 슬라이더. 숫자는 확정할 때, 슬라이더는 놓을 때 적용한다. 끄는
+ * 동안에는 도면에만 보여 한 번 끌기가 이력 한 건이다.
  */
-function StepGapFields({ path }: { path: FootpathObject }) {
+function RangeFields<T extends PlanObject>({
+  label,
+  object,
+  value,
+  range: { min, max },
+  withValue,
+}: {
+  label: string
+  object: T
+  value: number
+  range: { min: number; max: number }
+  withValue: (target: T, value: number) => T
+}) {
   const editObject = useEditorStore((s) => s.editObject)
   const setObjectPreview = useEditorStore((s) => s.setObjectPreview)
   const [draft, setDraft] = useState<number | null>(null)
-  const value = path.stepGap ?? DEFAULT_STEP_GAP
-  const { min, max } = STEP_GAP_RANGE
 
-  const withGap = (target: FootpathObject, gap: number): FootpathObject => ({
-    ...target,
-    stepGap: gap === DEFAULT_STEP_GAP ? undefined : gap,
-  })
-  const apply = (gap: number) =>
-    editObject(path.id, (o) =>
-      o.type === 'footpath'
-        ? withGap(o, clamp(Math.round(gap), min, max))
-        : null,
+  const apply = (next: number) =>
+    editObject(object.id, (o) =>
+      withValue(o as T, clamp(Math.round(next), min, max)),
     )
   const finish = () => {
     if (draft === null) return
@@ -743,24 +756,24 @@ function StepGapFields({ path }: { path: FootpathObject }) {
   useEffect(() => () => setObjectPreview(null), [setObjectPreview])
 
   return (
-    <div className="flex flex-col gap-1" role="group" aria-label="발 간격">
+    <div className="flex flex-col gap-1" role="group" aria-label={label}>
       <NumberField
-        label="발 간격"
+        label={label}
         longLabel
         value={draft ?? value}
         onCommit={apply}
       />
       <input
         type="range"
-        aria-label="발 간격 슬라이더"
+        aria-label={`${label} 슬라이더`}
         className="w-full cursor-pointer accent-accent"
         min={min}
         max={max}
         value={draft ?? value}
         onChange={(e) => {
-          const gap = Number(e.target.value)
-          setDraft(gap)
-          setObjectPreview(withGap(path, gap))
+          const next = Number(e.target.value)
+          setDraft(next)
+          setObjectPreview(withValue(object, next))
         }}
         // 포커스가 남으면 입력 칸의 키로 보아 Ctrl+Z가 도면에 닿지 않는다.
         onPointerUp={(e) => {
@@ -771,6 +784,85 @@ function StepGapFields({ path }: { path: FootpathObject }) {
         onBlur={finish}
       />
     </div>
+  )
+}
+
+const withStepGap = (path: FootpathObject, gap: number): FootpathObject => ({
+  ...path,
+  stepGap: gap === DEFAULT_STEP_GAP ? undefined : gap,
+})
+const withSightAngle = (sight: SightObject, angle: number): SightObject => ({
+  ...sight,
+  angle: angle === DEFAULT_SIGHT_ANGLE ? undefined : angle,
+})
+const withSightDistance = (
+  sight: SightObject,
+  distance: number,
+): SightObject => ({
+  ...sight,
+  distance: distance === DEFAULT_SIGHT_DISTANCE ? undefined : distance,
+})
+
+/** 시야 범위의 속성. 번호·설명과 위치·크기 칸은 두지 않는다. */
+function SightFields({ sight }: { sight: SightObject }) {
+  const editObject = useEditorStore((s) => s.editObject)
+  const change = (patch: Partial<SightObject>) =>
+    editObject(sight.id, (o) =>
+      o.type === 'sight' ? { ...o, ...patch } : null,
+    )
+
+  return (
+    <>
+      <Section>
+        {/* 이름이 곧 도면의 이름표라, 없으면 빈 칸이다. */}
+        <Field
+          label="이름"
+          value={sight.name ?? ''}
+          onCommit={(name) => change({ name: name.trim() || undefined })}
+        />
+        <RangeFields
+          label="시야각"
+          object={sight}
+          value={sightAngle(sight)}
+          range={SIGHT_ANGLE_RANGE}
+          withValue={withSightAngle}
+        />
+        <RangeFields
+          label="거리"
+          object={sight}
+          value={sightDistance(sight)}
+          range={SIGHT_DISTANCE_RANGE}
+          withValue={withSightDistance}
+        />
+        <NumberField
+          label="방향"
+          longLabel
+          value={sight.rotation}
+          onCommit={(angle) => change({ rotation: normalizeAngle(angle) })}
+        />
+        <Button
+          aria-pressed={sight.hidden === true}
+          onClick={() => change({ hidden: sight.hidden ? undefined : true })}
+        >
+          <EyeOff aria-hidden="true" />
+          숨김
+        </Button>
+      </Section>
+      <Section>
+        <ColorPicker
+          label="색상"
+          object={sight}
+          slot="text"
+          onPick={(color) => change({ color })}
+        />
+      </Section>
+      <Section>
+        <OrderButtons id={sight.id} />
+      </Section>
+      <Section>
+        <DeleteButton ids={[sight.id]} />
+      </Section>
+    </>
   )
 }
 
@@ -805,7 +897,13 @@ function FootpathFields({ path }: { path: FootpathObject }) {
             ))}
           </div>
         </div>
-        <StepGapFields path={path} />
+        <RangeFields
+          label="발 간격"
+          object={path}
+          value={path.stepGap ?? DEFAULT_STEP_GAP}
+          range={STEP_GAP_RANGE}
+          withValue={withStepGap}
+        />
         <div className="grid grid-cols-2 gap-1" role="group" aria-label="시작 발">
           {START_FEET.map(({ foot, name }) => (
             <Button
@@ -945,6 +1043,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
 
   if (object.type === 'footpath') return <FootpathFields path={object} />
   if (object.type === 'route') return <RouteFields route={object} />
+  if (object.type === 'sight') return <SightFields sight={object} />
 
   return (
     <>

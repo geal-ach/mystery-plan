@@ -93,8 +93,8 @@ function render(
 async function fontsReady(objects: PlanObject[]) {
   const texts = objects.flatMap<Parameters<typeof loadTextFont>[0]>((object) => {
     if (object.type === 'text') return [object]
-    // 이동 경로의 이름표도 글자다.
-    return object.type === 'route' && object.name
+    // 이동 경로와 시야 범위의 이름표도 글자다.
+    return (object.type === 'route' || object.type === 'sight') && object.name
       ? [routeLabelFont(object.name)]
       : []
   })

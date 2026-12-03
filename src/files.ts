@@ -4,6 +4,13 @@
  */
 import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from './footpath'
 import { boundingBox } from './geometry'
+import {
+  DEFAULT_SIGHT_ANGLE,
+  DEFAULT_SIGHT_DISTANCE,
+  SIGHT_ANGLE_RANGE,
+  SIGHT_DISTANCE_RANGE,
+  SIGHT_OPACITY,
+} from './sight'
 import { LIBRARY } from './library'
 import { BODY_POSES, DEFAULT_BODY_POSE } from './markerShapes'
 import { BLOOD_PATTERNS } from './traceShapes'
@@ -44,6 +51,7 @@ import type {
   BloodMarkerObject,
   FootpathObject,
   RouteObject,
+  SightObject,
   FootprintMarkerObject,
   MarkerObject,
   PlanObject,
@@ -72,7 +80,17 @@ const round = (_key: string, value: unknown) =>
 
 export const serialize = ({ project, objects }: DocumentSnapshot) =>
   JSON.stringify(
-    { format: FORMAT, version: VERSION, project, objects },
+    {
+      format: FORMAT,
+      version: VERSION,
+      project,
+      // 시야 범위는 위를 보는 방향(0)을 적지 않는다.
+      objects: objects.map((o) =>
+        o.type === 'sight' && o.rotation === 0
+          ? { ...o, rotation: undefined }
+          : o,
+      ),
+    },
     round,
     2,
   )
@@ -102,7 +120,7 @@ const isPoints = (value: unknown, min: number, max = Infinity) =>
 
 /** 글자를 뺀 객체 종류마다 더 있어야 하는 값. 글자는 readText가 읽는다. */
 const EXTRA: Record<
-  Exclude<PlanObject['type'], 'text'>,
+  Exclude<PlanObject['type'], 'text' | 'sight'>,
   (o: Data) => boolean
 > = {
   rect: () => true,
@@ -151,6 +169,47 @@ const isObject = (o: unknown) =>
   [o.name, o.strokeColor, o.fillColor].every(isOptionalText) &&
   Object.hasOwn(EXTRA, String(o.type)) &&
   EXTRA[o.type as keyof typeof EXTRA](o)
+
+/** 시야 범위는 크기가 없고 방향이 빠질 수 있어 따로 본다. */
+const isSight = (o: unknown) =>
+  isData(o) &&
+  o.type === 'sight' &&
+  isText(o.id) &&
+  [o.x, o.y].every(isCoordinate) &&
+  (o.rotation === undefined || isCoordinate(o.rotation)) &&
+  isOptionalText(o.name)
+
+/** 파일의 시야 범위. 빠지거나 잘못된 설정은 기본값으로 둔다. */
+function readSight(sight: SightObject): SightObject {
+  const setting = (
+    value: unknown,
+    { min, max }: { min: number; max: number },
+    fallback: number,
+  ) => {
+    if (!isNumber(value)) return undefined
+    const next = Math.min(max, Math.max(min, Math.round(value)))
+    return next === fallback ? undefined : next
+  }
+  const opacity = isNumber(sight.colorOpacity)
+    ? Math.min(100, Math.max(0, sight.colorOpacity))
+    : SIGHT_OPACITY
+  return {
+    ...sight,
+    name: sight.name?.trim() || undefined,
+    rotation: normalizeAngle(sight.rotation ?? 0),
+    angle: setting(sight.angle, SIGHT_ANGLE_RANGE, DEFAULT_SIGHT_ANGLE),
+    distance: setting(
+      sight.distance,
+      SIGHT_DISTANCE_RANGE,
+      DEFAULT_SIGHT_DISTANCE,
+    ),
+    color: /^#[0-9a-f]{6}$/i.test(String(sight.color))
+      ? sight.color
+      : undefined,
+    colorOpacity: opacity === SIGHT_OPACITY ? undefined : opacity,
+    hidden: sight.hidden === true ? true : undefined,
+  }
+}
 
 /** 글자로 보여 줄 것이 없는 글자 객체에 넣는 내용 */
 const EMPTY_TEXT = '텍스트'
@@ -438,7 +497,9 @@ export function parseDocument(text: string): DocumentSnapshot | null {
   const { project, objects } = data
   if (!isProject(project) || !Array.isArray(objects)) return null
   if (objects.length > MAX_OBJECTS) return null
-  if (!objects.every((o) => isTextData(o) || isObject(o))) return null
+  if (!objects.every((o) => isTextData(o) || isSight(o) || isObject(o))) {
+    return null
+  }
   // 글자의 id가 다른 객체와 겹치면 글자 쪽에 새 id를 붙인다.
   const used = new Set<unknown>(
     objects.filter((o) => !isTextData(o)).map((o) => (o as PlanObject).id),
@@ -451,6 +512,7 @@ export function parseDocument(text: string): DocumentSnapshot | null {
     if (o.type === 'marker') list[i] = readMarker(o, list)
     if (o.type === 'footpath') list[i] = readFootpath(o)
     if (o.type === 'route') list[i] = readRoute(o)
+    if (o.type === 'sight') list[i] = readSight(o)
   })
   if (new Set(list.map((o) => o.id)).size !== list.length) return null
   return { project: project as Project, objects: list }

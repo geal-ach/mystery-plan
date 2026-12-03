@@ -19,6 +19,7 @@ import type { Tool } from '../types'
 import { Button } from './Button'
 import { Library } from './Library'
 import { MARKER_ICONS } from './MarkerIcons'
+import { SightIcon } from './SightIcon'
 import { Panel } from './Panel'
 
 /** tooltip은 마우스를 올렸을 때만 보이는 단축키 안내다. */
@@ -112,6 +113,15 @@ export function ToolPanel() {
               {label}
             </Button>
           ))}
+          <Button
+            size="tool"
+            title="시야 범위 · R 방향 전환"
+            aria-pressed={current === 'sight'}
+            onClick={() => setTool('sight')}
+          >
+            <SightIcon />
+            시야 범위
+          </Button>
         </div>
       </div>
       <div className="flex flex-col gap-2 border-t border-edge pt-2">
