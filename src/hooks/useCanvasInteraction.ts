@@ -36,11 +36,13 @@ import {
 import {
   attachBox,
   boundsOf,
+  createFootpath,
   createPolygon,
   createRect,
   createText,
   createTextBox,
   createWall,
+  edgeCount,
   fitText,
   groupMoveDelta,
   hasVertices,
@@ -58,6 +60,7 @@ import {
   stepFor,
   translateObject,
   turnMarker,
+  turnPath,
 } from '../objects'
 import { MAX_POLYGON_POINTS } from '../files'
 import { libraryItem } from '../library'
@@ -65,6 +68,7 @@ import {
   angleAt,
   nextMarkerNumber,
   resizeMarker,
+  SNAP_ANGLE,
   turnsFreely,
 } from '../markers'
 import { useEditorStore } from '../store'
@@ -120,8 +124,15 @@ type Gesture =
       grab: Point
       dragged: boolean
     }
-  /** 마커의 회전 손잡이를 끄는 중 */
-  | { kind: 'rotate'; id: string; origin: Point; dragged: boolean }
+  /** 마커나 발자국 경로의 회전 손잡이를 끄는 중 */
+  | {
+      kind: 'rotate'
+      id: string
+      origin: Point
+      /** 누른 지점의 도면 좌표 */
+      grab: Point
+      dragged: boolean
+    }
   /** 벽·다각형의 꼭짓점을 누르고 있는 중 */
   | {
       kind: 'vertex'
@@ -141,7 +152,13 @@ export interface TextEditing {
   isNew: boolean
 }
 
-export interface PolygonDraft {
+/** 점을 찍어 그리는 도구 */
+type PathTool = 'polygon' | 'footpath'
+const isPathTool = (tool: Tool): tool is PathTool =>
+  tool === 'polygon' || tool === 'footpath'
+
+export interface PathDraft {
+  tool: PathTool
   points: Point[]
   cursor: Point | null
 }
@@ -200,6 +217,17 @@ function inputPointAt(screen: Point): Point {
     project.canvas,
     // 라이브러리 물건과 마커는 놓을 때 스냅하므로 지점은 제한만 한다.
     snapsOnPlace(tool) ? null : stepFor(snapMode, project.gridSize, libraryItemId),
+  )
+}
+
+/** 발자국 경로의 점이 찍힐 자리. 격자·도면 끝과 붙임 가운데 가까운 쪽이다. */
+function footpathPointAt(screen: Point): Point {
+  const { view, project, snapMode } = useEditorStore.getState()
+  return snapPoint(
+    screenToDrawing(screen, view),
+    project.canvas,
+    stepFor(snapMode, project.gridSize, null),
+    attachFor([]),
   )
 }
 
@@ -334,13 +362,33 @@ function resizedAt(
   return { ...object, ...box }
 }
 
-/** 회전 손잡이를 끄는 중인 시신 마커. 대상이 없으면 null이다. */
-function rotatedAt(id: string, screen: Point, snap: boolean) {
+/**
+ * 회전 손잡이를 끄는 중인 마커나 발자국 경로. 대상이 없으면 null이다. 경로는
+ * 각도 값이 없어, 누른 지점에서 돌아간 만큼을 1도(snap이면 15도) 단위로 돌린다.
+ */
+function rotatedAt(
+  gesture: Extract<Gesture, { kind: 'rotate' }>,
+  screen: Point,
+  snap: boolean,
+) {
   const { objects, view, project } = useEditorStore.getState()
-  const marker = objects.find((o) => o.id === id)
-  if (marker?.type !== 'marker' || !turnsFreely(marker)) return null
-  const angle = angleAt(marker, screenToDrawing(screen, view), snap)
-  return turnMarker(marker, angle, project.canvas)
+  const object = objects.find((o) => o.id === gesture.id)
+  const now = screenToDrawing(screen, view)
+  if (object?.type === 'footpath') {
+    const box = boundingBox(object.points)
+    const angleOf = (p: Point) =>
+      (Math.atan2(
+        p.y - box.y - box.height / 2,
+        p.x - box.x - box.width / 2,
+      ) *
+        180) /
+      Math.PI
+    const step = snap ? SNAP_ANGLE : 1
+    const turned = angleOf(now) - angleOf(gesture.grab)
+    return turnPath(object, Math.round(turned / step) * step, project.canvas)
+  }
+  if (object?.type !== 'marker' || !turnsFreely(object)) return null
+  return turnMarker(object, angleAt(object, now, snap), project.canvas)
 }
 
 /**
@@ -360,7 +408,7 @@ function reshapedAt(
   let shaped: typeof object | null = object
   let moving = index
   if (insert) {
-    if (object.type !== 'polygon') return null
+    if (index >= edgeCount(object)) return null
     const next = object.points[(index + 1) % object.points.length]
     shaped = insertVertex(object, index, midpoint(object.points[index], next))
     moving = index + 1
@@ -378,16 +426,16 @@ function reshapedAt(
   return moveVertex(shaped, moving, to)
 }
 
-/** 화면 지점이 올라간, 하나만 고른 다각형의 변 번호. 없으면 null이다. */
+/** 화면 지점이 올라간, 하나만 고른 다각형이나 경로의 변 번호. 없으면 null이다. */
 function edgeUnder(screen: Point): number | null {
   const { tool, selectedIds, objects, view } = useEditorStore.getState()
   if (tool !== 'select' || selectedIds.length !== 1) return null
   const object = objects.find((o) => o.id === selectedIds[0])
-  if (object?.type !== 'polygon') return null
+  if (!object || !hasVertices(object)) return null
   if (object.points.length >= MAX_POLYGON_POINTS) return null
   let best: number | null = null
   let nearest = EDGE_DISTANCE
-  object.points.forEach((point, i) => {
+  object.points.slice(0, edgeCount(object)).forEach((point, i) => {
     const a = drawingToScreen(point, view)
     const b = drawingToScreen(
       object.points[(i + 1) % object.points.length],
@@ -424,7 +472,8 @@ export function useCanvasInteraction(
   containerRef: RefObject<HTMLElement | null>,
 ) {
   const [gesture, gestureRef, setGesture] = useLiveState<Gesture | null>(null)
-  const [polygon, polygonRef, setPolygon] = useLiveState<Point[]>([])
+  /** 점을 찍어 그리는 중인 다각형이나 발자국 경로의 점 */
+  const [path, pathRef, setPath] = useLiveState<Point[]>([])
   const [spaceDown, spaceRef, setSpaceDown] = useLiveState(false)
   const [shiftDown, setShiftDown] = useState(false)
   /** 캔버스 기준 포인터의 화면 좌표 */
@@ -466,12 +515,22 @@ export function useCanvasInteraction(
     [containerRef],
   )
 
-  const finishPolygon = useCallback(() => {
-    const object = createPolygon(polygonRef.current)
-    if (!object) return
+  /** 그리던 점으로 객체를 만든다. 점이 모자라면 그대로 둔다. */
+  const finishPath = useCallback(() => {
+    const state = useEditorStore.getState()
+    const footpath = state.tool === 'footpath'
+    const object = footpath
+      ? createFootpath(pathRef.current)
+      : createPolygon(pathRef.current)
     // 더하지 못하면 그리던 점을 남겨 둔다.
-    if (useEditorStore.getState().addObject(object)) setPolygon([])
-  }, [polygonRef, setPolygon])
+    if (!object || !state.addObject(object)) return
+    setPath([])
+    // 확정한 경로는 바로 고칠 수 있게 선택 도구로 골라 둔다.
+    if (footpath) {
+      state.setTool('select')
+      state.select(object.id)
+    }
+  }, [pathRef, setPath])
 
   /**
    * 글자 입력을 마친다. content가 null이면 취소다. 빈 내용으로는 글자를
@@ -502,8 +561,26 @@ export function useCanvasInteraction(
     [editingRef, setEditing],
   )
 
+  const addFootpathPoint = (screen: Point) => {
+    const points = pathRef.current
+    const point = footpathPointAt(screen)
+    const last = points.at(-1)
+    // 마지막 점을 다시 누른 것(완료하는 더블클릭 포함)은 겹쳐 찍지 않는다.
+    if (
+      last &&
+      (samePoint(point, last) ||
+        distance(
+          screen,
+          drawingToScreen(last, useEditorStore.getState().view),
+        ) <= CLICK_SLOP)
+    ) {
+      return
+    }
+    if (points.length < MAX_POLYGON_POINTS) setPath([...points, point])
+  }
+
   const addVertex = (screen: Point) => {
-    const points = polygonRef.current
+    const points = pathRef.current
     const point = inputPointAt(screen)
     if (points.length > 0) {
       const first = points[0]
@@ -512,14 +589,14 @@ export function useCanvasInteraction(
         samePoint(point, first) ||
         distance(screen, drawingToScreen(first, view)) <= CLOSE_DISTANCE
       if (onFirst && canClosePolygon(points)) {
-        finishPolygon()
+        finishPath()
         return
       }
       if (samePoint(point, first) || samePoint(point, points.at(-1)!)) return
     }
     // 상한에 닿으면 더 찍지 않는다. 첫 점을 누르거나 Enter로 닫을 수 있다.
     if (points.length >= MAX_POLYGON_POINTS) return
-    setPolygon([...points, point])
+    setPath([...points, point])
   }
 
   // 우선순위: 휠 클릭·스페이스 드래그(이동) → 선택 도구 → 그리기 도구
@@ -579,6 +656,7 @@ export function useCanvasInteraction(
           kind: 'rotate',
           id: selectedIds[0],
           origin: screen,
+          grab: screenToDrawing(screen, view),
           dragged: false,
         })
         return
@@ -672,6 +750,7 @@ export function useCanvasInteraction(
     // 더블클릭의 두 번째 클릭은 점이나 객체를 겹쳐 만들지 않는다.
     if (e.detail > 1) return
     if (tool === 'polygon') addVertex(screen)
+    if (tool === 'footpath') addFootpathPoint(hoverRef.current ?? screen)
     // click 이벤트의 좌표는 정수로 반올림될 수 있어,
     // 미리보기와 같은 포인터 좌표를 쓴다.
     const placed = placedAt(hoverRef.current ?? screen)
@@ -723,9 +802,7 @@ export function useCanvasInteraction(
         vertexPressRef.current = { now: null, before: null }
         const [id, index] = now.split(':')
         state.editObject(id, (object) =>
-          object.type === 'polygon'
-            ? removeVertex(object, Number(index))
-            : null,
+          hasVertices(object) ? removeVertex(object, Number(index)) : null,
         )
         setOverPoint(null)
         setOverEdge(null)
@@ -736,8 +813,8 @@ export function useCanvasInteraction(
       if (target?.type !== 'text') return
       state.select(target.id)
       setEditing({ text: target, isNew: false })
-    } else if (tappedRef.current && state.tool === 'polygon') {
-      finishPolygon()
+    } else if (tappedRef.current && isPathTool(state.tool)) {
+      finishPath()
     }
   }
 
@@ -745,7 +822,7 @@ export function useCanvasInteraction(
   useEffect(() => {
     const move = (e: PointerEvent) => {
       const current = gestureRef.current
-      if (!current && polygonRef.current.length === 0) return
+      if (!current && pathRef.current.length === 0) return
       // 버튼을 뗀 이벤트를 놓친 경우
       if (current && e.buttons === 0) {
         setGesture(null)
@@ -807,7 +884,7 @@ export function useCanvasInteraction(
         const kept = current.additive ? state.selectedIds : []
         state.selectMany([...new Set([...kept, ...touched])])
       } else if (current.kind === 'rotate') {
-        const next = rotatedAt(current.id, screen, e.shiftKey)
+        const next = rotatedAt(current, screen, e.shiftKey)
         if (next) state.editObject(current.id, () => next)
       } else if (current.kind === 'resize') {
         const next = resizedAt(current, screen, e.shiftKey)
@@ -851,15 +928,15 @@ export function useCanvasInteraction(
       window.removeEventListener('pointercancel', cancel)
       window.removeEventListener('blur', cancel)
     }
-  }, [gestureRef, polygonRef, setEditing, setGesture, toLocal])
+  }, [gestureRef, pathRef, setEditing, setGesture, toLocal])
 
   /** 그리던 도형이나 드래그 중인 동작을 버린다. */
   const cancelInProgress = useCallback(() => {
     // 버튼을 누른 채였어도 떼는 동작으로 확정되지 않는다.
     setGesture(null)
-    setPolygon([])
+    setPath([])
     pressRef.current = null
-  }, [setGesture, setPolygon])
+  }, [setGesture, setPath])
 
   // 캔버스의 우클릭은 취소에 쓰므로 브라우저 메뉴를 띄우지 않는다.
   // 확장 프로그램 같은 다른 스크립트가 이벤트 전달을 끊어도 막을 수 있게
@@ -899,7 +976,7 @@ export function useCanvasInteraction(
       const current = gestureRef.current
       const state = useEditorStore.getState()
       if (
-        polygonRef.current.length > 0 ||
+        pathRef.current.length > 0 ||
         current?.kind === 'draw' ||
         current?.kind === 'move' ||
         current?.kind === 'resize' ||
@@ -929,7 +1006,7 @@ export function useCanvasInteraction(
     containerRef,
     gestureRef,
     hoverRef,
-    polygonRef,
+    pathRef,
     spaceRef,
   ])
 
@@ -946,7 +1023,7 @@ export function useCanvasInteraction(
       // 포커스가 있는 버튼에서는 스페이스와 Enter의 기본 동작을 유지한다.
       const onButton = Boolean(target?.closest('button'))
 
-      const drafting = polygonRef.current.length > 0
+      const drafting = pathRef.current.length > 0
       const current = gestureRef.current
       const state = useEditorStore.getState()
       const {
@@ -969,7 +1046,7 @@ export function useCanvasInteraction(
         setSpaceDown(true)
       } else if (e.key === 'Enter' && drafting && !onButton) {
         e.preventDefault()
-        finishPolygon()
+        finishPath()
       } else if (e.key === 'Escape' || e.code === 'Escape') {
         // 한 번에 한 단계: 진행 중인 동작 취소 → 선택 해제 → 선택 도구로 복귀
         // 길게 눌러 반복되는 입력은 다음 단계로 넘기지 않는다.
@@ -1019,7 +1096,7 @@ export function useCanvasInteraction(
         }
       } else if (e.key === 'Backspace' && drafting) {
         e.preventDefault()
-        setPolygon(polygonRef.current.slice(0, -1))
+        setPath(pathRef.current.slice(0, -1))
       } else if (
         (e.key === 'Delete' || e.key === 'Backspace') &&
         !drafting &&
@@ -1079,18 +1156,18 @@ export function useCanvasInteraction(
     }
   }, [
     cancelInProgress,
-    finishPolygon,
+    finishPath,
     gestureRef,
-    polygonRef,
+    pathRef,
     spaceRef,
     setGesture,
-    setPolygon,
+    setPath,
     setSpaceDown,
   ])
 
   // 상단 막대의 실행 취소 버튼도 진행 중에는 막는다.
   const interacting =
-    polygon.length > 0 || (gesture !== null && gesture.kind !== 'pan')
+    path.length > 0 || (gesture !== null && gesture.kind !== 'pan')
   useEffect(() => {
     useEditorStore.getState().setInteracting(interacting)
   }, [interacting])
@@ -1121,9 +1198,9 @@ export function useCanvasInteraction(
         if (state.tool === previous.tool) return
         pressRef.current = null
         setGesture(null)
-        setPolygon([])
+        setPath([])
       }),
-    [setGesture, setPolygon],
+    [setGesture, setPath],
   )
 
   // 미리보기는 대상 객체와 보기, 배치 값이 바뀔 때마다 다시 계산하므로
@@ -1159,15 +1236,20 @@ export function useCanvasInteraction(
         )
       : null
 
-  const polygonDraft: PolygonDraft | null =
-    polygon.length > 0 ? { points: polygon, cursor: cursorPoint } : null
+  // 발자국 경로는 점이 찍힐 때와 같은 자리를 커서로 쓴다.
+  const pathCursor =
+    tool === 'footpath' ? pointer && footpathPointAt(pointer) : cursorPoint
+  const pathDraft: PathDraft | null =
+    path.length > 0 && isPathTool(tool)
+      ? { tool, points: path, cursor: pathCursor }
+      : null
 
   // 크기나 각도를 바꾸는 중의 모습
   let resizePreview: PlanObject | null = null
   if (gesture?.kind === 'resize' && gesture.dragged && pointer) {
     resizePreview = resizedAt(gesture, pointer, shiftDown)
   } else if (gesture?.kind === 'rotate' && gesture.dragged && pointer) {
-    resizePreview = rotatedAt(gesture.id, pointer, shiftDown)
+    resizePreview = rotatedAt(gesture, pointer, shiftDown)
   } else if (gesture?.kind === 'vertex' && pointer) {
     resizePreview = reshapedAt(gesture, pointer, gesture.dragged)
   }
@@ -1238,6 +1320,8 @@ export function useCanvasInteraction(
     guides = guidesFor({ x: [moved.x], y: [moved.y] }, [resizePreview.id])
   } else if (ghost) {
     guides = guidesFor(snapLines([attachBox(ghost)]), [])
+  } else if (pathDraft?.tool === 'footpath' && pathCursor && !panning) {
+    guides = guidesFor({ x: [pathCursor.x], y: [pathCursor.y] }, [])
   }
 
   let cursor = tool === 'select' ? '' : 'cursor-crosshair'
@@ -1286,7 +1370,7 @@ export function useCanvasInteraction(
     clearHover,
     cursor,
     draft,
-    polygonDraft,
+    pathDraft,
     ghost,
     movePreview,
     resizePreview,

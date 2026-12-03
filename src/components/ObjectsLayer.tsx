@@ -5,10 +5,12 @@ import { withPaint } from '../colors'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
 import { midpoint, type ResizeHandle } from '../geometry'
 import {
-  boundsOf,
   drawOrder,
+  edgeCount,
   hasVertices,
   isResizable,
+  reach,
+  type VertexObject,
   translateObject,
 } from '../objects'
 import { turnsFreely } from '../markers'
@@ -20,12 +22,10 @@ import type {
   FurnitureObject,
   MarkerObject,
   PlanObject,
-  PolygonObject,
   Point,
   TextBoxObject,
-  WallObject,
 } from '../types'
-import { ObjectShape } from './ObjectShape'
+import { ObjectShape, PathGuide } from './ObjectShape'
 
 /** 선택 상자와 객체 사이의 화면 간격(px) */
 const SELECTION_GAP = 4
@@ -76,10 +76,9 @@ function SelectionBox({
       </Group>
     )
   }
-  // 벽은 경계 상자의 높이나 너비가 0일 수 있어 두께만큼 넓힌다.
-  const half = object.type === 'wall' ? object.thickness / 2 : 0
-  const gap = half + SELECTION_GAP / scale
-  const box = boundsOf(object)
+  // 벽은 두께만큼, 발자국 경로는 발자국까지 감싼다.
+  const gap = SELECTION_GAP / scale
+  const box = reach(object)
 
   return (
     <Rect
@@ -140,6 +139,41 @@ const ROTATE_STEM = 22
 
 const CORNERS = HANDLES.filter((handle) => handle.dx && handle.dy)
 
+/** 선택 상자 위의 회전 손잡이. x는 상자의 가운데, top은 객체의 위쪽 변이다. */
+function RotateKnob({
+  x,
+  top,
+  scale,
+}: {
+  x: number
+  top: number
+  scale: number
+}) {
+  const from = top - SELECTION_GAP / scale
+  const knob = from - ROTATE_STEM / scale
+  return (
+    <>
+      <Line
+        points={[x, from, x, knob]}
+        stroke={COLORS.selection}
+        strokeWidth={1 / scale}
+        listening={false}
+      />
+      <Circle
+        name="rotate-handle"
+        rotateHandle
+        x={x}
+        y={knob}
+        radius={HANDLE_SIZE / scale / 2 + 1 / scale}
+        fill={COLORS.background}
+        stroke={COLORS.selection}
+        strokeWidth={1.5 / scale}
+        hitStrokeWidth={6 / scale}
+      />
+    </>
+  )
+}
+
 /** 마커의 손잡이: 모서리 넷. 자유롭게 도는 마커는 회전 손잡이도 둔다. */
 function MarkerHandles({
   object,
@@ -148,8 +182,6 @@ function MarkerHandles({
 }: Omit<SelectionBoxProps, 'object'> & { object: MarkerObject }) {
   const gap = SELECTION_GAP / scale
   const size = HANDLE_SIZE / scale
-  const middle = object.width / 2
-  const knob = -gap - ROTATE_STEM / scale
   const along = (length: number, dir: number) =>
     length / 2 + dir * (length / 2 + gap)
 
@@ -157,25 +189,7 @@ function MarkerHandles({
     <Group {...turnedFrame(object, offset)}>
       {/* 회전 손잡이는 머리 쪽에 둔다. */}
       {turnsFreely(object) && (
-        <>
-          <Line
-            points={[middle, -gap, middle, knob]}
-            stroke={COLORS.selection}
-            strokeWidth={1 / scale}
-            listening={false}
-          />
-          <Circle
-            name="rotate-handle"
-            rotateHandle
-            x={middle}
-            y={knob}
-            radius={size / 2 + 1 / scale}
-            fill={COLORS.background}
-            stroke={COLORS.selection}
-            strokeWidth={1.5 / scale}
-            hitStrokeWidth={6 / scale}
-          />
-        </>
+        <RotateKnob x={object.width / 2} top={0} scale={scale} />
       )}
       {CORNERS.map((handle) => (
         <Rect
@@ -196,7 +210,7 @@ function MarkerHandles({
 }
 
 /**
- * 벽의 양 끝점과 다각형의 꼭짓점에 얹는 손잡이. middleEdge가 있으면 그 변의
+ * 벽의 양 끝점, 다각형의 꼭짓점, 경로의 점에 얹는 손잡이. middleEdge가 있으면 그 변의
  * 가운데에 누르면 꼭짓점이 되는 작은 예비 점을 둔다.
  */
 function VertexHandles({
@@ -205,16 +219,14 @@ function VertexHandles({
   scale,
   middleEdge,
 }: Omit<SelectionBoxProps, 'object'> & {
-  object: WallObject | PolygonObject
+  object: VertexObject
   middleEdge: number | null
 }) {
   const size = HANDLE_SIZE / scale
   const { points } = object
   // 변 번호는 마우스가 움직일 때 잰 값이라, 점이 줄었으면 버린다.
   const edge =
-    object.type === 'polygon' &&
-    middleEdge !== null &&
-    middleEdge < points.length
+    middleEdge !== null && middleEdge < edgeCount(object)
       ? middleEdge
       : null
   const middle =
@@ -276,9 +288,11 @@ export function ObjectsLayer({
   const stored = useEditorStore((s) => s.objects)
   const tool = useEditorStore((s) => s.tool)
   const colorPreview = useEditorStore((s) => s.colorPreview)
-  // 크기를 바꾸거나 색을 고르는 중에는 그 객체만 바뀐 모습으로 그린다.
-  let objects = resizePreview
-    ? stored.map((o) => (o.id === resizePreview.id ? resizePreview : o))
+  const objectPreview = useEditorStore((s) => s.objectPreview)
+  // 크기를 바꾸거나 색·간격을 고르는 중에는 그 객체만 바뀐 모습으로 그린다.
+  const preview = resizePreview ?? objectPreview
+  let objects = preview
+    ? stored.map((o) => (o.id === preview.id ? preview : o))
     : stored
   if (colorPreview) {
     const { id, slot, paint } = colorPreview
@@ -326,30 +340,42 @@ export function ObjectsLayer({
 
   return (
     <Layer ref={layerRef}>
-      {drawOrder(objects).map((object) => (
-        <Group
-          key={object.id}
-          id={object.id}
-          // 숨긴 마커는 흐리게 보이고 고를 수 있지만 내보내지 않는다.
-          name={
-            object.type === 'marker' && object.hidden
-              ? 'plan-object export-hidden'
-              : 'plan-object'
-          }
-          opacity={
-            object.type === 'marker' && object.hidden ? HIDDEN_OPACITY : 1
-          }
-          visible={object.id !== editingId}
-          x={offsetOf(object.id).x}
-          y={offsetOf(object.id).y}
-        >
-          <ObjectShape
-            object={object}
-            scale={scale}
-            doors={object.type === 'wall' ? doorsFor(object.id) : undefined}
-          />
-        </Group>
-      ))}
+      {drawOrder(objects).map((object) => {
+        // 숨긴 마커와 경로는 흐리게 보이고 고를 수 있지만 내보내지 않는다.
+        const hidden =
+          (object.type === 'marker' || object.type === 'footpath') &&
+          object.hidden
+        return (
+          <Group
+            key={object.id}
+            id={object.id}
+            name={hidden ? 'plan-object export-hidden' : 'plan-object'}
+            opacity={hidden ? HIDDEN_OPACITY : 1}
+            visible={object.id !== editingId}
+            x={offsetOf(object.id).x}
+            y={offsetOf(object.id).y}
+          >
+            <ObjectShape
+              object={object}
+              scale={scale}
+              doors={object.type === 'wall' ? doorsFor(object.id) : undefined}
+            />
+          </Group>
+        )
+      })}
+      {/* 고른 경로의 안내선. 객체 묶음 밖이라 그림 내보내기에는 없다. */}
+      {selected.map((object) =>
+        object.type === 'footpath' ? (
+          <Group
+            key={object.id}
+            x={offsetOf(object.id).x}
+            y={offsetOf(object.id).y}
+            listening={false}
+          >
+            <PathGuide points={object.points} scale={scale} />
+          </Group>
+        ) : null,
+      )}
       {hovered && (
         <SelectionBox
           object={hovered}
@@ -382,6 +408,15 @@ export function ObjectsLayer({
             scale={scale}
           />
         ))}
+      {tool === 'select' && only?.type === 'footpath' && (
+        <Group x={offsetOf(only.id).x} y={offsetOf(only.id).y}>
+          <RotateKnob
+            x={reach(only).x + reach(only).width / 2}
+            top={reach(only).y}
+            scale={scale}
+          />
+        </Group>
+      )}
       {tool === 'select' && only && hasVertices(only) && (
         <VertexHandles
           object={only}

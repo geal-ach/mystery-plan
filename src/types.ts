@@ -11,6 +11,7 @@ export type ObjectType =
   | 'furniture'
   | 'text'
   | 'marker'
+  | 'footpath'
 
 /** 'object'는 라이브러리에서 고른 물건을 놓는 도구다. */
 export type Tool =
@@ -30,6 +31,8 @@ export type Tool =
   | 'blood'
   /** 발자국 마커 */
   | 'footprint'
+  /** 발자국 경로 */
+  | 'footpath'
   | 'object'
 
 /** 객체를 놓을 방향(도, 시계 방향) */
@@ -91,8 +94,24 @@ export interface BaseObject<T extends ObjectType = ObjectType>
 
 export type RectObject = BaseObject<'rect'>
 
-export interface PolygonObject extends BaseObject<'polygon'> {
+/** 점을 이어 모양을 만드는 객체의 틀. x, y, width, height는 점을 감싼 영역이다. */
+export interface PointsObject<T extends ObjectType> extends BaseObject<T> {
   points: Point[]
+}
+
+export type PolygonObject = PointsObject<'polygon'>
+
+/** 점을 따라 발자국이 좌우로 번갈아 찍히는 경로. 발은 저장하지 않는다. */
+export interface FootpathObject extends PointsObject<'footpath'> {
+  style: FootprintStyle
+  /** 진행 방향으로 다음 발까지의 거리(도면 px). 기본값이면 두지 않는다. */
+  stepGap?: number
+  /** 첫 발. 왼발이면 두지 않는다. */
+  startFoot?: 'right'
+  color?: string
+  colorOpacity?: number
+  /** 숨긴 경로는 편집 화면에서 흐리게 보이고 그림 내보내기에서 빠진다. */
+  hidden?: true
 }
 
 export type WallMaterial = 'plain' | 'brick' | 'concrete' | 'block'
@@ -252,6 +271,7 @@ export type PlanObject =
   | FurnitureObject
   | TextObject
   | MarkerObject
+  | FootpathObject
 
 export interface Size {
   width: number

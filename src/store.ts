@@ -98,6 +98,9 @@ interface EditorState extends DocumentSnapshot {
   /** 색을 고르는 동안 도면에만 보이는 값. 저장도 이력도 남기지 않는다. */
   colorPreview: ColorPreview | null
   setColorPreview: (preview: ColorPreview | null) => void
+  /** 슬라이더를 끄는 동안 도면에만 보이는 객체. 저장도 이력도 남기지 않는다. */
+  objectPreview: PlanObject | null
+  setObjectPreview: (preview: PlanObject | null) => void
   /** 속성 단의 편집. edit이 null이거나 같은 값을 주면 아무것도 하지 않는다. */
   editObject: (
     id: string,
@@ -235,6 +238,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
   colorPreview: null,
   setColorPreview: (colorPreview) => set({ colorPreview }),
+  objectPreview: null,
+  setObjectPreview: (objectPreview) => set({ objectPreview }),
 
   // 크기가 그대로면 히스토리에 쌓지 않는다.
   resizeObject: (id, box) => {

@@ -25,7 +25,7 @@ import {
   Underline,
   type LucideIcon,
 } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BODY_POSES } from '../markerShapes'
 import {
   ARROW_LENGTH_RANGE,
@@ -36,6 +36,7 @@ import {
   turnsFreely,
 } from '../markers'
 import { BLOOD_COLOR, BLOOD_PATTERNS, FOOTPRINT_STYLES } from '../traceShapes'
+import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from '../footpath'
 import { clamp } from '../geometry'
 import {
   type AlignKind,
@@ -64,6 +65,7 @@ import { COLORS, EVIDENCE_COLOR, OUTLINE_WIDTH } from '../theme'
 import type {
   BloodMarkerObject,
   BodyMarkerObject,
+  FootpathObject,
   FootprintMarkerObject,
   MarkerKind,
   MarkerObject,
@@ -709,6 +711,138 @@ function MarkerFields({
   )
 }
 
+/**
+ * 발 간격. 숫자는 확정할 때, 슬라이더는 놓을 때 적용한다. 끄는 동안에는
+ * 도면에만 보여 한 번 끌기가 이력 한 건이다.
+ */
+function StepGapFields({ path }: { path: FootpathObject }) {
+  const editObject = useEditorStore((s) => s.editObject)
+  const setObjectPreview = useEditorStore((s) => s.setObjectPreview)
+  const [draft, setDraft] = useState<number | null>(null)
+  const value = path.stepGap ?? DEFAULT_STEP_GAP
+  const { min, max } = STEP_GAP_RANGE
+
+  const withGap = (target: FootpathObject, gap: number): FootpathObject => ({
+    ...target,
+    stepGap: gap === DEFAULT_STEP_GAP ? undefined : gap,
+  })
+  const apply = (gap: number) =>
+    editObject(path.id, (o) =>
+      o.type === 'footpath'
+        ? withGap(o, clamp(Math.round(gap), min, max))
+        : null,
+    )
+  const finish = () => {
+    if (draft === null) return
+    setDraft(null)
+    setObjectPreview(null)
+    apply(draft)
+  }
+  // 끄는 중에 선택이 바뀌어도 미리보기는 남기지 않는다.
+  useEffect(() => () => setObjectPreview(null), [setObjectPreview])
+
+  return (
+    <div className="flex flex-col gap-1" role="group" aria-label="발 간격">
+      <NumberField
+        label="발 간격"
+        longLabel
+        value={draft ?? value}
+        onCommit={apply}
+      />
+      <input
+        type="range"
+        aria-label="발 간격 슬라이더"
+        className="w-full cursor-pointer accent-accent"
+        min={min}
+        max={max}
+        value={draft ?? value}
+        onChange={(e) => {
+          const gap = Number(e.target.value)
+          setDraft(gap)
+          setObjectPreview(withGap(path, gap))
+        }}
+        // 포커스가 남으면 입력 칸의 키로 보아 Ctrl+Z가 도면에 닿지 않는다.
+        onPointerUp={(e) => {
+          finish()
+          e.currentTarget.blur()
+        }}
+        onKeyUp={finish}
+        onBlur={finish}
+      />
+    </div>
+  )
+}
+
+const START_FEET: { foot: FootpathObject['startFoot']; name: string }[] = [
+  { foot: undefined, name: '왼발 시작' },
+  { foot: 'right', name: '오른발 시작' },
+]
+
+/** 발자국 경로의 속성. 이름·번호·설명과 위치·크기 칸은 두지 않는다. */
+function FootpathFields({ path }: { path: FootpathObject }) {
+  const editObject = useEditorStore((s) => s.editObject)
+  const change = (patch: Partial<FootpathObject>) =>
+    editObject(path.id, (o) =>
+      o.type === 'footpath' ? { ...o, ...patch } : null,
+    )
+
+  return (
+    <>
+      <Section>
+        <div className="flex flex-col gap-1" role="group" aria-label="종류">
+          <span className="text-secondary">종류</span>
+          <div className="grid grid-cols-3 gap-1">
+            {FOOTPRINT_STYLES.map(({ style, name }) => (
+              <Button
+                key={style}
+                className="px-0! text-title"
+                aria-pressed={path.style === style}
+                onClick={() => change({ style })}
+              >
+                {name}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <StepGapFields path={path} />
+        <div className="grid grid-cols-2 gap-1" role="group" aria-label="시작 발">
+          {START_FEET.map(({ foot, name }) => (
+            <Button
+              key={name}
+              className="px-0! text-title"
+              aria-pressed={path.startFoot === foot}
+              onClick={() => change({ startFoot: foot })}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+        <Button
+          aria-pressed={path.hidden === true}
+          onClick={() => change({ hidden: path.hidden ? undefined : true })}
+        >
+          <EyeOff aria-hidden="true" />
+          숨김
+        </Button>
+      </Section>
+      <Section>
+        <ColorPicker
+          label="색상"
+          object={path}
+          slot="text"
+          onPick={(color) => change({ color })}
+        />
+      </Section>
+      <Section>
+        <OrderButtons id={path.id} />
+      </Section>
+      <Section>
+        <DeleteButton ids={[path.id]} />
+      </Section>
+    </>
+  )
+}
+
 /** 고른 객체의 속성. 기본 정보, 위치·크기, 회전, 색, 순서, 삭제 순이다. */
 function ObjectFields({ object }: { object: PlanObject }) {
   const editObject = useEditorStore((s) => s.editObject)
@@ -717,6 +851,8 @@ function ObjectFields({ object }: { object: PlanObject }) {
   ) => editObject(object.id, change)
   const changeText = (patch: TextPatch) =>
     edit((o, canvas) => setText(o, patch, canvas))
+
+  if (object.type === 'footpath') return <FootpathFields path={object} />
 
   return (
     <>

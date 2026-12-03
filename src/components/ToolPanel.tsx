@@ -2,6 +2,7 @@ import {
   AppWindow,
   BrickWall,
   DoorOpen,
+  Footprints,
   MousePointer2,
   Pentagon,
   Shapes,
@@ -49,6 +50,9 @@ const SCENE_TOOLS = [
   },
 ] as const
 
+const FOOTPATH_TOOLTIP =
+  '발자국 경로 · Enter 완성 · Backspace 점 되돌리기 · Esc 취소'
+
 export function ToolPanel() {
   const current = useEditorStore((s) => s.tool)
   const setTool = useEditorStore((s) => s.setTool)
@@ -92,6 +96,15 @@ export function ToolPanel() {
               </Button>
             )
           })}
+          <Button
+            size="tool"
+            title={FOOTPATH_TOOLTIP}
+            aria-pressed={current === 'footpath'}
+            onClick={() => setTool('footpath')}
+          >
+            <Footprints aria-hidden="true" />
+            발자국 경로
+          </Button>
         </div>
       </div>
       <div className="flex flex-col gap-2 border-t border-edge pt-2">

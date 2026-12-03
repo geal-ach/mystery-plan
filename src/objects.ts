@@ -21,6 +21,7 @@ import {
 } from './library'
 import { BODY_SIZE, DEFAULT_BODY_POSE, EVIDENCE_SIZE } from './markerShapes'
 import { BLOOD_SIZE } from './traceShapes'
+import { footpathReach } from './footpath'
 import {
   MARKER_KINDS,
   DEFAULT_FOOTPRINT,
@@ -33,6 +34,7 @@ import {
 import type {
   DoorKind,
   DoorObject,
+  FootpathObject,
   FreeTextObject,
   FurnitureObject,
   MarkerObject,
@@ -131,6 +133,7 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
   furniture: '가구',
   text: '텍스트',
   marker: '마커',
+  footpath: '발자국 경로',
 }
 
 /** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
@@ -171,6 +174,28 @@ export function createPolygon(points: Point[]): PolygonObject | null {
   }
 }
 
+/**
+ * 발자국 경로. 이어서 같은 자리인 점은 하나로 치고, 점이 둘보다 적으면
+ * null이다.
+ */
+export function createFootpath(
+  points: Point[],
+  id: string = newId(),
+): FootpathObject | null {
+  const path = points
+    .map(storedPoint)
+    .filter((p, i, all) => i === 0 || !samePoint(p, all[i - 1]))
+  if (path.length < 2) return null
+  return {
+    id,
+    type: 'footpath',
+    ...boundingBox(path),
+    rotation: 0,
+    points: path,
+    style: DEFAULT_FOOTPRINT,
+  }
+}
+
 export function createWall(
   start: Point,
   end: Point,
@@ -190,22 +215,38 @@ export function createWall(
   }
 }
 
-/** 꼭짓점을 끌어 모양을 바꾸는 객체: 벽(양 끝점)과 다각형 영역 */
-export const hasVertices = (
-  object: PlanObject,
-): object is WallObject | PolygonObject =>
-  object.type === 'wall' || object.type === 'polygon'
+/** 점을 끌어 모양을 바꾸는 객체: 벽(양 끝점), 다각형 영역, 발자국 경로 */
+export type VertexObject = WallObject | PolygonObject | FootpathObject
+
+export const hasVertices = (object: PlanObject): object is VertexObject =>
+  object.type === 'wall' ||
+  object.type === 'polygon' ||
+  object.type === 'footpath'
+
+/** 점을 더 뺄 수 없는 개수. 다각형은 셋, 벽과 열린 경로는 둘이다. */
+const minPoints = (object: VertexObject) => (object.type === 'polygon' ? 3 : 2)
 
 /**
- * 꼭짓점을 points로 바꾼 객체. 벽이 길이를 잃거나, 다각형의 이웃한 점이
- * 겹치거나 서로 다른 점이 3개 미만이 되면 null이다.
+ * 점을 더할 수 있는 변의 수. 다각형은 마지막 점과 첫 점도 변이고, 벽은 점을
+ * 더하지 않는다.
  */
-function reshape<T extends WallObject | PolygonObject>(
-  object: T,
-  points: Point[],
-): T | null {
-  const doubled = points.some((p, i) =>
-    samePoint(p, points[(i + 1) % points.length]),
+export const edgeCount = (object: VertexObject) =>
+  object.type === 'wall'
+    ? 0
+    : object.type === 'polygon'
+      ? object.points.length
+      : object.points.length - 1
+
+/**
+ * 꼭짓점을 points로 바꾼 객체. 이웃한 점이 겹치거나(벽과 다각형은 끝과 처음도
+ * 이웃이다), 다각형의 서로 다른 점이 3개 미만이 되면 null이다.
+ */
+function reshape<T extends VertexObject>(object: T, points: Point[]): T | null {
+  const open = object.type === 'footpath'
+  const doubled = points.some(
+    (p, i) =>
+      !(open && i === points.length - 1) &&
+      samePoint(p, points[(i + 1) % points.length]),
   )
   if (doubled || (object.type === 'polygon' && !canClosePolygon(points))) {
     return null
@@ -220,7 +261,7 @@ const storedPoint = ({ x, y }: Point): Point => ({
 })
 
 /** index번째 점만 옮긴다. */
-export const moveVertex = <T extends WallObject | PolygonObject>(
+export const moveVertex = <T extends VertexObject>(
   object: T,
   index: number,
   to: Point,
@@ -231,15 +272,15 @@ export const moveVertex = <T extends WallObject | PolygonObject>(
   )
 
 /** index번째 변(index번째 점에서 다음 점까지) 위에 점을 더한다. */
-export const insertVertex = (
-  object: PolygonObject,
+export const insertVertex = <T extends VertexObject>(
+  object: T,
   index: number,
   at: Point,
 ) => reshape(object, object.points.toSpliced(index + 1, 0, storedPoint(at)))
 
-/** index번째 점을 뺀다. 점이 3개면 더 빼지 않고 null이다. */
-export const removeVertex = (object: PolygonObject, index: number) =>
-  object.points.length > 3
+/** index번째 점을 뺀다. 더 뺄 수 없으면 null이다. */
+export const removeVertex = <T extends VertexObject>(object: T, index: number) =>
+  object.points.length > minPoints(object)
     ? reshape(object, object.points.toSpliced(index, 1))
     : null
 
@@ -628,7 +669,7 @@ export function translateObject(object: PlanObject, delta: Point): PlanObject {
     y: trimError(p.y + delta.y),
   })
 
-  if (object.type === 'polygon' || object.type === 'wall') {
+  if (hasVertices(object)) {
     const points = object.points.map(move)
     return { ...object, points, ...boundingBox(points) }
   }
@@ -669,6 +710,35 @@ export function turnMarker(
 }
 
 /**
+ * 점을 감싼 영역의 중심을 축으로 점들을 시계 방향으로 angle도 돌린다. 각도는
+ * 따로 두지 않고 돌린 점을 저장한다. 도면 밖으로 나가면 안으로 밀어 넣는다.
+ */
+export function turnPath(
+  path: FootpathObject,
+  angle: number,
+  canvas: Size,
+): PlanObject {
+  const box = boundingBox(path.points)
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const radian = (angle * Math.PI) / 180
+  const cos = Math.cos(radian)
+  const sin = Math.sin(radian)
+  const points = path.points.map((p) => {
+    const dx = p.x - center.x
+    const dy = p.y - center.y
+    return storedPoint({
+      x: center.x + dx * cos - dy * sin,
+      y: center.y + dx * sin + dy * cos,
+    })
+  })
+  const turned = { ...path, points, ...boundingBox(points) }
+  return translateObject(turned, {
+    x: pushInside(turned.x, turned.width, canvas.width),
+    y: pushInside(turned.y, turned.height, canvas.height),
+  })
+}
+
+/**
  * 중심을 기준으로 시계 방향 90도 돌린다. 돌릴 수 없는 객체는 null이다.
  * 도면 밖으로 나가면 안으로 밀어 넣는다(창문은 이동할 때처럼 중심선 기준).
  */
@@ -676,6 +746,7 @@ export function rotateObject(
   object: PlanObject,
   canvas: Size,
 ): PlanObject | null {
+  if (object.type === 'footpath') return turnPath(object, 90, canvas)
   if (!isTurnable(object)) return null
   if (object.type === 'marker') {
     return turnMarker(object, object.rotation + 90, canvas)
@@ -708,6 +779,10 @@ export function flipObject(object: PlanObject): PlanObject | null {
   }
   if (object.type === 'marker' && object.kind === 'footprint') {
     return { ...object, flipped: !object.flipped }
+  }
+  // 경로는 시작하는 발을 바꾼다. 왼발은 값을 두지 않는다.
+  if (object.type === 'footpath') {
+    return { ...object, startFoot: object.startFoot ? undefined : 'right' }
   }
   return null
 }
@@ -747,8 +822,11 @@ export function positionObject(
 /** 크기를 속성 단에서 직접 고칠 수 있는 축인지 */
 export const canSetSize = (object: PlanObject, side: 'width' | 'height') =>
   // 문의 상자는 폭에서, 자유 글자의 영역은 글자 크기에서 정해진다.
-  // 폭이 0인 축은 늘릴 비율이 없다.
-  object.type !== 'door' && !isFreeText(object) && object[side] > 0
+  // 발자국 경로의 크기는 점으로만 바꾼다. 폭이 0인 축은 늘릴 비율이 없다.
+  object.type !== 'door' &&
+  object.type !== 'footpath' &&
+  !isFreeText(object) &&
+  object[side] > 0
 
 /** 왼쪽 위를 두고 크기를 바꾼다. 도면 끝을 넘지 않는다. */
 export function sizeObject(
@@ -860,7 +938,10 @@ export function setText(
 
 /** 선 두께를 바꿀 수 있는 객체인지. 벽은 thickness가, 글자는 굵게가 맡는다. */
 export const hasLineWidth = (object: PlanObject) =>
-  object.type !== 'wall' && object.type !== 'text' && object.type !== 'marker'
+  object.type !== 'wall' &&
+  object.type !== 'text' &&
+  object.type !== 'marker' &&
+  object.type !== 'footpath'
 
 export function setLineWidth(
   object: PlanObject,
@@ -882,6 +963,7 @@ export function isFillable(object: PlanObject): boolean {
     case 'wall':
     case 'text':
     case 'marker':
+    case 'footpath':
       return false
     case 'door':
       return object.kind === 'sliding'
@@ -909,8 +991,12 @@ export function cloneObject(
   })
 }
 
-/** 객체가 차지하는 영역. 벽은 두께의 절반만큼 넓다. */
-function reach(object: PlanObject): Box {
+/**
+ * 객체가 눈에 보이게 차지하는 영역. 벽은 두께의 절반만큼 넓고, 발자국 경로는
+ * 발자국까지다.
+ */
+export function reach(object: PlanObject): Box {
+  if (object.type === 'footpath') return footpathReach(object)
   const half = object.type === 'wall' ? object.thickness / 2 : 0
   const box = boundsOf(object)
   return {

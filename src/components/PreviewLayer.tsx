@@ -1,14 +1,16 @@
 import { Circle, Group, Layer, Line, Rect } from 'react-konva'
 import type { Box, SnapLines } from '../geometry'
-import type { PolygonDraft } from '../hooks/useCanvasInteraction'
+import type { PathDraft } from '../hooks/useCanvasInteraction'
+import { createFootpath } from '../objects'
 import { useEditorStore } from '../store'
 import { COLORS } from '../theme'
 import type { PlanObject } from '../types'
-import { ObjectShape } from './ObjectShape'
+import { ObjectShape, PathGuide } from './ObjectShape'
 
 interface PreviewLayerProps {
   draft: PlanObject | null
-  polygon: PolygonDraft | null
+  /** 점을 찍어 그리는 중인 다각형이나 발자국 경로 */
+  path: PathDraft | null
   /** 커서 위치에 놓일 객체 */
   ghost: PlanObject | null
   /** 끌고 있는 범위 선택 상자 */
@@ -20,7 +22,7 @@ interface PreviewLayerProps {
 /** 아직 확정하지 않은 도형 */
 export function PreviewLayer({
   draft,
-  polygon,
+  path: pathDraft,
   ghost,
   selectionBox,
   guides,
@@ -33,14 +35,41 @@ export function PreviewLayer({
     strokeWidth: 1 / scale,
   }
 
-  let polygonShapes = null
-  if (polygon) {
-    const { points, cursor } = polygon
+  let pathShapes = null
+  if (pathDraft?.tool === 'footpath') {
+    const { points, cursor } = pathDraft
+    const line = cursor ? [...points, cursor] : points
+    // 커서까지 점으로 쳤을 때 찍힐 발자국 전체를 보여 준다.
+    const footpath = createFootpath(line, 'draft')
+
+    pathShapes = (
+      <>
+        {footpath && (
+          <Group name="footpath-draft" opacity={0.6}>
+            <ObjectShape object={footpath} scale={scale} />
+          </Group>
+        )}
+        <PathGuide points={line} scale={scale} />
+        {points.map((p, i) => (
+          <Circle
+            key={i}
+            x={p.x}
+            y={p.y}
+            radius={3 / scale}
+            fill={COLORS.background}
+            stroke={COLORS.selection}
+            strokeWidth={1 / scale}
+          />
+        ))}
+      </>
+    )
+  } else if (pathDraft) {
+    const { points, cursor } = pathDraft
     const path = cursor ? [...points, cursor] : points
     const first = points[0]
     const last = path[path.length - 1]
 
-    polygonShapes = (
+    pathShapes = (
       <>
         {/* 찍은 점들과 커서까지의 선 */}
         <Line
@@ -74,7 +103,7 @@ export function PreviewLayer({
           <ObjectShape object={draft} scale={scale} />
         </Group>
       )}
-      {polygonShapes}
+      {pathShapes}
       {ghost && (
         <Group name="placement-ghost" opacity={0.45}>
           <ObjectShape object={ghost} scale={scale} />

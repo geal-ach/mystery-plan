@@ -11,6 +11,7 @@ import {
   Text,
 } from 'react-konva'
 import { paintColor, readableOn } from '../colors'
+import { footsteps } from '../footpath'
 import { libraryItem } from '../library'
 import {
   BODY_SHAPES,
@@ -41,6 +42,7 @@ import type {
   BodyMarkerObject,
   DoorObject,
   EvidenceMarkerObject,
+  FootpathObject,
   FootprintMarkerObject,
   FurnitureObject,
   MarkerObject,
@@ -865,6 +867,56 @@ function MarkerShape({
   }
 }
 
+/**
+ * 발자국 경로의 발들. 발 상자가 눌리므로 어느 발을 눌러도 경로가 골라지고,
+ * 발 사이는 눌리지 않는다.
+ */
+function FootpathShape({ path }: { path: FootpathObject }) {
+  const { path: data, size } = footprintStyle(path.style)
+  const { width, height } = size
+  const color = paintColor(path.color ?? COLORS.line, path.colorOpacity)
+
+  return footsteps(path).map(({ x, y, angle, mirrored }, index) => (
+    <Group
+      key={index}
+      name="footstep"
+      x={x}
+      y={y}
+      offsetX={width / 2}
+      offsetY={height / 2}
+      rotation={angle}
+    >
+      <Rect width={width} height={height} fill="transparent" />
+      <Path
+        data={data}
+        fill={color}
+        x={mirrored ? width : 0}
+        scaleX={mirrored ? -1 : 1}
+        listening={false}
+      />
+    </Group>
+  ))
+}
+
+/** 경로의 점을 잇는 가는 안내선. 편집 화면에만 긋는다. */
+export function PathGuide({
+  points,
+  scale,
+}: {
+  points: Point[]
+  scale: number
+}) {
+  return (
+    <Line
+      name="path-guide"
+      points={flatten(points)}
+      stroke={COLORS.selection}
+      strokeWidth={1 / scale}
+      listening={false}
+    />
+  )
+}
+
 interface ObjectShapeProps {
   object: PlanObject
   scale: number
@@ -910,5 +962,7 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
       return <TextShape text={object} />
     case 'marker':
       return <MarkerShape marker={object} hitWidth={hitWidth} />
+    case 'footpath':
+      return <FootpathShape path={object} />
   }
 }

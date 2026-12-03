@@ -2,6 +2,8 @@
  * 도면 파일. 저장·열기와 자동 보관이 같은 JSON 형식을 쓴다.
  * 형식에 맞지 않는 내용은 받아들이지 않는다.
  */
+import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from './footpath'
+import { boundingBox } from './geometry'
 import { LIBRARY } from './library'
 import { BODY_POSES, DEFAULT_BODY_POSE } from './markerShapes'
 import { BLOOD_PATTERNS } from './traceShapes'
@@ -40,6 +42,7 @@ import { LINE_WIDTH_RANGE, OUTLINE_WIDTH } from './theme'
 import type {
   DocumentSnapshot,
   BloodMarkerObject,
+  FootpathObject,
   FootprintMarkerObject,
   MarkerObject,
   PlanObject,
@@ -131,6 +134,8 @@ const EXTRA: Record<
       o.symbol,
       LIBRARY.map((item) => item.id),
     ) && typeof o.flipped === 'boolean',
+  // 경로의 설정은 readFootpath가 기본값으로 채운다.
+  footpath: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
   // 마커의 나머지 값은 readMarker가 기본값으로 채운다.
   marker: (o) =>
     o.kind === undefined || isOneOf(o.kind, Object.keys(MARKER_KINDS)),
@@ -258,6 +263,26 @@ function readShape(data: PlanObject): PlanObject {
     fillOpacity: readOpacity(data.fillOpacity),
     strokeWidth:
       data.type === 'wall' ? undefined : readLineWidth(data.strokeWidth),
+  }
+}
+
+/** 파일의 발자국 경로. 빠지거나 잘못된 설정은 기본값으로 둔다. */
+function readFootpath(path: FootpathObject): FootpathObject {
+  const { min, max } = STEP_GAP_RANGE
+  const gap = isNumber(path.stepGap)
+    ? Math.min(max, Math.max(min, Math.round(path.stepGap)))
+    : DEFAULT_STEP_GAP
+  return {
+    ...path,
+    ...boundingBox(path.points),
+    name: undefined,
+    rotation: 0,
+    style: footprintStyle(path.style).style,
+    stepGap: gap === DEFAULT_STEP_GAP ? undefined : gap,
+    startFoot: path.startFoot === 'right' ? 'right' : undefined,
+    color: /^#[0-9a-f]{6}$/i.test(String(path.color)) ? path.color : undefined,
+    colorOpacity: readOpacity(path.colorOpacity),
+    hidden: path.hidden === true ? true : undefined,
   }
 }
 
@@ -401,6 +426,7 @@ export function parseDocument(text: string): DocumentSnapshot | null {
   // 번호가 없는 마커가 다른 마커의 번호를 피하도록 모두 읽은 뒤에 다듬는다.
   list.forEach((o, i) => {
     if (o.type === 'marker') list[i] = readMarker(o, list)
+    if (o.type === 'footpath') list[i] = readFootpath(o)
   })
   if (new Set(list.map((o) => o.id)).size !== list.length) return null
   return { project: project as Project, objects: list }

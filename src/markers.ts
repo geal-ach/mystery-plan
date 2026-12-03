@@ -82,7 +82,7 @@ export const turnsFreely = (marker: MarkerObject) => marker.kind !== 'evidence'
 
 export const MARKER_NUMBER_RANGE = { min: 1, max: 999 }
 /** 회전 손잡이를 Shift와 함께 끌 때 붙는 각도 */
-const SNAP_ANGLE = 15
+export const SNAP_ANGLE = 15
 
 /** 0~359의 정수 각도 */
 export const normalizeAngle = (angle: number) =>
