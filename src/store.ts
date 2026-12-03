@@ -16,6 +16,7 @@ import {
   rotateObject,
   translateObject,
 } from './objects'
+import { numberCopies } from './markers'
 import type {
   DocumentSnapshot,
   PlacementDirection,
@@ -268,7 +269,10 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     const targets = objects.filter((object) => selectedIds.includes(object.id))
     if (!targets.length || !hasRoom(objects, targets.length)) return
     const offset = { x: project.gridSize, y: project.gridSize }
-    const copies = cloneObjects(targets, offset, project.canvas)
+    const copies = numberCopies(
+      cloneObjects(targets, offset, project.canvas),
+      objects,
+    )
     commit(() => ({ objects: [...objects, ...copies] }))
     setTool('select')
     set({ selectedIds: copies.map((copy) => copy.id) })
@@ -284,12 +288,16 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     const { clipboard, objects, project, snapMode, commit, setTool } = get()
     if (!clipboard.length || !hasRoom(objects, clipboard.length)) return
     const { canvas, gridSize } = project
-    const copies = pasteObjects(
-      clipboard,
-      at ?? { x: canvas.width / 2, y: canvas.height / 2 },
-      canvas,
-      snapMode,
-      gridSize,
+    const copies = numberCopies(
+      pasteObjects(
+        clipboard,
+        at ?? { x: canvas.width / 2, y: canvas.height / 2 },
+        canvas,
+        snapMode,
+        gridSize,
+        objects,
+      ),
+      objects,
     )
     commit(() => ({ objects: [...objects, ...copies] }))
     setTool('select')

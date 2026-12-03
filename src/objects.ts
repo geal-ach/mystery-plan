@@ -19,11 +19,14 @@ import {
   type LibraryItem,
   type LibraryItemId,
 } from './library'
+import { BODY_SIZE, DEFAULT_BODY_POSE } from './markerShapes'
+import { markerBounds, normalizeAngle, sizeMarker } from './markers'
 import type {
   DoorKind,
   DoorObject,
   FreeTextObject,
   FurnitureObject,
+  MarkerObject,
   ObjectType,
   Placement,
   PlacementDirection,
@@ -118,12 +121,14 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
   window: '창문',
   furniture: '가구',
   text: '텍스트',
+  marker: '시신 마커',
 }
 
 /** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
 const defaultLabel = (object: PlanObject) => {
   if (object.type === 'furniture') return libraryItem(object.symbol).name
   if (object.type === 'text' && object.form === 'box') return '텍스트 상자'
+  if (object.type === 'marker') return `시신 ${object.number}`
   return TYPE_LABELS[object.type]
 }
 
@@ -176,11 +181,12 @@ export function createWall(
 export const isFreeText = (object: PlanObject): object is FreeTextObject =>
   object.type === 'text' && object.form === 'free'
 
-/** 크기 손잡이로 바꿀 수 있는 객체: 라이브러리 물건과 글자 상자 */
+/** 크기 손잡이로 바꿀 수 있는 객체: 라이브러리 물건, 글자 상자, 마커 */
 export const isResizable = (
   object: PlanObject,
-): object is FurnitureObject | TextBoxObject =>
+): object is FurnitureObject | TextBoxObject | MarkerObject =>
   object.type === 'furniture' ||
+  object.type === 'marker' ||
   (object.type === 'text' && object.form === 'box')
 
 /** at을 왼쪽 위로 하는 빈 자유 글자. 글자를 넣기 전에는 도면에 없다. */
@@ -230,6 +236,7 @@ export function createTextBox(
 
 /** 객체가 차지하는 영역. 자유 글자는 지금 내용과 글꼴로 계산한다. */
 export function boundsOf(object: PlanObject): Box {
+  if (object.type === 'marker') return markerBounds(object)
   if (!isFreeText(object)) return object
   return {
     x: object.x,
@@ -337,6 +344,37 @@ export function createFurniture(
   }
 }
 
+/**
+ * 시신 마커. 라이브러리 물건처럼 배치 지점을 중심으로 잡고, 돌아간 뒤
+ * 차지하는 영역을 도면 안으로 제한해 스냅한다.
+ */
+export function createMarker(
+  at: Point,
+  { direction, step, canvas, number }: Placement,
+  id: string = newId(),
+): MarkerObject {
+  const marker: MarkerObject = {
+    id,
+    type: 'marker',
+    kind: 'body',
+    x: at.x - BODY_SIZE.width / 2,
+    y: at.y - BODY_SIZE.height / 2,
+    ...BODY_SIZE,
+    rotation: direction,
+    style: 'solid',
+    pose: DEFAULT_BODY_POSE,
+    number,
+    hidden: false,
+  }
+  const box = markerBounds(marker)
+  const delta = toMoveDelta({ ...box, x: 0, y: 0 }, box, canvas, step)
+  return {
+    ...marker,
+    x: marker.x + delta.x - box.x,
+    y: marker.y + delta.y - box.y,
+  }
+}
+
 /** 클릭 한 번으로 놓는 객체. 배치 미리보기와 실제 배치가 같은 함수를 쓴다. */
 export interface Placer {
   create: (at: Point, placement: Placement, id?: string) => PlanObject
@@ -357,6 +395,7 @@ const TOOL_PLACERS: Partial<Record<Tool, Placer>> = {
     flippable: false,
     kinds: WINDOW_KINDS.map((k) => k.name),
   },
+  marker: { create: createMarker, flippable: false, kinds: [] },
 }
 
 const ITEM_PLACERS = new Map<LibraryItemId, Placer>(
@@ -457,17 +496,37 @@ export function translateObject(object: PlanObject, delta: Point): PlanObject {
 }
 
 /** 놓인 뒤에 돌리거나 뒤집을 수 있는 객체. 사각형·다각형·벽은 모양이 좌표라 제외한다. */
-type Turnable = DoorObject | WindowObject | FurnitureObject | TextObject
+type Turnable =
+  | DoorObject
+  | WindowObject
+  | FurnitureObject
+  | TextObject
+  | MarkerObject
 
 const isTurnable = (object: PlanObject): object is Turnable =>
   object.type === 'door' ||
   object.type === 'window' ||
   object.type === 'furniture' ||
-  object.type === 'text'
+  object.type === 'text' ||
+  object.type === 'marker'
 
 /** 영역을 도면 안으로 밀어 넣는 데 필요한 한 축의 이동량 */
 const pushInside = (start: number, size: number, limit: number) =>
   Math.max(-start, Math.min(0, limit - (start + size)))
+
+/** 마커를 angle로 돌린다. 도면 밖으로 나가면 안으로 밀어 넣는다. */
+export function turnMarker(
+  marker: MarkerObject,
+  angle: number,
+  canvas: Size,
+): PlanObject {
+  const turned = { ...marker, rotation: normalizeAngle(angle) }
+  const box = markerBounds(turned)
+  return translateObject(turned, {
+    x: pushInside(box.x, box.width, canvas.width),
+    y: pushInside(box.y, box.height, canvas.height),
+  })
+}
 
 /**
  * 중심을 기준으로 시계 방향 90도 돌린다. 돌릴 수 없는 객체는 null이다.
@@ -478,6 +537,9 @@ export function rotateObject(
   canvas: Size,
 ): PlanObject | null {
   if (!isTurnable(object)) return null
+  if (object.type === 'marker') {
+    return turnMarker(object, object.rotation + 90, canvas)
+  }
   const { x, y, width, height } = boundsOf(object)
   const placed = {
     x: x + (width - height) / 2,
@@ -553,6 +615,10 @@ export function sizeObject(
   canvas: Size,
 ): PlanObject | null {
   if (isFreeText(object) || !canSetSize(object, side)) return null
+  if (object.type === 'marker') {
+    const sized = sizeMarker(object, side, value, canvas)
+    return turnMarker(sized, sized.rotation, canvas)
+  }
   const axis = side === 'width' ? 'x' : 'y'
   const room = canvas[side] - object[axis]
   const min =
@@ -651,7 +717,7 @@ export function setText(
 
 /** 선 두께를 바꿀 수 있는 객체인지. 벽은 thickness가, 글자는 굵게가 맡는다. */
 export const hasLineWidth = (object: PlanObject) =>
-  object.type !== 'wall' && object.type !== 'text'
+  object.type !== 'wall' && object.type !== 'text' && object.type !== 'marker'
 
 export function setLineWidth(
   object: PlanObject,
@@ -672,6 +738,7 @@ export function isFillable(object: PlanObject): boolean {
       return true
     case 'wall':
     case 'text':
+    case 'marker':
       return false
     case 'door':
       return object.kind === 'sliding'
@@ -782,6 +849,9 @@ export function cloneObjects(
 /**
  * 복사한 객체들의 가운데를 at에 두고 붙인 복제본. 상대 위치는 그대로이고,
  * 첫 객체를 놓을 때처럼 지금 스냅 설정에 맞춘다.
+ * 커서가 원본 위에 있으면 복제본이 기존 객체를 그대로 덮어 붙지 않은 것처럼
+ * 보이므로, 그때는 한 격자씩 비켜 놓는다. 도면 끝에서 더 갈 수 없으면
+ * 반대쪽으로 비킨다.
  */
 export function pasteObjects(
   objects: PlanObject[],
@@ -789,6 +859,7 @@ export function pasteObjects(
   canvas: Size,
   mode: SnapMode,
   gridSize: number,
+  existing: PlanObject[],
 ): PlanObject[] {
   if (!objects.length) return []
   const box = unionBounds(objects)
@@ -803,7 +874,37 @@ export function pasteObjects(
     mode,
     gridSize,
   )
+  for (const way of [1, -1]) {
+    for (let step = 0; step <= existing.length; step++) {
+      const shift = way * step * gridSize
+      const copies = cloneObjects(
+        objects,
+        { x: delta.x + shift, y: delta.y + shift },
+        canvas,
+      )
+      if (!covers(copies[0], existing, gridSize)) return copies
+    }
+  }
   return cloneObjects(objects, delta, canvas)
+}
+
+/** 같은 종류·크기의 객체와 한 격자 안쪽으로 겹쳐 놓이는지 */
+function covers(
+  copy: PlanObject,
+  existing: PlanObject[],
+  gridSize: number,
+): boolean {
+  const a = boundsOf(copy)
+  return existing.some((object) => {
+    if (object.type !== copy.type) return false
+    const b = boundsOf(object)
+    return (
+      Math.abs(a.x - b.x) < gridSize &&
+      Math.abs(a.y - b.y) < gridSize &&
+      Math.abs(a.width - b.width) < 1 &&
+      Math.abs(a.height - b.height) < 1
+    )
+  })
 }
 
 export type AlignKind =

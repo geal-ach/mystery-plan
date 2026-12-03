@@ -14,6 +14,7 @@ import {
   ArrowUp,
   Bold,
   BringToFront,
+  EyeOff,
   Italic,
   SendToBack,
   TextAlignCenter,
@@ -24,6 +25,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
+import { BODY_POSES } from '../markerShapes'
+import { MARKER_NUMBER_RANGE, normalizeAngle } from '../markers'
+import { clamp } from '../geometry'
 import {
   type AlignKind,
   canSetSize,
@@ -41,6 +45,7 @@ import {
   setWallThickness,
   sizeObject,
   SNAP_NAMES,
+  turnMarker,
   type TextPatch,
   WINDOW_OPEN_STATES,
 } from '../objects'
@@ -48,6 +53,8 @@ import { useEditorStore } from '../store'
 import { MAX_TEXT_LENGTH, TEXT_FONTS } from '../text'
 import { COLORS, OUTLINE_WIDTH } from '../theme'
 import type {
+  MarkerObject,
+  MarkerStyle,
   PlanObject,
   Size,
   TextAlign,
@@ -421,6 +428,70 @@ function TextBoxFields({
   )
 }
 
+const MARKER_STYLES: { style: MarkerStyle; name: string }[] = [
+  { style: 'solid', name: '단색 실루엣' },
+  { style: 'outline', name: '외곽선' },
+]
+
+/** 마커의 표현 방식, 자세, 번호, 숨김 */
+function MarkerFields({
+  marker,
+  change,
+}: {
+  marker: MarkerObject
+  change: (patch: Partial<MarkerObject>) => void
+}) {
+  return (
+    <>
+      <div className="flex flex-col gap-1" role="group" aria-label="표현 방식">
+        <span className="text-secondary">표현 방식</span>
+        <div className="grid grid-cols-2 gap-1">
+          {MARKER_STYLES.map(({ style, name }) => (
+            <Button
+              key={style}
+              className="px-0! text-title"
+              aria-pressed={marker.style === style}
+              onClick={() => change({ style })}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-col gap-1" role="group" aria-label="자세">
+        <span className="text-secondary">자세</span>
+        <div className="grid grid-cols-2 gap-1">
+          {BODY_POSES.map(({ pose, name }) => (
+            <Button
+              key={pose}
+              className="px-0! text-title"
+              aria-pressed={marker.pose === pose}
+              onClick={() => change({ pose })}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <NumberField
+        label="번호"
+        value={marker.number}
+        onCommit={(value) => {
+          const { min, max } = MARKER_NUMBER_RANGE
+          change({ number: clamp(Math.round(value), min, max) })
+        }}
+      />
+      <Button
+        aria-pressed={marker.hidden}
+        onClick={() => change({ hidden: !marker.hidden })}
+      >
+        <EyeOff aria-hidden="true" />
+        숨김
+      </Button>
+    </>
+  )
+}
+
 /** 고른 객체의 속성. 기본 정보, 위치·크기, 회전, 색, 순서, 삭제 순이다. */
 function ObjectFields({ object }: { object: PlanObject }) {
   const editObject = useEditorStore((s) => s.editObject)
@@ -440,6 +511,14 @@ function ObjectFields({ object }: { object: PlanObject }) {
             label="이름"
             value={objectLabel(object)}
             onCommit={(name) => edit((o) => renameObject(o, name))}
+          />
+        )}
+        {object.type === 'marker' && (
+          <MarkerFields
+            marker={object}
+            change={(patch) =>
+              edit((o) => (o.type === 'marker' ? { ...o, ...patch } : null))
+            }
           />
         )}
         {object.type === 'window' && (
@@ -508,11 +587,34 @@ function ObjectFields({ object }: { object: PlanObject }) {
       </Section>
 
       <Section>
-        <Field label="회전" value={`${object.rotation}°`} disabled />
+        {object.type === 'marker' ? (
+          <NumberField
+            label="회전"
+            value={object.rotation}
+            onCommit={(angle) =>
+              edit((o, canvas) =>
+                o.type === 'marker'
+                  ? turnMarker(o, normalizeAngle(angle), canvas)
+                  : null,
+              )
+            }
+          />
+        ) : (
+          <Field label="회전" value={`${object.rotation}°`} disabled />
+        )}
       </Section>
 
       <Section>
-        {object.type === 'text' ? (
+        {object.type === 'marker' ? (
+          <ColorPicker
+            label="색상"
+            object={object}
+            slot="text"
+            onPick={(color) =>
+              edit((o) => (o.type === 'marker' ? { ...o, color } : null))
+            }
+          />
+        ) : object.type === 'text' ? (
           <ColorPicker
             label="글자 색"
             object={object}

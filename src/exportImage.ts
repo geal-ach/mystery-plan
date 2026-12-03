@@ -69,6 +69,7 @@ function render(
   for (const onScreen of Konva.stages) {
     if (onScreen === stage) continue
     for (const node of onScreen.find<Konva.Group>('.plan-object')) {
+      if (node.hasName('export-hidden')) continue
       layer.add(node.clone({ x: 0, y: 0 }))
     }
   }

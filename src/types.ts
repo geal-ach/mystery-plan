@@ -1,4 +1,5 @@
 import type { LibraryItemId } from './library'
+import type { BodyPose } from './markerShapes'
 
 export type ObjectType =
   | 'rect'
@@ -8,6 +9,7 @@ export type ObjectType =
   | 'window'
   | 'furniture'
   | 'text'
+  | 'marker'
 
 /** 'object'는 라이브러리에서 고른 물건을 놓는 도구다. */
 export type Tool =
@@ -19,6 +21,7 @@ export type Tool =
   | 'window'
   | 'text'
   | 'textbox'
+  | 'marker'
   | 'object'
 
 /** 객체를 놓을 방향(도, 시계 방향) */
@@ -35,6 +38,8 @@ export interface Placement {
   kind: number
   /** 도면 크기. 라이브러리 물건은 이 안에만 놓인다. */
   canvas: Size
+  /** 새 마커에 줄 번호 */
+  number: number
 }
 
 /** 스냅 단위: 1격자, 0.5격자, 0.25격자, 끔 */
@@ -167,6 +172,25 @@ export interface TextBoxObject extends TextCommon {
 
 export type TextObject = FreeTextObject | TextBoxObject
 
+/** 단색 실루엣과 외곽선 */
+export type MarkerStyle = 'solid' | 'outline'
+
+/**
+ * 사건 현장 마커. 다른 객체와 달리 x, y, width, height는 돌리기 전의 몸이고
+ * rotation(0~359)은 그 중심을 축으로 돈다.
+ */
+export interface MarkerObject extends BaseObject<'marker'> {
+  kind: 'body'
+  style: MarkerStyle
+  pose: BodyPose
+  number: number
+  /** 숨긴 마커는 편집 화면에서 흐리게 보이고 그림 내보내기에서 빠진다. */
+  hidden: boolean
+  /** 실루엣의 채우기 색이거나 외곽선의 선 색. 없으면 도면 기본 선 색이다. */
+  color?: string
+  colorOpacity?: number
+}
+
 export type PlanObject =
   | RectObject
   | PolygonObject
@@ -175,6 +199,7 @@ export type PlanObject =
   | WindowObject
   | FurnitureObject
   | TextObject
+  | MarkerObject
 
 export interface Size {
   width: number

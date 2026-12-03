@@ -1,8 +1,23 @@
 import type Konva from 'konva'
 import { useEffect, type ReactNode } from 'react'
-import { Circle, Ellipse, Group, Line, Rect, Shape, Text } from 'react-konva'
+import {
+  Circle,
+  Ellipse,
+  Group,
+  Line,
+  Path,
+  Rect,
+  Shape,
+  Text,
+} from 'react-konva'
 import { paintColor } from '../colors'
 import { libraryItem } from '../library'
+import {
+  BODY_SHAPES,
+  BODY_SIZE,
+  HEAD_RADIUS,
+  scalePath,
+} from '../markerShapes'
 import { boundsOf, isVertical, wallGaps } from '../objects'
 import { SYMBOLS, type SymbolPart } from '../symbols'
 import {
@@ -17,6 +32,7 @@ import { COLORS, DETAIL_WIDTH, OUTLINE_WIDTH } from '../theme'
 import type {
   DoorObject,
   FurnitureObject,
+  MarkerObject,
   PlanObject,
   Point,
   TextBoxObject,
@@ -601,6 +617,79 @@ function TextShape({ text }: { text: TextObject }) {
   )
 }
 
+/** 번호 배지의 반지름(도면 px). 마커 크기와 상관없이 읽히게 둔다. */
+const BADGE_RADIUS = 10
+
+/** 시신 마커. 상자 중심을 축으로 돌리며, 번호 배지의 글자는 바로 선다. */
+function MarkerShape({
+  marker,
+  hitWidth,
+}: {
+  marker: MarkerObject
+  hitWidth: number
+}) {
+  const { width, height, rotation, style } = marker
+  const sx = width / BODY_SIZE.width
+  const sy = height / BODY_SIZE.height
+  const shape = BODY_SHAPES[marker.pose]
+  const color = paintColor(marker.color ?? COLORS.line, marker.colorOpacity)
+  const solid = style === 'solid'
+
+  return (
+    <Group
+      x={marker.x + width / 2}
+      y={marker.y + height / 2}
+      offsetX={width / 2}
+      offsetY={height / 2}
+      rotation={rotation}
+    >
+      <Path
+        name="marker-body"
+        data={scalePath(shape.path, sx, sy)}
+        // 외곽선도 몸 안쪽을 눌러 고를 수 있게 투명하게 채운다.
+        fill={solid ? color : 'transparent'}
+        stroke={solid ? undefined : color}
+        strokeWidth={solid ? 0 : OUTLINE_WIDTH}
+        hitStrokeWidth={hitWidth}
+      />
+      {shape.details && (
+        <Path
+          data={scalePath(shape.details, sx, sy)}
+          stroke={solid ? COLORS.background : color}
+          strokeWidth={DETAIL_WIDTH}
+          listening={false}
+        />
+      )}
+      <Group
+        name="marker-badge"
+        x={(shape.head.x + HEAD_RADIUS) * sx + BADGE_RADIUS + 2}
+        y={shape.head.y * sy}
+        rotation={-rotation}
+      >
+        <Circle
+          radius={BADGE_RADIUS}
+          fill={COLORS.background}
+          stroke={COLORS.line}
+          strokeWidth={DETAIL_WIDTH}
+        />
+        <Text
+          x={-BADGE_RADIUS}
+          y={-BADGE_RADIUS}
+          width={BADGE_RADIUS * 2}
+          height={BADGE_RADIUS * 2}
+          text={String(marker.number)}
+          fontFamily={fontFamily('suit')}
+          fontSize={marker.number > 99 ? 9 : 12}
+          fontStyle="bold"
+          align="center"
+          verticalAlign="middle"
+          fill={COLORS.line}
+        />
+      </Group>
+    </Group>
+  )
+}
+
 interface ObjectShapeProps {
   object: PlanObject
   scale: number
@@ -644,5 +733,7 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
       return <FurnitureShape furniture={object} />
     case 'text':
       return <TextShape text={object} />
+    case 'marker':
+      return <MarkerShape marker={object} hitWidth={hitWidth} />
   }
 }

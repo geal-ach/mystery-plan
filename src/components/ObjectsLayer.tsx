@@ -1,6 +1,6 @@
 import type Konva from 'konva'
 import { useLayoutEffect, useRef } from 'react'
-import { Group, Layer, Rect } from 'react-konva'
+import { Circle, Group, Layer, Line, Rect } from 'react-konva'
 import { withPaint } from '../colors'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
 import type { ResizeHandle } from '../geometry'
@@ -16,6 +16,7 @@ import { COLORS } from '../theme'
 import type {
   DoorObject,
   FurnitureObject,
+  MarkerObject,
   PlanObject,
   Point,
   TextBoxObject,
@@ -25,6 +26,16 @@ import { ObjectShape } from './ObjectShape'
 /** 선택 상자와 객체 사이의 화면 간격(px) */
 const SELECTION_GAP = 4
 const NO_OFFSET: Point = { x: 0, y: 0 }
+const HIDDEN_OPACITY = 0.3
+
+/** 마커의 돌리기 전 상자를 도면에 놓는 값. 안쪽 좌표는 왼쪽 위가 0이다. */
+const turnedFrame = (marker: MarkerObject, offset: Point) => ({
+  x: marker.x + marker.width / 2 + offset.x,
+  y: marker.y + marker.height / 2 + offset.y,
+  offsetX: marker.width / 2,
+  offsetY: marker.height / 2,
+  rotation: marker.rotation,
+})
 
 interface SelectionBoxProps {
   object: PlanObject
@@ -39,6 +50,28 @@ function SelectionBox({
   scale,
   hover = false,
 }: SelectionBoxProps & { hover?: boolean }) {
+  const style = {
+    name: hover ? 'hover-box' : 'selection-box',
+    stroke: hover ? COLORS.hover : COLORS.selection,
+    strokeWidth: (hover ? 2 : 1.5) / scale,
+    dash: hover ? undefined : [4 / scale, 4 / scale],
+    listening: false,
+  }
+  // 마커의 상자는 몸과 함께 돈다.
+  if (object.type === 'marker') {
+    const gap = SELECTION_GAP / scale
+    return (
+      <Group {...turnedFrame(object, offset)}>
+        <Rect
+          x={-gap}
+          y={-gap}
+          width={object.width + gap * 2}
+          height={object.height + gap * 2}
+          {...style}
+        />
+      </Group>
+    )
+  }
   // 벽은 경계 상자의 높이나 너비가 0일 수 있어 두께만큼 넓힌다.
   const half = object.type === 'wall' ? object.thickness / 2 : 0
   const gap = half + SELECTION_GAP / scale
@@ -46,15 +79,11 @@ function SelectionBox({
 
   return (
     <Rect
-      name={hover ? 'hover-box' : 'selection-box'}
       x={box.x + offset.x - gap}
       y={box.y + offset.y - gap}
       width={box.width + gap * 2}
       height={box.height + gap * 2}
-      stroke={hover ? COLORS.hover : COLORS.selection}
-      strokeWidth={(hover ? 2 : 1.5) / scale}
-      dash={hover ? undefined : [4 / scale, 4 / scale]}
-      listening={false}
+      {...style}
     />
   )
 }
@@ -100,6 +129,61 @@ function ResizeHandles({
       strokeWidth={1 / scale}
     />
   ))
+}
+
+/** 회전 손잡이가 선택 상자 위로 떨어진 화면 거리(px) */
+const ROTATE_STEM = 22
+
+const CORNERS = HANDLES.filter((handle) => handle.dx && handle.dy)
+
+/** 마커의 손잡이: 비율을 지키는 모서리 넷과 머리 쪽의 회전 손잡이 */
+function MarkerHandles({
+  object,
+  offset,
+  scale,
+}: Omit<SelectionBoxProps, 'object'> & { object: MarkerObject }) {
+  const gap = SELECTION_GAP / scale
+  const size = HANDLE_SIZE / scale
+  const middle = object.width / 2
+  const knob = -gap - ROTATE_STEM / scale
+  const along = (length: number, dir: number) =>
+    length / 2 + dir * (length / 2 + gap)
+
+  return (
+    <Group {...turnedFrame(object, offset)}>
+      <Line
+        points={[middle, -gap, middle, knob]}
+        stroke={COLORS.selection}
+        strokeWidth={1 / scale}
+        listening={false}
+      />
+      <Circle
+        name="rotate-handle"
+        rotateHandle
+        x={middle}
+        y={knob}
+        radius={size / 2 + 1 / scale}
+        fill={COLORS.background}
+        stroke={COLORS.selection}
+        strokeWidth={1.5 / scale}
+        hitStrokeWidth={6 / scale}
+      />
+      {CORNERS.map((handle) => (
+        <Rect
+          key={`${handle.dx},${handle.dy}`}
+          name="resize-handle"
+          resizeHandle={handle}
+          x={along(object.width, handle.dx) - size / 2}
+          y={along(object.height, handle.dy) - size / 2}
+          width={size}
+          height={size}
+          fill={COLORS.selection}
+          stroke={COLORS.background}
+          strokeWidth={1 / scale}
+        />
+      ))}
+    </Group>
+  )
 }
 
 /** 그리기 순서대로 객체를 그리고 선택 상자를 맨 위에 둔다. */
@@ -174,7 +258,15 @@ export function ObjectsLayer({
         <Group
           key={object.id}
           id={object.id}
-          name="plan-object"
+          // 숨긴 마커는 흐리게 보이고 고를 수 있지만 내보내지 않는다.
+          name={
+            object.type === 'marker' && object.hidden
+              ? 'plan-object export-hidden'
+              : 'plan-object'
+          }
+          opacity={
+            object.type === 'marker' && object.hidden ? HIDDEN_OPACITY : 1
+          }
           visible={object.id !== editingId}
           x={offsetOf(object.id).x}
           y={offsetOf(object.id).y}
@@ -202,13 +294,22 @@ export function ObjectsLayer({
           scale={scale}
         />
       ))}
-      {tool === 'select' && only && isResizable(only) && (
-        <ResizeHandles
-          object={only}
-          offset={offsetOf(only.id)}
-          scale={scale}
-        />
-      )}
+      {tool === 'select' &&
+        only &&
+        isResizable(only) &&
+        (only.type === 'marker' ? (
+          <MarkerHandles
+            object={only}
+            offset={offsetOf(only.id)}
+            scale={scale}
+          />
+        ) : (
+          <ResizeHandles
+            object={only}
+            offset={offsetOf(only.id)}
+            scale={scale}
+          />
+        ))}
     </Layer>
   )
 }

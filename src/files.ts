@@ -3,6 +3,12 @@
  * 형식에 맞지 않는 내용은 받아들이지 않는다.
  */
 import { LIBRARY } from './library'
+import { BODY_POSES, BODY_SIZE, DEFAULT_BODY_POSE } from './markerShapes'
+import {
+  MARKER_NUMBER_RANGE,
+  nextMarkerNumber,
+  normalizeAngle,
+} from './markers'
 import {
   createText,
   DOOR_KINDS,
@@ -28,6 +34,7 @@ import {
 import { LINE_WIDTH_RANGE, OUTLINE_WIDTH } from './theme'
 import type {
   DocumentSnapshot,
+  MarkerObject,
   PlanObject,
   Project,
   TextObject,
@@ -117,6 +124,8 @@ const EXTRA: Record<
       o.symbol,
       LIBRARY.map((item) => item.id),
     ) && typeof o.flipped === 'boolean',
+  // 마커의 나머지 값은 readMarker가 기본값으로 채운다.
+  marker: (o) => o.kind === undefined || o.kind === 'body',
 }
 
 const isObject = (o: unknown) =>
@@ -244,6 +253,36 @@ function readShape(data: PlanObject): PlanObject {
   }
 }
 
+/**
+ * 파일의 마커. 빠지거나 잘못된 값은 기본값으로 채운다. 번호가 없으면
+ * others에서 쓰지 않는 가장 작은 번호를 준다.
+ */
+function readMarker(data: PlanObject, others: PlanObject[]): MarkerObject {
+  const marker = data as MarkerObject
+  const { min, max } = MARKER_NUMBER_RANGE
+  const numbered =
+    Number.isInteger(marker.number) &&
+    marker.number >= min &&
+    marker.number <= max
+  return {
+    ...marker,
+    kind: 'body',
+    width: marker.width || BODY_SIZE.width,
+    height: marker.height || BODY_SIZE.height,
+    rotation: normalizeAngle(marker.rotation),
+    style: marker.style === 'outline' ? 'outline' : 'solid',
+    pose: BODY_POSES.some((p) => p.pose === marker.pose)
+      ? marker.pose
+      : DEFAULT_BODY_POSE,
+    number: numbered ? marker.number : nextMarkerNumber(others),
+    hidden: marker.hidden === true,
+    color: /^#[0-9a-f]{6}$/i.test(String(marker.color))
+      ? marker.color
+      : undefined,
+    colorOpacity: readOpacity(marker.colorOpacity),
+  }
+}
+
 const isTextData = (o: unknown): o is Data => isData(o) && o.type === 'text'
 
 const isProject = (p: unknown) =>
@@ -276,6 +315,10 @@ export function parseDocument(text: string): DocumentSnapshot | null {
   const list = objects.map((o) =>
     isTextData(o) ? readText(o, used) : readShape(o as PlanObject),
   )
+  // 번호가 없는 마커가 다른 마커의 번호를 피하도록 모두 읽은 뒤에 다듬는다.
+  list.forEach((o, i) => {
+    if (o.type === 'marker') list[i] = readMarker(o, list)
+  })
   if (new Set(list.map((o) => o.id)).size !== list.length) return null
   return { project: project as Project, objects: list }
 }

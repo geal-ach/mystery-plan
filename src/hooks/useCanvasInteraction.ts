@@ -50,12 +50,14 @@ import {
   snapLines,
   stepFor,
   translateObject,
+  turnMarker,
 } from '../objects'
 import { MAX_POLYGON_POINTS } from '../files'
 import { libraryItem } from '../library'
+import { angleAt, nextMarkerNumber, resizeMarker } from '../markers'
 import { useEditorStore } from '../store'
 import { TEXT_BOX_MIN, turnSize } from '../text'
-import type { PlanObject, Point, TextObject } from '../types'
+import type { PlanObject, Point, TextObject, Tool } from '../types'
 
 /** 이 화면 거리(px) 안에서 누르고 떼면 드래그가 아니라 클릭이다. */
 const CLICK_SLOP = 4
@@ -102,6 +104,8 @@ type Gesture =
       grab: Point
       dragged: boolean
     }
+  /** 마커의 회전 손잡이를 끄는 중 */
+  | { kind: 'rotate'; id: string; origin: Point; dragged: boolean }
 
 /** 열려 있는 글자 입력 칸. isNew면 아직 도면에 없는 글자다. */
 export interface TextEditing {
@@ -149,6 +153,8 @@ function shapeFromDrag(
   )
 }
 
+const snapsOnPlace = (tool: Tool) => tool === 'object' || tool === 'marker'
+
 /** 화면 좌표를 현재 보기와 스냅 설정에 따른 도면 입력 지점으로 바꾼다. */
 function inputPointAt(screen: Point): Point {
   const { view, project, snapMode, libraryItemId, tool } =
@@ -156,8 +162,8 @@ function inputPointAt(screen: Point): Point {
   return toInputPoint(
     screenToDrawing(screen, view),
     project.canvas,
-    // 라이브러리 물건은 놓을 때 스냅하므로 지점은 제한만 한다.
-    tool === 'object' ? null : stepFor(snapMode, project.gridSize, libraryItemId),
+    // 라이브러리 물건과 마커는 놓을 때 스냅하므로 지점은 제한만 한다.
+    snapsOnPlace(tool) ? null : stepFor(snapMode, project.gridSize, libraryItemId),
   )
 }
 
@@ -192,6 +198,7 @@ function placedAt(screen: Point, id?: string): PlanObject | null {
       kind: state.placementKind,
       step: stepFor(snapMode, project.gridSize, libraryItemId),
       canvas: project.canvas,
+      number: nextMarkerNumber(state.objects),
     },
     attachFor([]),
     id,
@@ -246,7 +253,7 @@ function pressedJustPlaced(
   )
 }
 
-/** 크기를 바꾸는 중인 물건이나 글자 상자. 대상이 없으면 null이다. */
+/** 크기를 바꾸는 중인 물건·글자 상자·마커. 대상이 없으면 null이다. */
 function resizedAt(
   gesture: Extract<Gesture, { kind: 'resize' }>,
   screen: Point,
@@ -256,6 +263,15 @@ function resizedAt(
   const object = objects.find((o) => o.id === gesture.id)
   if (!object || !isResizable(object)) return null
   const now = screenToDrawing(screen, view)
+  // 마커는 늘 비율을 지키고, 돌아간 몸을 격자에 맞추지 않는다.
+  if (object.type === 'marker') {
+    return resizeMarker(
+      object,
+      gesture.handle,
+      { x: now.x - gesture.grab.x, y: now.y - gesture.grab.y },
+      project.canvas,
+    )
+  }
   const box = resizeBox(
     object,
     gesture.handle,
@@ -275,10 +291,31 @@ function resizedAt(
   return { ...object, ...box }
 }
 
-/** 손잡이를 끄는 방향에 맞는 커서 */
-const resizeCursor = ({ dx, dy }: ResizeHandle) => {
-  if (dx && dy) return dx === dy ? 'cursor-nwse-resize' : 'cursor-nesw-resize'
-  return dx ? 'cursor-ew-resize' : 'cursor-ns-resize'
+/** 회전 손잡이를 끄는 중인 마커. 대상이 없으면 null이다. */
+function rotatedAt(id: string, screen: Point, snap: boolean) {
+  const { objects, view, project } = useEditorStore.getState()
+  const marker = objects.find((o) => o.id === id)
+  if (marker?.type !== 'marker') return null
+  const angle = angleAt(marker, screenToDrawing(screen, view), snap)
+  return turnMarker(marker, angle, project.canvas)
+}
+
+/** 손잡이를 끄는 방향에 맞는 커서. rotation은 손잡이가 함께 돈 각도다. */
+const resizeCursor = ({ dx, dy }: ResizeHandle, rotation = 0) => {
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI + rotation
+  // 마주 보는 방향은 같은 커서라 180도로 접고 45도씩 나눈다.
+  return [
+    'cursor-ew-resize',
+    'cursor-nwse-resize',
+    'cursor-ns-resize',
+    'cursor-nesw-resize',
+  ][Math.round((((angle % 180) + 180) % 180) / 45) % 4]
+}
+
+/** 마커의 손잡이만 객체와 함께 돈다. */
+const handleTurn = (id: string | undefined) => {
+  const object = useEditorStore.getState().objects.find((o) => o.id === id)
+  return object?.type === 'marker' ? object.rotation : 0
 }
 
 export function useCanvasInteraction(
@@ -294,6 +331,8 @@ export function useCanvasInteraction(
   const [hover, hoverRef, setHover] = useLiveState<Point | null>(null)
   /** 마우스가 올라가 있는 크기 손잡이 */
   const [overHandle, setOverHandle] = useState<ResizeHandle | null>(null)
+  /** 마우스가 마커의 회전 손잡이 위에 있는지 */
+  const [overRotate, setOverRotate] = useState(false)
   /** 마우스가 올라가 있는 객체. 표시에만 쓴다. */
   const [overObject, setOverObject] = useState<string | null>(null)
   /** 붙여 넣을 자리. 캔버스 위에 있는 마우스의 화면 좌표이고, 없으면 null */
@@ -399,6 +438,16 @@ export function useCanvasInteraction(
       const { selectedIds, toggleSelect } = useEditorStore.getState()
       const additive = shiftKey || e.evt.ctrlKey || e.evt.metaKey
       const handle: ResizeHandle | undefined = e.target.attrs.resizeHandle
+      if (e.target.attrs.rotateHandle && selectedIds.length === 1) {
+        useEditorStore.getState().setInteracting(true)
+        setGesture({
+          kind: 'rotate',
+          id: selectedIds[0],
+          origin: screen,
+          dragged: false,
+        })
+        return
+      }
       if (handle && selectedIds.length === 1) {
         useEditorStore.getState().setInteracting(true)
         setGesture({
@@ -506,12 +555,14 @@ export function useCanvasInteraction(
   const trackTarget = (e: Konva.KonvaEventObject<PointerEvent>) => {
     const handle: ResizeHandle | undefined = e.target.attrs.resizeHandle
     setOverHandle(handle ?? null)
+    setOverRotate(Boolean(e.target.attrs.rotateHandle))
     const node = e.target.findAncestor('.plan-object', true)
     setOverObject(node?.id() ?? null)
   }
 
   const clearHover = () => {
     setOverHandle(null)
+    setOverRotate(false)
     setOverObject(null)
     mouseRef.current = null
     setHover(null)
@@ -585,6 +636,9 @@ export function useCanvasInteraction(
         )
         const kept = current.additive ? state.selectedIds : []
         state.selectMany([...new Set([...kept, ...touched])])
+      } else if (current.kind === 'rotate') {
+        const next = rotatedAt(current.id, screen, e.shiftKey)
+        if (next) state.editObject(current.id, () => next)
       } else if (current.kind === 'resize') {
         const next = resizedAt(current, screen, e.shiftKey)
         if (next) {
@@ -679,6 +733,7 @@ export function useCanvasInteraction(
         current?.kind === 'draw' ||
         current?.kind === 'move' ||
         current?.kind === 'resize' ||
+        current?.kind === 'rotate' ||
         current?.kind === 'box'
       ) {
         cancelInProgress()
@@ -712,8 +767,11 @@ export function useCanvasInteraction(
       if (e.key === 'Shift') setShiftDown(true)
       const target = e.target instanceof Element ? e.target : null
       // 입력 칸과 대화 상자 안의 키는 도면 단축키로 쓰지 않는다.
-      const typing = 'input, textarea, select, [contenteditable], dialog'
-      if (target?.closest(typing)) return
+      // 선택 목록에는 복사할 글자가 없어 Ctrl+C·V는 그대로 도면에 쓴다.
+      const clip =
+        (e.ctrlKey || e.metaKey) && (e.code === 'KeyC' || e.code === 'KeyV')
+      const typing = 'input, textarea, [contenteditable], dialog'
+      if (target?.closest(clip ? typing : `${typing}, select`)) return
       // 포커스가 있는 버튼에서는 스페이스와 Enter의 기본 동작을 유지한다.
       const onButton = Boolean(target?.closest('button'))
 
@@ -839,12 +897,13 @@ export function useCanvasInteraction(
       setShiftDown(false)
     }
 
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('keyup', onKeyUp)
+    // 확장 프로그램 등이 전달을 끊어도 단축키가 닿도록 캡처 단계에서 받는다.
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('keyup', onKeyUp, true)
     window.addEventListener('blur', release)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('keyup', onKeyUp, true)
       window.removeEventListener('blur', release)
     }
   }, [
@@ -866,10 +925,15 @@ export function useCanvasInteraction(
   }, [interacting])
 
   // 크기를 바꾸다 캔버스 밖으로 나가도 커서가 이어지게 문서에도 건다.
-  const dragCursor =
-    gesture?.kind === 'resize'
-      ? resizeCursor(gesture.handle).replace('cursor-', '')
-      : ''
+  let dragCursor = ''
+  if (gesture?.kind === 'resize') {
+    dragCursor = resizeCursor(gesture.handle, handleTurn(gesture.id)).replace(
+      'cursor-',
+      '',
+    )
+  } else if (gesture?.kind === 'rotate') {
+    dragCursor = 'grabbing'
+  }
   useEffect(() => {
     document.body.style.cursor = dragCursor
     return () => {
@@ -902,7 +966,7 @@ export function useCanvasInteraction(
     toInputPoint(
       screenToDrawing(screen, view),
       project.canvas,
-      tool === 'object' ? null : step,
+      snapsOnPlace(tool) ? null : step,
     )
   const cursorPoint = pointer && previewPoint(pointer)
 
@@ -925,10 +989,13 @@ export function useCanvasInteraction(
   const polygonDraft: PolygonDraft | null =
     polygon.length > 0 ? { points: polygon, cursor: cursorPoint } : null
 
-  const resizePreview =
-    gesture?.kind === 'resize' && gesture.dragged && pointer
-      ? resizedAt(gesture, pointer, shiftDown)
-      : null
+  // 크기나 각도를 바꾸는 중의 모습
+  let resizePreview: PlanObject | null = null
+  if (gesture?.kind === 'resize' && gesture.dragged && pointer) {
+    resizePreview = resizedAt(gesture, pointer, shiftDown)
+  } else if (gesture?.kind === 'rotate' && gesture.dragged && pointer) {
+    resizePreview = rotatedAt(gesture.id, pointer, shiftDown)
+  }
 
   const movePreview =
     gesture?.kind === 'move' && gesture.dragged && pointer
@@ -967,7 +1034,12 @@ export function useCanvasInteraction(
       const moved = translateObject(anchor, movePreview.delta)
       guides = guidesFor(snapLines([attachBox(moved)]), movePreview.ids)
     }
-  } else if (resizePreview && gesture?.kind === 'resize') {
+  } else if (
+    resizePreview &&
+    isResizable(resizePreview) &&
+    resizePreview.type !== 'marker' &&
+    gesture?.kind === 'resize'
+  ) {
     // 크기 변경은 끄는 변만 본다.
     const { dx, dy } = gesture.handle
     const edge = (start: number, size: number, dir: number) =>
@@ -995,7 +1067,16 @@ export function useCanvasInteraction(
     (!gesture && !spaceDown && tool === 'select' && store.selectedIds.length === 1
       ? overHandle
       : null)
-  if (handle) cursor = resizeCursor(handle)
+  if (handle) {
+    cursor = resizeCursor(
+      handle,
+      handleTurn(gesture?.kind === 'resize' ? gesture.id : store.selectedIds[0]),
+    )
+  }
+  if (!gesture && !spaceDown && tool === 'select' && overRotate) {
+    cursor = 'cursor-grab'
+  }
+  if (gesture?.kind === 'rotate') cursor = 'cursor-grabbing'
 
   // 누르면 선택될 객체를 알려 준다. 끄는 중이나 다른 도구에서는 없다.
   const hoveredId =
