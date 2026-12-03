@@ -3,10 +3,11 @@ import { useLayoutEffect, useRef } from 'react'
 import { Circle, Group, Layer, Line, Rect } from 'react-konva'
 import { withPaint } from '../colors'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
-import type { ResizeHandle } from '../geometry'
+import { midpoint, type ResizeHandle } from '../geometry'
 import {
   boundsOf,
   drawOrder,
+  hasVertices,
   isResizable,
   translateObject,
 } from '../objects'
@@ -18,8 +19,10 @@ import type {
   FurnitureObject,
   MarkerObject,
   PlanObject,
+  PolygonObject,
   Point,
   TextBoxObject,
+  WallObject,
 } from '../types'
 import { ObjectShape } from './ObjectShape'
 
@@ -191,16 +194,79 @@ function MarkerHandles({
   )
 }
 
+/**
+ * 벽의 양 끝점과 다각형의 꼭짓점에 얹는 손잡이. middleEdge가 있으면 그 변의
+ * 가운데에 누르면 꼭짓점이 되는 작은 예비 점을 둔다.
+ */
+function VertexHandles({
+  object,
+  offset,
+  scale,
+  middleEdge,
+}: Omit<SelectionBoxProps, 'object'> & {
+  object: WallObject | PolygonObject
+  middleEdge: number | null
+}) {
+  const size = HANDLE_SIZE / scale
+  const { points } = object
+  // 변 번호는 마우스가 움직일 때 잰 값이라, 점이 줄었으면 버린다.
+  const edge =
+    object.type === 'polygon' &&
+    middleEdge !== null &&
+    middleEdge < points.length
+      ? middleEdge
+      : null
+  const middle =
+    edge === null
+      ? null
+      : midpoint(points[edge], points[(edge + 1) % points.length])
+
+  return (
+    <Group x={offset.x} y={offset.y}>
+      {middle && (
+        <Circle
+          name="middle-handle"
+          middleHandle={edge}
+          x={middle.x}
+          y={middle.y}
+          radius={size / 2 - 0.5 / scale}
+          fill={COLORS.background}
+          stroke={COLORS.selection}
+          strokeWidth={1.5 / scale}
+          hitStrokeWidth={6 / scale}
+        />
+      )}
+      {points.map((point, index) => (
+        <Rect
+          key={index}
+          name="vertex-handle"
+          vertexHandle={index}
+          x={point.x - size / 2}
+          y={point.y - size / 2}
+          width={size}
+          height={size}
+          fill={COLORS.selection}
+          stroke={COLORS.background}
+          strokeWidth={1 / scale}
+        />
+      ))}
+    </Group>
+  )
+}
+
 /** 그리기 순서대로 객체를 그리고 선택 상자를 맨 위에 둔다. */
 export function ObjectsLayer({
   movePreview,
   resizePreview,
   hoveredId,
+  middleEdge,
   editingId,
 }: {
   movePreview: MovePreview | null
   resizePreview: PlanObject | null
   hoveredId: string | null
+  /** 예비 점을 보일, 고른 다각형의 변 */
+  middleEdge: number | null
   /** 입력 칸이 열려 있는 글자. 캔버스에는 그리지 않는다. */
   editingId: string | null
 }) {
@@ -236,7 +302,7 @@ export function ObjectsLayer({
   const layerRef = useRef<Konva.Layer>(null)
   useLayoutEffect(() => {
     layerRef.current?.drawHit()
-  }, [stored, scale, selectedIds, tool, fontVersion, editingId])
+  }, [stored, scale, selectedIds, tool, fontVersion, editingId, middleEdge])
 
   const offsetOf = (id: string) =>
     movePreview?.ids.includes(id) ? movePreview.delta : NO_OFFSET
@@ -315,6 +381,14 @@ export function ObjectsLayer({
             scale={scale}
           />
         ))}
+      {tool === 'select' && only && hasVertices(only) && (
+        <VertexHandles
+          object={only}
+          offset={offsetOf(only.id)}
+          scale={scale}
+          middleEdge={middleEdge}
+        />
+      )}
     </Layer>
   )
 }

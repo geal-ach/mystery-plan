@@ -34,6 +34,7 @@ export function CanvasArea() {
     selectionBox,
     guides,
     hoveredId,
+    middleEdge,
     editing,
     finishText,
   } = useCanvasInteraction(containerRef)
@@ -90,6 +91,7 @@ export function CanvasArea() {
           movePreview={movePreview}
           resizePreview={resizePreview}
           hoveredId={hoveredId}
+          middleEdge={middleEdge}
           editingId={editing?.text.id ?? null}
         />
         <PreviewLayer

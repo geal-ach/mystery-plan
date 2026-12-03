@@ -166,6 +166,51 @@ export function boundingBox(points: Point[]): Box {
 export const canClosePolygon = (points: Point[]) =>
   new Set(points.map((p) => `${p.x},${p.y}`)).size >= 3
 
+export const midpoint = (a: Point, b: Point): Point => ({
+  x: (a.x + b.x) / 2,
+  y: (a.y + b.y) / 2,
+})
+
+/** p에서 선분 ab까지의 가장 짧은 거리 */
+export function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const length = dx * dx + dy * dy
+  const t = length
+    ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / length, 0, 1)
+    : 0
+  return distance(p, { x: a.x + dx * t, y: a.y + dy * t })
+}
+
+/**
+ * 점 하나를 끌어 놓는 자리. 도면 안으로 제한하고, 축마다 격자와 붙임 가운데
+ * 목표에 가까운 쪽에 맞춘다. 같으면 붙임이다.
+ */
+export function snapPoint(
+  raw: Point,
+  canvas: Size,
+  step: number | null,
+  attach?: Attach,
+): Point {
+  const loose = toInputPoint(raw, canvas, null)
+  const onGrid = toInputPoint(raw, canvas, step)
+  if (!attach) return onGrid
+  const axis = (key: 'x' | 'y', limit: number) => {
+    const offset = attachOffset(
+      [loose[key]],
+      attach.targets[key],
+      attach.threshold,
+    )
+    if (offset === null) return onGrid[key]
+    const attached = loose[key] + offset
+    if (attached < 0 || attached > limit) return onGrid[key]
+    const closer =
+      step === null || Math.abs(offset) <= Math.abs(onGrid[key] - loose[key])
+    return closer ? attached : onGrid[key]
+  }
+  return { x: axis('x', canvas.width), y: axis('y', canvas.height) }
+}
+
 /** 크기를 바꿀 때 끄는 손잡이. -1은 왼쪽·위, 1은 오른쪽·아래, 0은 그 축을 두지 않는다. */
 export interface ResizeHandle {
   dx: -1 | 0 | 1

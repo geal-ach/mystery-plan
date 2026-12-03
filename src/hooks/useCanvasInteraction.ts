@@ -22,11 +22,14 @@ import {
   canClosePolygon,
   constrainToAxis,
   distance,
+  distanceToSegment,
   drawingToScreen,
+  midpoint,
   resizeBox,
   type ResizeHandle,
   samePoint,
   screenToDrawing,
+  snapPoint,
   type SnapLines,
   toInputPoint,
 } from '../geometry'
@@ -40,7 +43,11 @@ import {
   createWall,
   fitText,
   groupMoveDelta,
+  hasVertices,
+  insertVertex,
+  moveVertex,
   objectsTouching,
+  removeVertex,
   placerFor,
   toolKinds,
   isGround,
@@ -65,6 +72,10 @@ const CLICK_SLOP = 4
 const CLOSE_DISTANCE = 10
 /** 붙임 스냅이 걸리는 화면 거리(px) */
 const ATTACH_DISTANCE = 8
+/** 다각형의 변에 올라간 것으로 보는 화면 거리(px) */
+const EDGE_DISTANCE = 8
+/** 이보다 짧은 변(화면 px)은 가운데 점이 꼭짓점 손잡이와 겹쳐 두지 않는다. */
+const EDGE_MIN_LENGTH = 28
 
 type DragShape = 'rect' | 'wall' | 'textbox'
 
@@ -106,6 +117,18 @@ type Gesture =
     }
   /** 마커의 회전 손잡이를 끄는 중 */
   | { kind: 'rotate'; id: string; origin: Point; dragged: boolean }
+  /** 벽·다각형의 꼭짓점을 누르고 있는 중 */
+  | {
+      kind: 'vertex'
+      id: string
+      index: number
+      /** 변의 가운데 점을 눌러 새로 더하는 점이면 true. index는 그 변이다. */
+      insert: boolean
+      origin: Point
+      /** 누른 지점의 도면 좌표 */
+      grab: Point
+      dragged: boolean
+    }
 
 /** 열려 있는 글자 입력 칸. isNew면 아직 도면에 없는 글자다. */
 export interface TextEditing {
@@ -304,6 +327,65 @@ function rotatedAt(id: string, screen: Point, snap: boolean) {
   return turnMarker(marker, angle, project.canvas)
 }
 
+/**
+ * 꼭짓점을 끄는 중이거나 새 점을 누른 객체. 바뀐 것이 없거나 만들 수 없는
+ * 모양이면 null이다.
+ */
+function reshapedAt(
+  gesture: Extract<Gesture, { kind: 'vertex' }>,
+  screen: Point,
+  dragged: boolean,
+) {
+  const { objects, view, project, snapMode } = useEditorStore.getState()
+  const object = objects.find((o) => o.id === gesture.id)
+  if (!object || !hasVertices(object)) return null
+  const { index, insert } = gesture
+
+  let shaped: typeof object | null = object
+  let moving = index
+  if (insert) {
+    if (object.type !== 'polygon') return null
+    const next = object.points[(index + 1) % object.points.length]
+    shaped = insertVertex(object, index, midpoint(object.points[index], next))
+    moving = index + 1
+  }
+  if (!shaped || !dragged) return insert ? shaped : null
+
+  const from = shaped.points[moving]
+  const now = screenToDrawing(screen, view)
+  const to = snapPoint(
+    { x: from.x + now.x - gesture.grab.x, y: from.y + now.y - gesture.grab.y },
+    project.canvas,
+    stepFor(snapMode, project.gridSize, null),
+    attachFor([object.id]),
+  )
+  return moveVertex(shaped, moving, to)
+}
+
+/** 화면 지점이 올라간, 하나만 고른 다각형의 변 번호. 없으면 null이다. */
+function edgeUnder(screen: Point): number | null {
+  const { tool, selectedIds, objects, view } = useEditorStore.getState()
+  if (tool !== 'select' || selectedIds.length !== 1) return null
+  const object = objects.find((o) => o.id === selectedIds[0])
+  if (object?.type !== 'polygon') return null
+  if (object.points.length >= MAX_POLYGON_POINTS) return null
+  let best: number | null = null
+  let nearest = EDGE_DISTANCE
+  object.points.forEach((point, i) => {
+    const a = drawingToScreen(point, view)
+    const b = drawingToScreen(
+      object.points[(i + 1) % object.points.length],
+      view,
+    )
+    const away = distanceToSegment(screen, a, b)
+    if (distance(a, b) >= EDGE_MIN_LENGTH && away <= nearest) {
+      best = i
+      nearest = away
+    }
+  })
+  return best
+}
+
 /** 손잡이를 끄는 방향에 맞는 커서. rotation은 손잡이가 함께 돈 각도다. */
 const resizeCursor = ({ dx, dy }: ResizeHandle, rotation = 0) => {
   const angle = (Math.atan2(dy, dx) * 180) / Math.PI + rotation
@@ -337,6 +419,15 @@ export function useCanvasInteraction(
   const [overHandle, setOverHandle] = useState<ResizeHandle | null>(null)
   /** 마우스가 마커의 회전 손잡이 위에 있는지 */
   const [overRotate, setOverRotate] = useState(false)
+  /** 마우스가 꼭짓점 손잡이나 변의 가운데 점 위에 있는지 */
+  const [overPoint, setOverPoint] = useState<'vertex' | 'middle' | null>(null)
+  /** 마우스가 올라가 있는, 고른 다각형의 변 */
+  const [overEdge, setOverEdge] = useState<number | null>(null)
+  /** 직전에 누른 꼭짓점과 그 앞에 누른 꼭짓점. 더블클릭 판정에 쓴다. */
+  const vertexPressRef = useRef<{ now: string | null; before: string | null }>({
+    now: null,
+    before: null,
+  })
   /** 마우스가 올라가 있는 객체. 표시에만 쓴다. */
   const [overObject, setOverObject] = useState<string | null>(null)
   /** 붙여 넣을 자리. 캔버스 위에 있는 마우스의 화면 좌표이고, 없으면 null */
@@ -422,6 +513,11 @@ export function useCanvasInteraction(
     pressedIdRef.current = null
     const { button, shiftKey } = e.evt
     if (button !== 0 && button !== 1) return
+    // 꼭짓점을 잇달아 두 번 눌렀는지 보려고, 다른 곳을 누른 것도 남긴다.
+    vertexPressRef.current = {
+      now: null,
+      before: vertexPressRef.current.now,
+    }
 
     // 버튼 등에 남은 포커스가 단축키를 가로채지 않게 한다.
     if (document.activeElement instanceof HTMLElement) {
@@ -442,6 +538,25 @@ export function useCanvasInteraction(
       const { selectedIds, toggleSelect } = useEditorStore.getState()
       const additive = shiftKey || e.evt.ctrlKey || e.evt.metaKey
       const handle: ResizeHandle | undefined = e.target.attrs.resizeHandle
+      const vertex: number | undefined = e.target.attrs.vertexHandle
+      const middle: number | undefined = e.target.attrs.middleHandle
+      const point = vertex ?? middle
+      if (point !== undefined && selectedIds.length === 1) {
+        if (vertex !== undefined) {
+          vertexPressRef.current.now = `${selectedIds[0]}:${vertex}`
+        }
+        useEditorStore.getState().setInteracting(true)
+        setGesture({
+          kind: 'vertex',
+          id: selectedIds[0],
+          index: point,
+          insert: vertex === undefined,
+          origin: screen,
+          grab: screenToDrawing(screen, view),
+          dragged: false,
+        })
+        return
+      }
       if (e.target.attrs.rotateHandle && selectedIds.length === 1) {
         useEditorStore.getState().setInteracting(true)
         setGesture({
@@ -554,12 +669,20 @@ export function useCanvasInteraction(
     const placing = placerFor(useEditorStore.getState())
     mouseRef.current = toLocal(e)
     setHover(placing ? mouseRef.current : null)
+    setOverEdge(edgeUnder(mouseRef.current))
   }
 
   const trackTarget = (e: Konva.KonvaEventObject<PointerEvent>) => {
     const handle: ResizeHandle | undefined = e.target.attrs.resizeHandle
     setOverHandle(handle ?? null)
     setOverRotate(Boolean(e.target.attrs.rotateHandle))
+    setOverPoint(
+      e.target.attrs.vertexHandle !== undefined
+        ? 'vertex'
+        : e.target.attrs.middleHandle !== undefined
+          ? 'middle'
+          : null,
+    )
     const node = e.target.findAncestor('.plan-object', true)
     setOverObject(node?.id() ?? null)
   }
@@ -567,6 +690,8 @@ export function useCanvasInteraction(
   const clearHover = () => {
     setOverHandle(null)
     setOverRotate(false)
+    setOverPoint(null)
+    setOverEdge(null)
     setOverObject(null)
     mouseRef.current = null
     setHover(null)
@@ -575,6 +700,21 @@ export function useCanvasInteraction(
   const handleDoubleClick = () => {
     const state = useEditorStore.getState()
     if (state.tool === 'select') {
+      const { now, before } = vertexPressRef.current
+      if (now !== null) {
+        // 두 번 모두 같은 꼭짓점을 눌렀을 때만 뺀다.
+        if (now !== before) return
+        vertexPressRef.current = { now: null, before: null }
+        const [id, index] = now.split(':')
+        state.editObject(id, (object) =>
+          object.type === 'polygon'
+            ? removeVertex(object, Number(index))
+            : null,
+        )
+        setOverPoint(null)
+        setOverEdge(null)
+        return
+      }
       const target = state.objects.find((o) => o.id === pressedIdRef.current)
       pressedIdRef.current = null
       if (target?.type !== 'text') return
@@ -622,6 +762,16 @@ export function useCanvasInteraction(
       const screen = toLocal(e)
       const dragged =
         current.dragged || distance(current.origin, screen) > CLICK_SLOP
+      if (current.kind === 'vertex') {
+        // 새 점은 끌지 않고 떼도 더해진다. 더하기와 끌기를 합쳐 이력 한 건이다.
+        if (dragged) vertexPressRef.current.now = null
+        const next = reshapedAt(current, screen, dragged)
+        if (next) {
+          useEditorStore.getState().editObject(current.id, () => next)
+          setOverEdge(null)
+        }
+        return
+      }
       if (!dragged) {
         // 여럿 중 하나를 끌지 않고 눌렀다 떼면 그것만 고른다.
         if (current.kind === 'move') {
@@ -738,6 +888,7 @@ export function useCanvasInteraction(
         current?.kind === 'move' ||
         current?.kind === 'resize' ||
         current?.kind === 'rotate' ||
+        current?.kind === 'vertex' ||
         current?.kind === 'box'
       ) {
         cancelInProgress()
@@ -937,6 +1088,8 @@ export function useCanvasInteraction(
     )
   } else if (gesture?.kind === 'rotate') {
     dragCursor = 'grabbing'
+  } else if (gesture?.kind === 'vertex') {
+    dragCursor = 'move'
   }
   useEffect(() => {
     document.body.style.cursor = dragCursor
@@ -999,6 +1152,8 @@ export function useCanvasInteraction(
     resizePreview = resizedAt(gesture, pointer, shiftDown)
   } else if (gesture?.kind === 'rotate' && gesture.dragged && pointer) {
     resizePreview = rotatedAt(gesture.id, pointer, shiftDown)
+  } else if (gesture?.kind === 'vertex' && pointer) {
+    resizePreview = reshapedAt(gesture, pointer, gesture.dragged)
   }
 
   const movePreview =
@@ -1055,6 +1210,16 @@ export function useCanvasInteraction(
       },
       [resizePreview.id],
     )
+  } else if (
+    resizePreview &&
+    hasVertices(resizePreview) &&
+    gesture?.kind === 'vertex' &&
+    gesture.dragged
+  ) {
+    // 끄는 점을 지나는 선만 본다.
+    const moved =
+      resizePreview.points[gesture.index + (gesture.insert ? 1 : 0)]
+    guides = guidesFor({ x: [moved.x], y: [moved.y] }, [resizePreview.id])
   } else if (ghost) {
     guides = guidesFor(snapLines([attachBox(ghost)]), [])
   }
@@ -1081,6 +1246,16 @@ export function useCanvasInteraction(
     cursor = 'cursor-grab'
   }
   if (gesture?.kind === 'rotate') cursor = 'cursor-grabbing'
+  if (!gesture && !spaceDown && tool === 'select' && overPoint) {
+    cursor = overPoint === 'vertex' ? 'cursor-move' : 'cursor-copy'
+  }
+  if (gesture?.kind === 'vertex') cursor = 'cursor-move'
+
+  // 변의 가운데에 보이는 예비 점. 꼭짓점 위나 무언가 하는 중에는 없다.
+  const middleEdge =
+    tool === 'select' && !gesture && !spaceDown && overPoint !== 'vertex'
+      ? overEdge
+      : null
 
   // 누르면 선택될 객체를 알려 준다. 끄는 중이나 다른 도구에서는 없다.
   const hoveredId =
@@ -1102,6 +1277,7 @@ export function useCanvasInteraction(
     selectionBox,
     guides,
     hoveredId,
+    middleEdge,
     editing,
     finishText,
   }

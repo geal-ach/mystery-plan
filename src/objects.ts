@@ -185,6 +185,59 @@ export function createWall(
   }
 }
 
+/** 꼭짓점을 끌어 모양을 바꾸는 객체: 벽(양 끝점)과 다각형 영역 */
+export const hasVertices = (
+  object: PlanObject,
+): object is WallObject | PolygonObject =>
+  object.type === 'wall' || object.type === 'polygon'
+
+/**
+ * 꼭짓점을 points로 바꾼 객체. 벽이 길이를 잃거나, 다각형의 이웃한 점이
+ * 겹치거나 서로 다른 점이 3개 미만이 되면 null이다.
+ */
+function reshape<T extends WallObject | PolygonObject>(
+  object: T,
+  points: Point[],
+): T | null {
+  const doubled = points.some((p, i) =>
+    samePoint(p, points[(i + 1) % points.length]),
+  )
+  if (doubled || (object.type === 'polygon' && !canClosePolygon(points))) {
+    return null
+  }
+  return { ...object, points, ...boundingBox(points) }
+}
+
+/** 저장하는 자릿수(소수 둘째 자리)로 맞춘다. 저장했다 열어도 값이 같다. */
+const storedPoint = ({ x, y }: Point): Point => ({
+  x: Math.round(x * 100) / 100,
+  y: Math.round(y * 100) / 100,
+})
+
+/** index번째 점만 옮긴다. */
+export const moveVertex = <T extends WallObject | PolygonObject>(
+  object: T,
+  index: number,
+  to: Point,
+) =>
+  reshape(
+    object,
+    object.points.map((p, i) => (i === index ? storedPoint(to) : p)),
+  )
+
+/** index번째 변(index번째 점에서 다음 점까지) 위에 점을 더한다. */
+export const insertVertex = (
+  object: PolygonObject,
+  index: number,
+  at: Point,
+) => reshape(object, object.points.toSpliced(index + 1, 0, storedPoint(at)))
+
+/** index번째 점을 뺀다. 점이 3개면 더 빼지 않고 null이다. */
+export const removeVertex = (object: PolygonObject, index: number) =>
+  object.points.length > 3
+    ? reshape(object, object.points.toSpliced(index, 1))
+    : null
+
 export const isFreeText = (object: PlanObject): object is FreeTextObject =>
   object.type === 'text' && object.form === 'free'
 
