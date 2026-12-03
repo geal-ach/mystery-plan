@@ -3,7 +3,12 @@ import { useLayoutEffect, useRef } from 'react'
 import { Group, Layer, Rect } from 'react-konva'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
 import type { ResizeHandle } from '../geometry'
-import { boundsOf, drawOrder, translateObject } from '../objects'
+import {
+  boundsOf,
+  drawOrder,
+  isResizable,
+  translateObject,
+} from '../objects'
 import { useEditorStore } from '../store'
 import { useFontVersion } from '../text'
 import { COLORS } from '../theme'
@@ -12,6 +17,7 @@ import type {
   FurnitureObject,
   PlanObject,
   Point,
+  TextBoxObject,
 } from '../types'
 import { ObjectShape } from './ObjectShape'
 
@@ -66,12 +72,14 @@ const HANDLES: ResizeHandle[] = [
   { dx: 1, dy: 1 },
 ]
 
-/** 선택 상자의 모서리와 변에 두는 크기 손잡이. 라이브러리 물건에만 둔다. */
+/** 선택 상자의 모서리와 변에 두는 크기 손잡이. 물건과 글자 상자에만 둔다. */
 function ResizeHandles({
   object,
   offset,
   scale,
-}: Omit<SelectionBoxProps, 'object'> & { object: FurnitureObject }) {
+}: Omit<SelectionBoxProps, 'object'> & {
+  object: FurnitureObject | TextBoxObject
+}) {
   const gap = SELECTION_GAP / scale
   const size = HANDLE_SIZE / scale
   const along = (start: number, length: number, dir: number) =>
@@ -188,7 +196,7 @@ export function ObjectsLayer({
           scale={scale}
         />
       ))}
-      {tool === 'select' && only?.type === 'furniture' && (
+      {tool === 'select' && only && isResizable(only) && (
         <ResizeHandles
           object={only}
           offset={offsetOf(only.id)}

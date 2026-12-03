@@ -18,6 +18,7 @@ export type Tool =
   | 'door'
   | 'window'
   | 'text'
+  | 'textbox'
   | 'object'
 
 /** 객체를 놓을 방향(도, 시계 방향) */
@@ -106,14 +107,15 @@ export interface FurnitureObject extends BaseObject<'furniture'> {
   flipped: boolean
 }
 
-/** 자유 글자(free)와 글자 상자(box). 상자는 아직 만들지 않는다. */
+/** 자유 글자(free)와 글자 상자(box) */
 export type TextForm = 'free' | 'box'
 export type TextFont = 'suit' | 'pretendard' | 'noto'
 export type TextAlign = 'left' | 'center' | 'right'
 
-/** 글자. 너비와 높이는 두지 않고 내용과 글자 설정에서 계산한다. */
-export interface TextObject extends ObjectCore<'text'> {
-  form: TextForm
+export type VerticalAlign = 'top' | 'middle' | 'bottom'
+
+/** 두 글자 형태에 공통인 값 */
+interface TextCommon extends ObjectCore<'text'> {
   /** 줄바꿈은 \n이다. */
   content: string
   font: TextFont
@@ -126,6 +128,32 @@ export interface TextObject extends ObjectCore<'text'> {
   /** 글자 색. 없으면 도면 기본 선 색이다. */
   color?: string
 }
+
+/** 자유 글자. 너비와 높이는 두지 않고 내용과 글자 설정에서 계산한다. */
+export interface FreeTextObject extends TextCommon {
+  form: Extract<TextForm, 'free'>
+}
+
+/** 글자 상자. 크기를 값으로 갖고, 글자는 그 안에 놓인다. */
+export interface TextBoxObject extends TextCommon {
+  form: Extract<TextForm, 'box'>
+  width: number
+  height: number
+  /** 안쪽 여백(도면 px) */
+  padding: number
+  /** 상자 너비에 맞춰 줄을 나누는지 */
+  wrap: boolean
+  verticalAlign: VerticalAlign
+  /** 배경색. 없으면 칠하지 않는다. */
+  background?: string
+  /** 0~100. 100이 완전히 칠한 것이다. */
+  backgroundOpacity: number
+  /** 테두리 색. 없으면 긋지 않는다. */
+  borderColor?: string
+  borderWidth: number
+}
+
+export type TextObject = FreeTextObject | TextBoxObject
 
 export type PlanObject =
   | RectObject

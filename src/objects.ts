@@ -22,6 +22,7 @@ import {
 import type {
   DoorKind,
   DoorObject,
+  FreeTextObject,
   FurnitureObject,
   ObjectType,
   Placement,
@@ -32,6 +33,7 @@ import type {
   RectObject,
   Size,
   SnapMode,
+  TextBoxObject,
   TextObject,
   Tool,
   WallMaterial,
@@ -41,7 +43,18 @@ import type {
   WindowOpenState,
 } from './types'
 import { SYMBOLS } from './symbols'
-import { DEFAULT_FONT_SIZE, FONT_SIZE_RANGE, textSize } from './text'
+import {
+  BORDER_WIDTH_RANGE,
+  DEFAULT_BORDER_WIDTH,
+  DEFAULT_FONT_SIZE,
+  DEFAULT_PADDING,
+  FONT_SIZE_RANGE,
+  OPACITY_RANGE,
+  PADDING_RANGE,
+  TEXT_BOX_MIN,
+  textSize,
+  turnSize,
+} from './text'
 import { COLORS } from './theme'
 
 export const WALL_THICKNESS = 8
@@ -108,10 +121,11 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
 }
 
 /** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
-const defaultLabel = (object: PlanObject) =>
-  object.type === 'furniture'
-    ? libraryItem(object.symbol).name
-    : TYPE_LABELS[object.type]
+const defaultLabel = (object: PlanObject) => {
+  if (object.type === 'furniture') return libraryItem(object.symbol).name
+  if (object.type === 'text' && object.form === 'box') return '텍스트 상자'
+  return TYPE_LABELS[object.type]
+}
 
 /** 화면에 보여 줄 객체 이름 */
 export const objectLabel = (object: PlanObject) =>
@@ -159,8 +173,18 @@ export function createWall(
   }
 }
 
+export const isFreeText = (object: PlanObject): object is FreeTextObject =>
+  object.type === 'text' && object.form === 'free'
+
+/** 크기 손잡이로 바꿀 수 있는 객체: 라이브러리 물건과 글자 상자 */
+export const isResizable = (
+  object: PlanObject,
+): object is FurnitureObject | TextBoxObject =>
+  object.type === 'furniture' ||
+  (object.type === 'text' && object.form === 'box')
+
 /** at을 왼쪽 위로 하는 빈 자유 글자. 글자를 넣기 전에는 도면에 없다. */
-export function createText(at: Point, id: string = newId()): TextObject {
+export function createText(at: Point, id: string = newId()): FreeTextObject {
   return {
     id,
     type: 'text',
@@ -178,16 +202,39 @@ export function createText(at: Point, id: string = newId()): TextObject {
   }
 }
 
-/** 객체가 차지하는 영역. 글자는 지금 내용과 글꼴로 계산한다. */
+/**
+ * 두 점을 모서리로 하는 빈 글자 상자. 끈 방향과 관계없이 왼쪽 위를 잡는다.
+ * 최소 크기보다 작으면 null이다.
+ */
+export function createTextBox(
+  a: Point,
+  b: Point,
+  id: string = newId(),
+): TextBoxObject | null {
+  const area = boundingBox([a, b])
+  const width = Math.round(area.width)
+  const height = Math.round(area.height)
+  if (width < TEXT_BOX_MIN.width || height < TEXT_BOX_MIN.height) return null
+  return {
+    ...createText(area, id),
+    form: 'box',
+    width,
+    height,
+    padding: DEFAULT_PADDING,
+    wrap: true,
+    verticalAlign: 'top',
+    backgroundOpacity: OPACITY_RANGE.max,
+    borderWidth: DEFAULT_BORDER_WIDTH,
+  }
+}
+
+/** 객체가 차지하는 영역. 자유 글자는 지금 내용과 글꼴로 계산한다. */
 export function boundsOf(object: PlanObject): Box {
-  if (object.type !== 'text') return object
-  const { width, height } = textSize(object)
-  const turned = isVertical(object.rotation)
+  if (!isFreeText(object)) return object
   return {
     x: object.x,
     y: object.y,
-    width: turned ? height : width,
-    height: turned ? width : height,
+    ...turnSize(textSize(object), object.rotation),
   }
 }
 
@@ -437,9 +484,8 @@ export function rotateObject(
     y: y + (height - width) / 2,
     rotation: (object.rotation + 90) % 360,
   }
-  // 글자는 크기를 갖지 않으므로 자리와 각도만 바꾼다.
-  const turned =
-    object.type === 'text'
+  // 자유 글자는 크기를 갖지 않으므로 자리와 각도만 바꾼다.
+  const turned = isFreeText(object)
       ? { ...object, ...placed }
       : { ...object, ...placed, width: height, height: width }
   const box = moveBounds(turned)
@@ -495,9 +541,9 @@ export function positionObject(
 
 /** 크기를 속성 단에서 직접 고칠 수 있는 축인지 */
 export const canSetSize = (object: PlanObject, side: 'width' | 'height') =>
-  // 문의 상자는 폭에서, 글자의 영역은 글자 크기에서 정해진다.
+  // 문의 상자는 폭에서, 자유 글자의 영역은 글자 크기에서 정해진다.
   // 폭이 0인 축은 늘릴 비율이 없다.
-  object.type !== 'door' && object.type !== 'text' && object[side] > 0
+  object.type !== 'door' && !isFreeText(object) && object[side] > 0
 
 /** 왼쪽 위를 두고 크기를 바꾼다. 도면 끝을 넘지 않는다. */
 export function sizeObject(
@@ -506,10 +552,14 @@ export function sizeObject(
   value: number,
   canvas: Size,
 ): PlanObject | null {
-  if (object.type === 'text' || !canSetSize(object, side)) return null
+  if (isFreeText(object) || !canSetSize(object, side)) return null
   const axis = side === 'width' ? 'x' : 'y'
   const room = canvas[side] - object[axis]
-  const size = clamp(value, MIN_SIZE, Math.max(MIN_SIZE, room))
+  const min =
+    object.type === 'text'
+      ? turnSize(TEXT_BOX_MIN, object.rotation)[side]
+      : MIN_SIZE
+  const size = clamp(value, min, Math.max(min, room))
   if (object.type !== 'polygon' && object.type !== 'wall') {
     return { ...object, [side]: size }
   }
@@ -575,17 +625,27 @@ export function fitText(text: TextObject, canvas: Size): TextObject {
   }
 }
 
+/** 속성 단에서 바꾸는 글자의 값. 상자에만 있는 값은 상자에만 준다. */
+export type TextPatch = Partial<Omit<TextBoxObject, 'id' | 'type' | 'form'>>
+
+/** 범위 안의 값. 파일에는 소수 둘째 자리까지만 남으므로 미리 맞춘다. */
+const within = (value: number, { min, max }: { min: number; max: number }) =>
+  Math.round(clamp(value, min, max) * 100) / 100
+
 /** 속성 단에서 글자의 내용이나 모양을 바꾼다. */
 export function setText(
   object: PlanObject,
-  patch: Partial<TextObject>,
+  patch: TextPatch,
   canvas: Size,
 ): PlanObject | null {
   if (object.type !== 'text') return null
-  const next = { ...object, ...patch }
-  const { min, max } = FONT_SIZE_RANGE
-  // 파일에는 소수 둘째 자리까지만 남으므로 미리 맞춘다.
-  next.fontSize = Math.round(clamp(next.fontSize, min, max) * 100) / 100
+  const next = { ...object, ...patch } as TextObject
+  next.fontSize = within(next.fontSize, FONT_SIZE_RANGE)
+  if (next.form === 'box') {
+    next.padding = within(next.padding, PADDING_RANGE)
+    next.backgroundOpacity = within(next.backgroundOpacity, OPACITY_RANGE)
+    next.borderWidth = within(next.borderWidth, BORDER_WIDTH_RANGE)
+  }
   return fitText(next, canvas)
 }
 

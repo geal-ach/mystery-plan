@@ -17,6 +17,7 @@ import {
   alignedLines,
   type Attach,
   axisLines,
+  type Box,
   boundingBox,
   canClosePolygon,
   constrainToAxis,
@@ -35,6 +36,7 @@ import {
   createPolygon,
   createRect,
   createText,
+  createTextBox,
   createWall,
   fitText,
   groupMoveDelta,
@@ -42,6 +44,7 @@ import {
   placerFor,
   toolKinds,
   isGround,
+  isResizable,
   placeObject,
   setText,
   snapLines,
@@ -51,12 +54,8 @@ import {
 import { MAX_POLYGON_POINTS } from '../files'
 import { libraryItem } from '../library'
 import { useEditorStore } from '../store'
-import type {
-  FurnitureObject,
-  PlanObject,
-  Point,
-  TextObject,
-} from '../types'
+import { TEXT_BOX_MIN, turnSize } from '../text'
+import type { PlanObject, Point, TextObject } from '../types'
 
 /** 이 화면 거리(px) 안에서 누르고 떼면 드래그가 아니라 클릭이다. */
 const CLICK_SLOP = 4
@@ -65,7 +64,7 @@ const CLOSE_DISTANCE = 10
 /** 붙임 스냅이 걸리는 화면 거리(px) */
 const ATTACH_DISTANCE = 8
 
-type DragShape = 'rect' | 'wall'
+type DragShape = 'rect' | 'wall' | 'textbox'
 
 /** 포인터를 누르고 있는 동안의 동작. origin, last는 화면 좌표다. */
 type Gesture =
@@ -140,6 +139,8 @@ function shapeFromDrag(
   kind = 0,
 ): PlanObject | null {
   if (shape === 'rect') return createRect(start, end, id)
+  // 글자 상자는 놓을 때 바로 만들지 않고 입력 칸을 연다.
+  if (shape === 'textbox') return null
   return createWall(
     start,
     shift ? constrainToAxis(start, end) : end,
@@ -245,24 +246,31 @@ function pressedJustPlaced(
   )
 }
 
-/** 크기를 바꾸는 중인 가구. 대상이 없으면 null이다. */
+/** 크기를 바꾸는 중인 물건이나 글자 상자. 대상이 없으면 null이다. */
 function resizedAt(
   gesture: Extract<Gesture, { kind: 'resize' }>,
   screen: Point,
   keepRatio: boolean,
-): FurnitureObject | null {
+) {
   const { objects, view, project, snapMode } = useEditorStore.getState()
   const object = objects.find((o) => o.id === gesture.id)
-  if (object?.type !== 'furniture') return null
+  if (!object || !isResizable(object)) return null
   const now = screenToDrawing(screen, view)
   const box = resizeBox(
     object,
     gesture.handle,
     { x: now.x - gesture.grab.x, y: now.y - gesture.grab.y },
     project.canvas,
-    stepFor(snapMode, project.gridSize, object.symbol),
+    stepFor(
+      snapMode,
+      project.gridSize,
+      object.type === 'furniture' ? object.symbol : null,
+    ),
     keepRatio,
     attachFor([object.id]),
+    object.type === 'text'
+      ? turnSize(TEXT_BOX_MIN, object.rotation)
+      : undefined,
   )
   return { ...object, ...box }
 }
@@ -433,7 +441,7 @@ export function useCanvasInteraction(
     }
 
     pressRef.current = screen
-    if (tool === 'rect' || tool === 'wall') {
+    if (tool === 'rect' || tool === 'wall' || tool === 'textbox') {
       setGesture({
         kind: 'draw',
         shape: tool,
@@ -585,6 +593,12 @@ export function useCanvasInteraction(
             .getState()
             .resizeObject(next.id, { x, y, width, height })
         }
+      } else if (current.kind === 'draw' && current.shape === 'textbox') {
+        const box = createTextBox(current.start, inputPointAt(screen))
+        if (box) {
+          state.select(null)
+          setEditing({ text: box, isNew: true })
+        }
       } else if (current.kind === 'draw') {
         const object = shapeFromDrag(
           current.shape,
@@ -613,7 +627,7 @@ export function useCanvasInteraction(
       window.removeEventListener('pointercancel', cancel)
       window.removeEventListener('blur', cancel)
     }
-  }, [gestureRef, polygonRef, setGesture, toLocal])
+  }, [gestureRef, polygonRef, setEditing, setGesture, toLocal])
 
   /** 그리던 도형이나 드래그 중인 동작을 버린다. */
   const cancelInProgress = useCallback(() => {
@@ -921,10 +935,18 @@ export function useCanvasInteraction(
       ? moveAt(gesture.id, gesture.grab, pointer)
       : null
 
-  const selectionBox =
-    gesture?.kind === 'box' && gesture.dragged && pointer
-      ? boundingBox([gesture.start, screenToDrawing(pointer, view)])
-      : null
+  // 글자 상자를 긋는 동안에도 같은 점선 사각형으로 보여 준다.
+  let selectionBox: Box | null = null
+  if (gesture?.kind === 'box' && gesture.dragged && pointer) {
+    selectionBox = boundingBox([gesture.start, screenToDrawing(pointer, view)])
+  } else if (
+    gesture?.kind === 'draw' &&
+    gesture.shape === 'textbox' &&
+    gesture.dragged &&
+    cursorPoint
+  ) {
+    selectionBox = boundingBox([gesture.start, cursorPoint])
+  }
 
   // 움직이거나 놓는 객체의 선 가운데 다른 객체의 선과 겹친 것에 안내선을 긋는다.
   const guidesFor = (moving: SnapLines, excluded: string[]) =>

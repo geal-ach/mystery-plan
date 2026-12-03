@@ -6,6 +6,7 @@ import {
   Pentagon,
   Shapes,
   Square,
+  SquareText,
   Type,
   type LucideIcon,
 } from 'lucide-react'
@@ -30,6 +31,7 @@ const TOOLS: {
   { id: 'door', label: '문', icon: DoorOpen, tooltip: '문 · R 방향 전환 · F 반전' },
   { id: 'window', label: '창문', icon: AppWindow, tooltip: '창문 · R 방향 전환' },
   { id: 'text', label: '텍스트', icon: Type, tooltip: '텍스트 · Enter 완료 · Shift+Enter 줄바꿈 · Esc 취소' },
+  { id: 'textbox', label: '텍스트 상자', icon: SquareText, tooltip: '텍스트 상자 · Enter 완료 · Shift+Enter 줄바꿈 · Esc 취소' },
 ]
 
 export function ToolPanel() {

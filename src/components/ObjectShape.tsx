@@ -8,6 +8,7 @@ import {
   fontFamily,
   LINE_HEIGHT,
   loadTextFont,
+  textBoxLayout,
   textSize,
   useFontVersion,
 } from '../text'
@@ -17,6 +18,7 @@ import type {
   FurnitureObject,
   PlanObject,
   Point,
+  TextBoxObject,
   TextObject,
   WallObject,
   WindowObject,
@@ -500,10 +502,51 @@ function WindowShape({
   )
 }
 
+/** 글자 상자의 배경과 테두리. 테두리는 상자 안쪽에 긋는다. */
+function TextFrame({
+  box,
+  width,
+  height,
+}: {
+  box: TextBoxObject
+  width: number
+  height: number
+}) {
+  const { background, backgroundOpacity, borderColor, borderWidth } = box
+  return (
+    <>
+      {/* 배경이 없어도 상자 어디든 눌러 고를 수 있게 한다. */}
+      <Rect width={width} height={height} fill="transparent" />
+      {background && (
+        <Rect
+          name="text-background"
+          width={width}
+          height={height}
+          fill={background}
+          opacity={backgroundOpacity / 100}
+        />
+      )}
+      {borderColor && (
+        <Rect
+          name="text-border"
+          x={borderWidth / 2}
+          y={borderWidth / 2}
+          width={width - borderWidth}
+          height={height - borderWidth}
+          stroke={borderColor}
+          strokeWidth={borderWidth}
+        />
+      )}
+    </>
+  )
+}
+
 /** 글자. 영역의 중심을 축으로 돌린다. 영역 전체를 눌러 고를 수 있다. */
 function TextShape({ text }: { text: TextObject }) {
   const fontVersion = useFontVersion()
-  const { width, height } = textSize(text)
+  const layout = text.form === 'box' ? textBoxLayout(text) : null
+  // 자유 글자는 영역이 곧 글이고, 상자는 줄바꿈과 자리를 계산해 놓는다.
+  const { width, height } = layout ?? textSize(text)
   const box = boundsOf(text)
 
   // 이 글에 필요한 글꼴 조각을 부른다. 실리면 fontVersion이 바뀐다.
@@ -519,10 +562,16 @@ function TextShape({ text }: { text: TextObject }) {
       offsetY={height / 2}
       rotation={text.rotation}
     >
-      {/* Konva는 속성이 바뀔 때만 글자 폭을 다시 재므로 새로 만든다. */}
+      {text.form === 'box' && (
+        <TextFrame box={text} width={width} height={height} />
+      )}
+      {/* Konva는 속성이 바뀔 때만 글자 폭을 다시 재므로 새로 만든다.
+          폭과 높이를 주지 않아 넘치는 글이 잘리지 않는다. */}
       <Text
         key={fontVersion}
-        text={text.content}
+        x={layout?.textX ?? 0}
+        y={layout?.textY ?? 0}
+        text={layout?.content ?? text.content}
         fontFamily={fontFamily(text.font)}
         fontSize={text.fontSize}
         fontStyle={

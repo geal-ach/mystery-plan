@@ -179,7 +179,7 @@ export const MIN_SIZE = 10
  * 끄는 변은 스냅 간격의 배수(또는 도면 끝)에 맞추고 도면 밖으로 나가지 않는다.
  * keepRatio면 원래 비율을 지키며, 더 많이 끈 축에 스냅을 건다.
  * attach가 있으면 끄는 변이 대상 선에도 붙고, 격자와 함께 걸리면
- * 더 가까운 쪽을 택한다.
+ * 더 가까운 쪽을 택한다. min보다 작게는 줄지 않는다.
  */
 export function resizeBox(
   box: Box,
@@ -189,6 +189,7 @@ export function resizeBox(
   step: number | null,
   keepRatio: boolean,
   attach?: Attach,
+  min: Size = { width: MIN_SIZE, height: MIN_SIZE },
 ): Box {
   const sizeAlong = (
     start: number,
@@ -197,11 +198,12 @@ export function resizeBox(
     moved: number,
     limit: number,
     targets: number[],
+    smallest: number,
   ) => {
     if (dir === 0 || moved === 0) return size
     const fixed = dir > 0 ? start : start + size
-    const low = dir > 0 ? fixed + MIN_SIZE : 0
-    const high = dir > 0 ? limit : fixed - MIN_SIZE
+    const low = dir > 0 ? fixed + smallest : 0
+    const high = dir > 0 ? limit : fixed - smallest
     const aim = clamp((dir > 0 ? start + size : start) + moved, low, high)
     const offset = attach
       ? attachOffset([aim], targets, attach.threshold)
@@ -230,6 +232,7 @@ export function resizeBox(
     delta.x,
     canvas.width,
     attach?.targets.x ?? [],
+    min.width,
   )
   let height = sizeAlong(
     box.y,
@@ -238,6 +241,7 @@ export function resizeBox(
     delta.y,
     canvas.height,
     attach?.targets.y ?? [],
+    min.height,
   )
 
   if (keepRatio) {
@@ -254,7 +258,7 @@ export function resizeBox(
     }
     const scale = clamp(
       byWidth ? width / box.width : height / box.height,
-      Math.max(MIN_SIZE / box.width, MIN_SIZE / box.height),
+      Math.max(min.width / box.width, min.height / box.height),
       Math.min(
         room(box.x, box.width, dx, canvas.width) / box.width,
         room(box.y, box.height, dy, canvas.height) / box.height,

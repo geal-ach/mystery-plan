@@ -11,10 +11,19 @@ import {
   WINDOW_OPEN_STATES,
 } from './objects'
 import {
+  BORDER_WIDTH_RANGE,
+  DEFAULT_BORDER_WIDTH,
+  DEFAULT_PADDING,
   FONT_SIZE_RANGE,
   MAX_TEXT_LENGTH,
+  OPACITY_RANGE,
+  PADDING_RANGE,
   TEXT_ALIGNS,
+  TEXT_BOX_DEFAULT,
+  TEXT_BOX_MIN,
   TEXT_FONTS,
+  turnSize,
+  VERTICAL_ALIGNS,
 } from './text'
 import type {
   DocumentSnapshot,
@@ -143,12 +152,19 @@ function readText(data: Data, used: Set<unknown>): TextObject {
     typeof data.content === 'string'
       ? data.content.replace(/\r\n?/g, '\n').slice(0, MAX_TEXT_LENGTH)
       : ''
-  const { min, max } = FONT_SIZE_RANGE
+  const within = (
+    value: unknown,
+    { min, max }: { min: number; max: number },
+    fallback: number,
+  ) => (isNumber(value) ? Math.min(max, Math.max(min, value)) : fallback)
+  const color = (value: unknown) =>
+    typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+      ? value
+      : undefined
 
-  return {
+  const text = {
     ...base,
     id,
-    form: pick(data.form, ['free', 'box'] as const, base.form),
     name: optional(data.name),
     x: coordinate(data.x),
     y: coordinate(data.y),
@@ -159,17 +175,42 @@ function readText(data: Data, used: Set<unknown>): TextObject {
       TEXT_FONTS.map((f) => f.font),
       base.font,
     ),
-    fontSize: isNumber(data.fontSize)
-      ? Math.min(max, Math.max(min, data.fontSize))
-      : base.fontSize,
+    fontSize: within(data.fontSize, FONT_SIZE_RANGE, base.fontSize),
     bold: data.bold === true,
     italic: data.italic === true,
     underline: data.underline === true,
     align: pick(data.align, TEXT_ALIGNS, base.align),
-    color:
-      typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color)
-        ? data.color
-        : undefined,
+    color: color(data.color),
+  }
+  if (data.form !== 'box') return text
+
+  // 크기는 화면에서 차지하는 영역이라 90도·270도에서는 가로세로가 바뀐다.
+  const min = turnSize(TEXT_BOX_MIN, text.rotation)
+  const fallback = turnSize(TEXT_BOX_DEFAULT, text.rotation)
+  const length = (side: 'width' | 'height') =>
+    isLength(data[side])
+      ? Math.max(min[side], data[side] as number)
+      : fallback[side]
+  return {
+    ...text,
+    form: 'box',
+    width: length('width'),
+    height: length('height'),
+    padding: within(data.padding, PADDING_RANGE, DEFAULT_PADDING),
+    wrap: data.wrap !== false,
+    verticalAlign: pick(data.verticalAlign, VERTICAL_ALIGNS, 'top'),
+    background: color(data.background),
+    backgroundOpacity: within(
+      data.backgroundOpacity,
+      OPACITY_RANGE,
+      OPACITY_RANGE.max,
+    ),
+    borderColor: color(data.borderColor),
+    borderWidth: within(
+      data.borderWidth,
+      BORDER_WIDTH_RANGE,
+      DEFAULT_BORDER_WIDTH,
+    ),
   }
 }
 

@@ -1,4 +1,7 @@
 import {
+  AlignVerticalJustifyCenter,
+  AlignVerticalJustifyEnd,
+  AlignVerticalJustifyStart,
   ArrowDown,
   ArrowUp,
   Bold,
@@ -16,6 +19,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import {
   canSetSize,
   isFillable,
+  isFreeText,
   objectLabel,
   positionObject,
   reorderObjects,
@@ -26,17 +30,20 @@ import {
   setWallThickness,
   sizeObject,
   SNAP_NAMES,
+  type TextPatch,
   WINDOW_OPEN_STATES,
 } from '../objects'
 import { useEditorStore } from '../store'
 import { MAX_TEXT_LENGTH, TEXT_FONTS } from '../text'
-import { ACCENT_COLORS } from '../theme'
+import { ACCENT_COLORS, COLORS } from '../theme'
 import type {
   PlanObject,
   Size,
   TextAlign,
+  TextBoxObject,
   TextFont,
   TextObject,
+  VerticalAlign,
 } from '../types'
 import { Button } from './Button'
 import { Panel } from './Panel'
@@ -61,11 +68,14 @@ function Field({
   label,
   value,
   disabled,
+  longLabel,
   onCommit,
 }: {
   label: string
   value: string
   disabled?: boolean
+  /** 두 글자보다 긴 이름 */
+  longLabel?: boolean
   onCommit?: (text: string) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -79,7 +89,11 @@ function Field({
 
   return (
     <label className="flex min-w-0 items-center gap-2">
-      <span className="w-8 shrink-0 text-secondary">{label}</span>
+      <span
+        className={`shrink-0 text-secondary ${longLabel ? 'w-20' : 'w-8'}`}
+      >
+        {label}
+      </span>
       <input
         className={INPUT_CLASS}
         disabled={disabled}
@@ -111,11 +125,13 @@ function NumberField({
   label,
   value,
   disabled,
+  longLabel,
   onCommit,
 }: {
   label: string
   value: number
   disabled?: boolean
+  longLabel?: boolean
   onCommit: (value: number) => void
 }) {
   return (
@@ -123,6 +139,7 @@ function NumberField({
       label={label}
       value={format(value)}
       disabled={disabled}
+      longLabel={longLabel}
       onCommit={(text) => {
         const number = Number(text.trim())
         if (text.trim() !== '' && Number.isFinite(number)) onCommit(number)
@@ -131,28 +148,47 @@ function NumberField({
   )
 }
 
-/** 기본색과 강조 색 여섯 개 중에서 고른다. */
+/**
+ * 기본색과 강조 색 여섯 개 중에서 고른다. allowNone이면 '없음'이 따로 있고,
+ * 없음이 값 없음이며 기본색은 도면 선 색으로 남는다.
+ */
 function ColorPicker({
   label,
   value,
   disabled,
+  allowNone,
   onPick,
 }: {
   label: string
   value: string | undefined
   disabled?: boolean
+  allowNone?: boolean
   onPick: (color: string | undefined) => void
 }) {
+  const standard = allowNone ? COLORS.line : undefined
   return (
     <div className="flex flex-col gap-1" role="group" aria-label={label}>
-      <span className="text-secondary">{label}</span>
+      <div className="flex items-center justify-between">
+        <span className="text-secondary">{label}</span>
+        {allowNone && (
+          <Button
+            size="sm"
+            className="text-title"
+            aria-label={`${label} 없음`}
+            aria-pressed={value === undefined}
+            onClick={() => onPick(undefined)}
+          >
+            없음
+          </Button>
+        )}
+      </div>
       <div className="flex items-center gap-2">
         <Button
           size="sm"
           className="text-title"
           disabled={disabled}
-          aria-pressed={!disabled && value === undefined}
-          onClick={() => onPick(undefined)}
+          aria-pressed={!disabled && value === standard}
+          onClick={() => onPick(standard)}
         >
           기본
         </Button>
@@ -272,6 +308,16 @@ const ALIGN_BUTTONS: { align: TextAlign; name: string; icon: LucideIcon }[] = [
   { align: 'right', name: '오른쪽 정렬', icon: TextAlignEnd },
 ]
 
+const VERTICAL_BUTTONS: {
+  align: VerticalAlign
+  name: string
+  icon: LucideIcon
+}[] = [
+  { align: 'top', name: '위 정렬', icon: AlignVerticalJustifyStart },
+  { align: 'middle', name: '중간 정렬', icon: AlignVerticalJustifyCenter },
+  { align: 'bottom', name: '아래 정렬', icon: AlignVerticalJustifyEnd },
+]
+
 const STYLE_BUTTONS: {
   key: 'bold' | 'italic' | 'underline'
   name: string
@@ -288,7 +334,7 @@ function TextContentFields({
   change,
 }: {
   text: TextObject
-  change: (patch: Partial<TextObject>) => void
+  change: (patch: TextPatch) => void
 }) {
   return (
     <>
@@ -349,6 +395,85 @@ function TextContentFields({
           </Button>
         ))}
       </div>
+      {text.form === 'box' && (
+        <div
+          className="grid grid-cols-3 gap-1"
+          role="group"
+          aria-label="세로 정렬"
+        >
+          {VERTICAL_BUTTONS.map(({ align, name, icon: Icon }) => (
+            <Button
+              key={align}
+              title={name}
+              aria-label={name}
+              aria-pressed={text.verticalAlign === align}
+              onClick={() => change({ verticalAlign: align })}
+            >
+              <Icon aria-hidden="true" />
+            </Button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** 글자 상자의 여백, 줄바꿈, 배경, 테두리 */
+function TextBoxFields({
+  box,
+  change,
+}: {
+  box: TextBoxObject
+  change: (patch: TextPatch) => void
+}) {
+  return (
+    <>
+      <Section>
+        <NumberField
+          label="안쪽 여백"
+          longLabel
+          value={box.padding}
+          onCommit={(padding) => change({ padding })}
+        />
+        <Button
+          aria-pressed={box.wrap}
+          onClick={() => change({ wrap: !box.wrap })}
+        >
+          자동 줄바꿈
+        </Button>
+      </Section>
+
+      <Section>
+        <ColorPicker
+          label="배경색"
+          allowNone
+          value={box.background}
+          onPick={(background) => change({ background })}
+        />
+        <NumberField
+          label="투명도"
+          longLabel
+          value={box.backgroundOpacity}
+          disabled={!box.background}
+          onCommit={(backgroundOpacity) => change({ backgroundOpacity })}
+        />
+      </Section>
+
+      <Section>
+        <ColorPicker
+          label="테두리"
+          allowNone
+          value={box.borderColor}
+          onPick={(borderColor) => change({ borderColor })}
+        />
+        <NumberField
+          label="두께"
+          longLabel
+          value={box.borderWidth}
+          disabled={!box.borderColor}
+          onCommit={(borderWidth) => change({ borderWidth })}
+        />
+      </Section>
     </>
   )
 }
@@ -359,7 +484,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
   const edit = (
     change: (target: PlanObject, canvas: Size) => PlanObject | null,
   ) => editObject(object.id, change)
-  const changeText = (patch: Partial<TextObject>) =>
+  const changeText = (patch: TextPatch) =>
     edit((o, canvas) => setText(o, patch, canvas))
 
   return (
@@ -409,8 +534,8 @@ function ObjectFields({ object }: { object: PlanObject }) {
               }
             />
           ))}
-          {/* 글자의 크기는 글자 크기로만 정해지므로 칸을 두지 않는다. */}
-          {object.type !== 'text' &&
+          {/* 자유 글자의 크기는 글자 크기로만 정해지므로 칸을 두지 않는다. */}
+          {!isFreeText(object) &&
             (['width', 'height'] as const).map((side) => (
               <NumberField
                 key={side}
@@ -466,6 +591,10 @@ function ObjectFields({ object }: { object: PlanObject }) {
           </>
         )}
       </Section>
+
+      {object.type === 'text' && object.form === 'box' && (
+        <TextBoxFields box={object} change={changeText} />
+      )}
 
       <Section>
         <OrderButtons id={object.id} />

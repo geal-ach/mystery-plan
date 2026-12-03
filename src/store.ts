@@ -4,6 +4,7 @@ import type { LibraryCategory, LibraryItemId } from './library'
 import {
   boundsOf,
   cloneObjects,
+  isResizable,
   flipObject,
   kindCount,
   pasteObjects,
@@ -217,7 +218,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   // 크기가 그대로면 히스토리에 쌓지 않는다.
   resizeObject: (id, box) => {
     const target = get().objects.find((object) => object.id === id)
-    if (target?.type !== 'furniture') return
+    if (!target || !isResizable(target)) return
     const same =
       target.x === box.x &&
       target.y === box.y &&
