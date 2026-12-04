@@ -1,3 +1,4 @@
+import { inVersion } from './versions'
 /**
  * 사건 현장 마커의 계산. 증거 표지만 90도 단위로 돌고 나머지는 0~359도로
  * 자유롭게 돈다. 크기는 혈흔만 비율 없이, 나머지는 비율을 지키며 바꾼다.
@@ -18,6 +19,7 @@ import type {
   PlanObject,
   Point,
   Size,
+  Version,
 } from './types'
 
 export const DEFAULT_FOOTPRINT = 'sneaker'
@@ -179,6 +181,44 @@ export const listedMarkers = (objects: PlanObject[]): NumberedMarkerObject[] =>
         LIST_ORDER.indexOf(a.kind) - LIST_ORDER.indexOf(b.kind) ||
         a.number - b.number,
     )
+
+/** 어느 시간대에서든 숨기지 않고 보이는 때가 있는지 */
+const everShown = (marker: NumberedMarkerObject) =>
+  marker.states
+    ? Object.values(marker.states).some((state) => !state.hidden)
+    : !marker.hidden
+
+/**
+ * 그림과 설명 표에 쓸 번호. version에 보이는 마커끼리 종류마다 1번부터 다시
+ * 매기며, 저장한 번호의 순서를 지키고 같은 번호는 같게 둔다. 시간대가 달라도
+ * 번호가 같도록 시트의 모든 객체를 받는다.
+ */
+export function exportNumbers(
+  objects: PlanObject[],
+  version: Version,
+): Map<string, number> {
+  const shown = objects
+    .filter(isNumbered)
+    .filter((m) => inVersion(m, version) && everShown(m))
+  const numbers = new Map<string, number>()
+  for (const kind of LIST_ORDER) {
+    const same = shown.filter((m) => m.kind === kind)
+    const used = [...new Set(same.map((m) => m.number))].sort((a, b) => a - b)
+    for (const m of same) numbers.set(m.id, used.indexOf(m.number) + 1)
+  }
+  return numbers
+}
+
+/** 마커에 적는 번호의 글자 크기. 세 자리 번호도 표지 안에 들어가게 줄인다. */
+export const numberFontSize = (
+  { kind, height }: NumberedMarkerObject,
+  number: number,
+) =>
+  kind === 'evidence'
+    ? Math.round(height * (number > 99 ? 0.4 : 0.56))
+    : number > 99
+      ? 9
+      : 12
 
 /** 회전 손잡이를 at까지 끌었을 때의 각도. 손잡이는 머리 쪽(0도에서 위)이다. */
 export function angleAt(body: Box, at: Point, snap: boolean) {

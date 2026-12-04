@@ -82,6 +82,9 @@ export interface Point {
   y: number
 }
 
+/** 공개용·작가용·해설용 도면 */
+export type Version = 'public' | 'author' | 'solution'
+
 /**
  * 모든 도면 객체의 공통 필드. rotation 단위는 도(degree).
  * x, y는 방향을 반영해 화면에서 차지하는 영역의 왼쪽 위다.
@@ -109,6 +112,8 @@ export interface ObjectCore<T extends ObjectType = ObjectType> {
    * 마커·경로·시야·치수선 말고는 시간대에서 숨긴 경우에만 생긴다.
    */
   hidden?: boolean
+  /** 이 객체가 보이지 않는 도면 버전. 없으면 모든 버전에 보인다. */
+  hiddenIn?: Version[]
   /** 시간대 id별 상태. 시간대가 둘 이상일 때만 있고, 없는 시간대에는 없다. */
   states?: Record<string, SceneState>
 }

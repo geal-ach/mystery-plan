@@ -1,3 +1,4 @@
+import { numberFontSize } from '../markers'
 import { conduitSides, conduitWidth } from '../conduit'
 import { useEditorStore } from '../store'
 import type Konva from 'konva'
@@ -796,13 +797,14 @@ function BodyMarkerShape({
           strokeWidth={DETAIL_WIDTH}
         />
         <Text
+          name="marker-number"
           x={-BADGE_RADIUS}
           y={-BADGE_RADIUS}
           width={BADGE_RADIUS * 2}
           height={BADGE_RADIUS * 2}
           text={String(marker.number)}
           fontFamily={fontFamily('suit')}
-          fontSize={marker.number > 99 ? 9 : 12}
+          fontSize={numberFontSize(marker, marker.number)}
           fontStyle="bold"
           align="center"
           verticalAlign="middle"
@@ -823,8 +825,7 @@ function EvidenceShape({
 }) {
   const { width, height, rotation } = marker
   const color = marker.color ?? EVIDENCE_COLOR
-  // 세 자리 번호도 표지 안에 들어가게 줄인다.
-  const fontSize = Math.round(height * (marker.number > 99 ? 0.4 : 0.56))
+  const fontSize = numberFontSize(marker, marker.number)
 
   return (
     <Group {...markerFrame(marker)}>
@@ -839,6 +840,7 @@ function EvidenceShape({
       />
       <Group x={width / 2} y={height / 2} rotation={-rotation}>
         <Text
+          name="marker-number"
           x={-width / 2}
           y={-height / 2}
           width={width}

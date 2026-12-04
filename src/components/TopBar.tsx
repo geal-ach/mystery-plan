@@ -1,3 +1,5 @@
+import type { Version } from '../types'
+import { VERSIONS } from '../versions'
 import {
   FilePlus,
   FolderOpen,
@@ -83,6 +85,34 @@ function SheetSelect() {
   )
 }
 
+/** 편집 버전 고르기. 화면의 흐림과 PNG 내보내기가 이 버전을 따른다. */
+function VersionSelect() {
+  const version = useEditorStore((s) => s.version)
+  const interacting = useEditorStore((s) => s.interacting)
+  const showVersion = useEditorStore((s) => s.showVersion)
+
+  return (
+    <select
+      aria-label="편집 버전"
+      className="h-(--input-height) w-24 shrink-0 rounded-(--radius) border border-edge bg-input px-2 text-ink disabled:text-muted"
+      value={version}
+      disabled={interacting}
+      onChange={(e) => {
+        const { value } = e.target
+        settle()
+        e.target.blur()
+        showVersion(value as Version)
+      }}
+    >
+      {VERSIONS.map(({ version: id, name }) => (
+        <option key={id} value={id}>
+          {name}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 /** 입력 중이던 값을 확정한 뒤 지금 도면을 파일로 내려받는다. */
 function save() {
   const focused = document.activeElement
@@ -148,6 +178,7 @@ export function TopBar() {
         <ProjectName />
       </div>
       <SheetSelect />
+      <VersionSelect />
       <div className="ml-auto flex items-center gap-2">
         <div className="flex gap-1">
           <Button

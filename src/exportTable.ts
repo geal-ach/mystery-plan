@@ -1,3 +1,4 @@
+import { isDimmed } from './versions'
 /**
  * 내보내는 그림 아래에 붙이는 마커 설명 표. 번호·이름·설명을 흑백으로
  * 그리며, 번호는 도면처럼 증거는 사각, 시신은 원 안에 적는다.
@@ -8,7 +9,7 @@ import { listedMarkers } from './markers'
 import { boundsOf, objectLabel } from './objects'
 import { fontFamily, LINE_HEIGHT, loadTextFont } from './text'
 import { COLORS } from './theme'
-import type { MarkerKind, PlanObject } from './types'
+import type { MarkerKind, PlanObject, Version } from './types'
 
 /** 도면이 좁아도 표가 읽히는 가장 좁은 폭(도면 px) */
 export const TABLE_MIN_WIDTH = 480
@@ -36,17 +37,18 @@ const overlaps = (a: Box, b: Box) =>
   a.y + a.height > b.y
 
 /**
- * 표에 담을 줄. 설명이 있고 그림에 나오는 마커만이다. 숨긴 마커와, 영역을
- * 골랐을 때 그 밖에 있는 마커는 뺀다.
+ * 표에 담을 줄. 설명이 있고 그림에 나오는 마커만이다. 숨긴 마커, version에
+ * 없는 마커, 영역을 골랐을 때 그 밖에 있는 마커는 뺀다.
  */
 export const descriptionRows = (
   objects: PlanObject[],
+  version: Version,
   region?: Box,
 ): DescriptionRow[] =>
   listedMarkers(objects)
     .filter(
       (marker) =>
-        !marker.hidden &&
+        !isDimmed(marker, version) &&
         marker.description?.trim() &&
         (!region || overlaps(boundsOf(marker), region)),
     )

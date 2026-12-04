@@ -1,3 +1,4 @@
+import { inVersion } from '../versions'
 import { EyeOff } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { listedMarkers, MARKER_KINDS } from '../markers'
@@ -64,7 +65,9 @@ export function MarkerList() {
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const select = useEditorStore((s) => s.select)
   const setTool = useEditorStore((s) => s.setTool)
-  const markers = listedMarkers(objects)
+  const version = useEditorStore((s) => s.version)
+  // 편집 버전에 없는 마커는 목록에도 없다.
+  const markers = listedMarkers(objects).filter((m) => inVersion(m, version))
 
   if (!markers.length) {
     return <p className="text-secondary">마커가 없습니다.</p>

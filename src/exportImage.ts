@@ -19,10 +19,17 @@ import {
   GRID_RANGE,
 } from './files'
 import type { Box } from './geometry'
+import { exportNumbers, numberFontSize } from './markers'
 import { routeLabelFont } from './route'
 import { loadTextFont } from './text'
 import { COLORS } from './theme'
-import type { PlanObject, Project } from './types'
+import type {
+  NumberedMarkerObject,
+  PlanObject,
+  Project,
+  Version,
+} from './types'
+import { VERSIONS } from './versions'
 
 export interface ExportOptions {
   /** 배경을 칠하지 않는다. 이때 격자도 넣지 않는다. */
@@ -63,6 +70,8 @@ function gridLines({ canvas, gridSize }: Project): Konva.Line[] {
 function render(
   project: Project,
   { transparent, grid, scale, region }: ExportOptions,
+  /** 마커 id별로 그림에 적을 번호 */
+  numbers: Map<string, NumberedMarkerObject>,
 ): HTMLCanvasElement {
   const { width, height } = project.canvas
   const stage = new Konva.Stage({
@@ -84,7 +93,16 @@ function render(
       '.plan-object, .link-badge',
     )) {
       if (node.hasName('export-hidden')) continue
-      layer.add(node.clone({ x: 0, y: 0 }))
+      const copy = node.clone({ x: 0, y: 0 }) as Konva.Group
+      // 화면의 번호는 두고 옮겨 담은 그림의 번호만 바꾼다.
+      const marker = numbers.get(node.id())
+      if (marker) {
+        copy.findOne<Konva.Text>('.marker-number')?.setAttrs({
+          text: String(marker.number),
+          fontSize: numberFontSize(marker, marker.number),
+        })
+      }
+      layer.add(copy)
     }
   }
   const image = stage.toCanvas({ pixelRatio: scale, ...region })
@@ -136,6 +154,10 @@ export async function downloadImage(
   project: Project,
   objects: PlanObject[],
   options: ExportOptions,
+  /** 편집 버전. 그림은 화면에서, 설명 표는 이 값으로 거른다. */
+  version: Version,
+  /** 마커 번호를 시간대와 상관없이 매기기 위한 시트의 모든 객체 */
+  sheetObjects: PlanObject[],
   /** 파일 이름에 붙일 시트 이름 */
   sheetName?: string,
 ): Promise<string | null> {
@@ -145,7 +167,19 @@ export async function downloadImage(
   }
   await fontsReady(project, objects)
   const { scale, transparent, region } = options
-  const rows = options.descriptions ? descriptionRows(objects, region) : []
+  const numbers = exportNumbers(sheetObjects, version)
+  const renumbered = objects.map((o) => {
+    const number = numbers.get(o.id)
+    return number ? ({ ...o, number } as NumberedMarkerObject) : o
+  })
+  const markers = new Map(
+    renumbered.flatMap((o) =>
+      numbers.has(o.id) ? [[o.id, o as NumberedMarkerObject] as const] : [],
+    ),
+  )
+  const rows = options.descriptions
+    ? descriptionRows(renumbered, version, region)
+    : []
   let table = null
   if (rows.length) {
     await loadTableFont(rows)
@@ -159,7 +193,7 @@ export async function downloadImage(
       return '설명 표가 너무 길어 내보낼 수 없습니다. 배율을 낮추세요.'
     }
   }
-  const drawing = render(project, options)
+  const drawing = render(project, options, markers)
   const image = table
     ? stack(drawing, drawTable(table, scale, transparent), transparent)
     : drawing
@@ -167,6 +201,11 @@ export async function downloadImage(
     image.toBlob(resolve, 'image/png'),
   )
   if (!blob) return '그림을 만들지 못했습니다.'
-  downloadFile(blob, fileName(project.name, 'png', sheetName))
+  downloadFile(blob, fileName(
+      project.name,
+      'png',
+      sheetName,
+      VERSIONS.find((v) => v.version === version)?.name,
+    ))
   return null
 }

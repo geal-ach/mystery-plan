@@ -14,16 +14,18 @@ export function LinkBadge({
   canvas,
   offset,
   visible,
+  hidden,
 }: {
   object: PlanObject
   sheetName: string
   canvas: Size
   offset: Point
   visible: boolean
+  /** 흐리게 보이고 그림 내보내기에서 빠진다. */
+  hidden: boolean
 }) {
   const box = badgeBox(object, sheetName, canvas)
   const font = badgeFont(sheetName)
-  const hidden = object.hidden === true
   return (
     <Group
       name={hidden ? 'link-badge export-hidden' : 'link-badge'}

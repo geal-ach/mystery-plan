@@ -1,3 +1,4 @@
+import { DEFAULT_VERSION, showInVersion } from './versions'
 import { create } from 'zustand'
 import type { Box } from './geometry'
 import type { LibraryCategory, LibraryItemId } from './library'
@@ -63,6 +64,7 @@ import type {
   Size,
   SnapMode,
   Tool,
+  Version,
   View,
 } from './types'
 import type { ColorSlot, Paint } from './colors'
@@ -169,6 +171,11 @@ interface EditorState extends DocumentSnapshot {
   setSelectedStatus: (status: SceneStatus) => void
   /** 고른 객체를 모든 시간대에 두거나 지금 시간대에만 남긴다. */
   setSelectedEverywhere: (everywhere: boolean) => void
+  /** 지금 편집하는 도면 버전. 저장도 실행 취소도 하지 않는다. */
+  version: Version
+  showVersion: (version: Version) => void
+  /** 고른 객체를 version에 보이거나 뺀다. 모든 시간대에 함께 적용한다. */
+  setSelectedInVersion: (version: Version, visible: boolean) => void
 
   /**
    * 문서(project, sheets, links)를 바꾸는 유일한 통로. 대상이 없어진 연결은
@@ -396,6 +403,17 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   snapMode: 'full',
   attachSnap: true,
   presets: {},
+  version: DEFAULT_VERSION,
+  showVersion: (version) => set({ version }),
+  setSelectedInVersion: (version, visible) => {
+    const { objects } = selectSheet(get())
+    const { selectedIds } = get()
+    const next = objects.map((o) =>
+      selectedIds.includes(o.id) ? showInVersion(o, version, visible) : o,
+    )
+    if (next.every((o, i) => o === objects[i])) return
+    commitSheet({ objects: next })
+  },
   sightDirection: 0,
   placementDirection: 0,
   placementFlipped: false,
@@ -955,7 +973,13 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     // 실행 취소로 돌아올 수 있게 지금 보던 곳을 적어 둔다.
     const { sheetPlaces } = turnTo(get(), sheetId)
     get().commit(() => doc)
-    set({ ...CLEARED, ...NEW_PLACEMENT, sheetId, sheetPlaces })
+    set({
+      ...CLEARED,
+      ...NEW_PLACEMENT,
+      sheetId,
+      sheetPlaces,
+      version: DEFAULT_VERSION,
+    })
     get().fitToView()
   },
 
@@ -968,6 +992,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       links: [],
       sheetPlaces: {},
       history: { past: [], future: [] },
+      version: DEFAULT_VERSION,
     })
     get().fitToView()
   },

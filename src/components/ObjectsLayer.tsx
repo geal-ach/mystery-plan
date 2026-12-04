@@ -1,3 +1,4 @@
+import { inVersion, isDimmed } from '../versions'
 import type Konva from 'konva'
 import { useLayoutEffect, useRef } from 'react'
 import { Circle, Group, Layer, Line, Rect } from 'react-konva'
@@ -345,6 +346,7 @@ export function ObjectsLayer({
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const sheets = useEditorStore((s) => s.sheets)
   const links = useEditorStore((s) => s.links)
+  const version = useEditorStore((s) => s.version)
   const canvas = useEditorStore((s) => s.project.canvas)
   const scale = useEditorStore((s) => s.view.scale)
   const selected = objects.filter(
@@ -380,8 +382,11 @@ export function ObjectsLayer({
     movePreview?.ids.includes(id) ? movePreview.delta : NO_OFFSET
 
   // 끄는 중인 문은 보이는 자리에서 벽을 뚫는다.
+  // 이 버전에 없는 문은 벽을 뚫지 않는다. 뚫린 자리로 문이 드러나지 않게 한다.
   const doors = objects.flatMap((o) =>
-    o.type === 'door' ? [{ door: o, offset: offsetOf(o.id) }] : [],
+    o.type === 'door' && inVersion(o, version)
+      ? [{ door: o, offset: offsetOf(o.id) }]
+      : [],
   )
   /** 문들을 id인 객체의 좌표 기준으로 옮긴 목록 */
   const doorsFor = (id: string) => {
@@ -396,7 +401,10 @@ export function ObjectsLayer({
   }
 
   // 시야를 가리는 벽도 끄는 중에는 보이는 자리에서 가린다.
-  const walls = objects.filter((o) => o.type === 'wall')
+  // 이 버전에 없는 벽은 시야를 가리지 않는다.
+  const walls = objects.filter(
+    (o) => o.type === 'wall' && inVersion(o, version),
+  ) as WallObject[]
   const wallsFor = (id: string) => {
     const own = offsetOf(id)
     return walls.map((wall) => {
@@ -410,8 +418,9 @@ export function ObjectsLayer({
   return (
     <Layer ref={layerRef}>
       {drawOrder(objects).map((object) => {
-        // 숨긴 객체는 흐리게 보이고 고를 수 있지만 내보내지 않는다.
-        const hidden = object.hidden === true
+        // 숨겼거나 이 버전에 없는 객체는 흐리게 보이고 고를 수 있지만
+        // 내보내지 않는다.
+        const hidden = isDimmed(object, version)
         return (
           <Group
             key={object.id}
@@ -441,6 +450,11 @@ export function ObjectsLayer({
             key={object.id}
             object={object}
             sheetName={partner.sheet.name}
+            // 이어진 상대가 이 버전에 없으면 표기도 내보내지 않는다.
+            hidden={
+              isDimmed(object, version) ||
+              !inVersion(partner.object, version)
+            }
             canvas={canvas}
             offset={offsetOf(object.id)}
             visible={object.id !== editingId}

@@ -1,3 +1,4 @@
+import { readHiddenIn } from './versions'
 import { CONDUIT_KINDS } from './conduit'
 import { CELL_CM_RANGE } from './units'
 /**
@@ -716,6 +717,9 @@ function readSheet(
     const raw = objects[i] as Data
     const next = { ...o }
     delete next.states
+    const hiddenIn = readHiddenIn(raw.hiddenIn)
+    if (hiddenIn) next.hiddenIn = hiddenIn
+    else delete next.hiddenIn
     // 마커의 숨김은 readMarker가 읽었다.
     if (next.type !== 'marker') {
       if (raw.hidden === true) next.hidden = true
@@ -785,10 +789,10 @@ const safeName = (name: string) => name.replace(/[\\/:*?"<>|]/g, '_').trim()
 export const fileName = (
   projectName: string,
   extension: string,
-  sheetName?: string,
+  ...parts: (string | undefined)[]
 ) => {
   const base = safeName(projectName) || DEFAULT_PROJECT_NAME
-  const suffix = sheetName ? `_${safeName(sheetName)}` : ''
+  const suffix = parts.map((p) => (p ? `_${safeName(p)}` : '')).join('')
   return `${base}${suffix}.${extension}`
 }
 

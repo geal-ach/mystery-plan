@@ -1,3 +1,4 @@
+import { inVersion, VERSIONS } from '../versions'
 import { CONDUIT_KINDS, conduitWidth } from '../conduit'
 import { lengthText } from '../units'
 import { CanvasSize } from './CanvasSize'
@@ -1766,6 +1767,39 @@ function SceneFields() {
   )
 }
 
+/** 고른 객체를 어느 버전에 보일지. 눌린 단추의 버전에 보인다. */
+function VersionFields() {
+  const view = useEditorStore(selectObjects)
+  const selectedIds = useEditorStore((s) => s.selectedIds)
+  const setInVersion = useEditorStore((s) => s.setSelectedInVersion)
+  const targets = view.filter((o) => selectedIds.includes(o.id))
+  if (!targets.length) return null
+
+  return (
+    <Section>
+      <div className="grid grid-cols-3 gap-1" role="group" aria-label="버전별 표시">
+        {VERSIONS.map(({ version, name }) => {
+          const count = targets.filter((o) => inVersion(o, version)).length
+          const all = count === targets.length
+          const Icon = count ? Eye : EyeOff
+          return (
+            <Button
+              key={version}
+              className="px-0! text-title"
+              // 여럿을 골라 값이 섞였으면 mixed다.
+              aria-pressed={all ? true : count ? 'mixed' : false}
+              onClick={() => setInVersion(version, !all)}
+            >
+              <Icon aria-hidden="true" />
+              {name}
+            </Button>
+          )
+        })}
+      </div>
+    </Section>
+  )
+}
+
 type Tab = 'props' | 'list'
 
 const TABS: { tab: Tab; name: string }[] = [
@@ -1839,10 +1873,12 @@ export function PropertiesPanel() {
           {/* 다른 객체를 고르면 입력 칸을 새로 만든다. */}
           {selected && <ObjectFields key={selected.id} object={selected} />}
           {selected && <LinkFields key={`link-${selected.id}`} id={selected.id} />}
+          {count === 1 && <VersionFields />}
           {count > 1 && (
             <>
               <span>{count}개 선택</span>
               <SceneFields />
+              <VersionFields />
               <AlignFields count={count} />
               <Section>
                 <DeleteButton ids={selectedIds} />

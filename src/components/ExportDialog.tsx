@@ -38,6 +38,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         region: region ?? undefined,
         descriptions,
       },
+      state.version,
+      selectSheet(state).objects,
       // 시트가 여러 장이면 파일 이름으로 어느 시트인지 가른다.
       state.sheets.length > 1 ? selectSheet(state).name : undefined,
     )
