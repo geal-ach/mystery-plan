@@ -101,6 +101,24 @@ const dot = (x: number, y: number, radius: number): SymbolPart => ({
   role: 'trim',
 })
 
+/** 가로등의 지주. 작은 부품이라 채우기 색을 받지 않는다. */
+const pole = (x: number, y: number): SymbolPart => ({
+  ...dot(x, y, 4),
+  strokeWidth: OUTLINE_WIDTH,
+})
+
+/** 가로등의 등기구. x는 왼쪽 끝이고 세로는 30 상자의 가운데다. */
+const luminaire = (x: number): SymbolPart => ({
+  shape: 'rect',
+  x,
+  y: 10,
+  width: 12,
+  height: 10,
+  radius: 4,
+  strokeWidth: OUTLINE_WIDTH,
+  fill: COLORS.background,
+})
+
 /** 선 색으로 채운 작은 수도꼭지 */
 const tap = (x: number, y: number): SymbolPart => dot(x, y, 2.5)
 
@@ -388,18 +406,21 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(0, 20, 200, 20),
     ...[0, 50, 100, 150, 200].map((x) => line(x, 0, x, 20)), // 돌 나눔
   ],
-  // 기둥 점에서 팔이 뻗어 타원 머리로 이어지는 도로 등 기호
-  street_lamp: [
-    { ...dot(5, 15, 2.5), role: 'body' }, // 기둥
-    edge(5, 15, 19, 15), // 팔
-    {
-      shape: 'ellipse',
-      x: 23,
-      y: 15,
-      radiusX: 7,
-      radiusY: 4,
-      strokeWidth: OUTLINE_WIDTH,
-    },
+  // 지주 원에서 팔이 오른쪽으로 뻗고 끝에 등기구가 붙는다.
+  street_lamp: [edge(9, 15, 18, 15), pole(5, 15), luminaire(18)],
+  // 지주 원에서 팔이 양쪽으로 대칭으로 뻗는다.
+  street_lamp_twin: [
+    edge(12, 15, 20, 15),
+    edge(28, 15, 36, 15),
+    pole(24, 15),
+    luminaire(0),
+    luminaire(36),
+  ],
+  // 원 안의 X
+  bollard_light: [
+    disc(10, 10, 9),
+    line(3.64, 3.64, 16.36, 16.36),
+    line(16.36, 3.64, 3.64, 16.36),
   ],
   // 디딤판 줄이 20px 간격이고, 오름 방향 화살표가 아래에서 위로 간다.
   straight_stairs: [
