@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadImage, type ExportOptions } from '../exportImage'
+import { EXPORT_THEMES, type ExportTheme } from '../exportThemes'
 import type { Box } from '../geometry'
 import { selectObjects, selectSheet, useEditorStore } from '../store'
 import { Button } from './Button'
 import { RegionPicker } from './RegionPicker'
 
 /**
- * 범위·배경·격자·설명 목록·배율을 고르고 PNG로 내려받는다. 열 때마다 전체
- * 도면, 흰 배경, 격자와 설명 목록 없이 1배다. '선택 영역'을 누르면 창을 잠시 치우고 도면에서
+ * 범위·테마·배경·격자·설명 목록·배율을 고르고 PNG로 내려받는다. 열 때마다 전체
+ * 도면, 모노크롬, 흰 배경, 격자와 설명 목록 없이 1배다. '선택 영역'을 누르면 창을 잠시 치우고 도면에서
  * 영역을 고른 뒤 돌아온다.
  */
 export function ExportDialog({ onClose }: { onClose: () => void }) {
@@ -16,6 +17,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const [grid, setGrid] = useState(false)
   const [descriptions, setDescriptions] = useState(false)
   const [scale, setScale] = useState<ExportOptions['scale']>(1)
+  const [theme, setTheme] = useState<ExportTheme>('mono')
 
   /** 고른 출력 영역. null이면 전체 도면이다. */
   const [region, setRegion] = useState<Box | null>(null)
@@ -35,6 +37,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         transparent,
         grid,
         scale,
+        theme,
         region: region ?? undefined,
         descriptions,
       },
@@ -86,6 +89,18 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             선택 영역
           </Button>
         </div>
+        <select
+          aria-label="테마"
+          className="h-(--input-height) rounded-(--radius) border border-edge bg-input px-2 text-ink"
+          value={theme}
+          onChange={(e) => setTheme(e.target.value as ExportTheme)}
+        >
+          {EXPORT_THEMES.map(({ theme: id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
         <div className="flex gap-1" role="group" aria-label="배경">
           {[false, true].map((value) => (
             <Button

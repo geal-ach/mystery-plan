@@ -200,7 +200,8 @@ export function layoutTable(
 export function drawTable(
   { shapes, width, height }: ReturnType<typeof layoutTable>,
   scale: number,
-  transparent: boolean,
+  /** 바탕색. 투명 배경이면 null이다. */
+  paper: string | null,
 ): HTMLCanvasElement {
   const stage = new Konva.Stage({
     container: document.createElement('div'),
@@ -209,8 +210,8 @@ export function drawTable(
   })
   const layer = new Konva.Layer({ listening: false })
   stage.add(layer)
-  if (!transparent) {
-    layer.add(new Konva.Rect({ width, height, fill: COLORS.background }))
+  if (paper) {
+    layer.add(new Konva.Rect({ width, height, fill: paper }))
   }
   layer.add(...shapes)
   const image = stage.toCanvas({ pixelRatio: scale })

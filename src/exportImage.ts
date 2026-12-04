@@ -13,6 +13,12 @@ import {
   TABLE_MIN_WIDTH,
 } from './exportTable'
 import {
+  applyTheme,
+  type ExportTheme,
+  themeColor,
+  themePaper,
+} from './exportThemes'
+import {
   CANVAS_RANGE,
   downloadFile,
   fileName,
@@ -36,6 +42,7 @@ export interface ExportOptions {
   transparent: boolean
   grid: boolean
   scale: 1 | 2 | 3
+  theme: ExportTheme
   /** 이 영역(도면 px)만 담는다. 없으면 도면 전체다. */
   region?: Box
   /** 설명이 있는 마커의 표를 그림 아래에 붙인다. */
@@ -51,9 +58,13 @@ const gridLineCount = ({ canvas, gridSize }: Project) =>
   2
 
 /** 도면 안의 격자. 선이 번지지 않게 픽셀 가운데에 긋는다. */
-function gridLines({ canvas, gridSize }: Project): Konva.Line[] {
+function gridLines(
+  { canvas, gridSize }: Project,
+  theme: ExportTheme,
+): Konva.Line[] {
+  const stroke = themeColor(theme, COLORS.grid)
   const line = (points: number[]) =>
-    new Konva.Line({ points, stroke: COLORS.grid, strokeWidth: 1 })
+    new Konva.Line({ points, stroke, strokeWidth: 1 })
   const lines = []
   for (let x = 0; x <= canvas.width; x += gridSize) {
     const at = Math.min(x + 0.5, canvas.width - 0.5)
@@ -69,7 +80,7 @@ function gridLines({ canvas, gridSize }: Project): Konva.Line[] {
 /** 화면에 그려진 객체를 옮겨 담아 도면이나 고른 영역의 그림판을 만든다. */
 function render(
   project: Project,
-  { transparent, grid, scale, region }: ExportOptions,
+  { transparent, grid, scale, region, theme }: ExportOptions,
   /** 마커 id별로 그림에 적을 번호 */
   numbers: Map<string, NumberedMarkerObject>,
 ): HTMLCanvasElement {
@@ -82,8 +93,8 @@ function render(
   const layer = new Konva.Layer({ listening: false })
   stage.add(layer)
   if (!transparent) {
-    layer.add(new Konva.Rect({ width, height, fill: COLORS.background }))
-    if (grid) layer.add(...gridLines(project))
+    layer.add(new Konva.Rect({ width, height, fill: themePaper(theme) }))
+    if (grid) layer.add(...gridLines(project, theme))
   }
   // 화면의 객체 묶음과 연결 표기만 그리는 순서대로 복사한다. 선택 상자·손잡이·안내선·
   // 미리보기는 여기에 속하지 않는다.
@@ -102,6 +113,7 @@ function render(
           fontSize: numberFontSize(marker, marker.number),
         })
       }
+      applyTheme(theme, copy)
       layer.add(copy)
     }
   }
@@ -132,14 +144,15 @@ const MAX_IMAGE_SIDE = 16384
 function stack(
   drawing: HTMLCanvasElement,
   table: HTMLCanvasElement,
-  transparent: boolean,
+  /** 바탕색. 투명 배경이면 null이다. */
+  paper: string | null,
 ): HTMLCanvasElement {
   const image = document.createElement('canvas')
   image.width = Math.max(drawing.width, table.width)
   image.height = drawing.height + table.height
   const context = image.getContext('2d')!
-  if (!transparent) {
-    context.fillStyle = COLORS.background
+  if (paper) {
+    context.fillStyle = paper
     context.fillRect(0, 0, image.width, image.height)
   }
   const center = (part: HTMLCanvasElement) =>
@@ -166,7 +179,7 @@ export async function downloadImage(
     return '격자선이 너무 많아 내보낼 수 없습니다. 격자를 끄고 내보내세요.'
   }
   await fontsReady(project, objects)
-  const { scale, transparent, region } = options
+  const { scale, transparent, region, theme } = options
   const numbers = exportNumbers(sheetObjects, version)
   const renumbered = objects.map((o) => {
     const number = numbers.get(o.id)
@@ -194,8 +207,10 @@ export async function downloadImage(
     }
   }
   const drawing = render(project, options, markers)
+  const paper = transparent ? null : themePaper(theme)
+  table?.shapes.forEach((shape) => applyTheme(theme, shape))
   const image = table
-    ? stack(drawing, drawTable(table, scale, transparent), transparent)
+    ? stack(drawing, drawTable(table, scale, paper), paper)
     : drawing
   const blob = await new Promise<Blob | null>((resolve) =>
     image.toBlob(resolve, 'image/png'),
