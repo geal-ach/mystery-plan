@@ -139,6 +139,11 @@ async function fontsReady(project: Project, objects: PlanObject[]) {
 
 /** 브라우저가 만들 수 있는 그림판의 한 변 길이(px) */
 const MAX_IMAGE_SIDE = 16384
+/**
+ * 내보내는 그림의 픽셀 수 상한. 브라우저의 한계(데스크톱 크롬 약 2.7억)보다
+ * 훨씬 낮게 잡아 메모리가 모자라지 않게 한다. 가장 큰 도면의 2배까지 들어간다.
+ */
+const MAX_IMAGE_PIXELS = 8192 * 8192
 
 /** 도면 그림과 표를 가운데에 맞춰 위아래로 잇는다. */
 function stack(
@@ -193,18 +198,26 @@ export async function downloadImage(
   const rows = options.descriptions
     ? descriptionRows(renumbered, version, region)
     : []
+  const size = region ?? project.canvas
   let table = null
   if (rows.length) {
     await loadTableFont(rows)
-    const size = region ?? project.canvas
     table = layoutTable(
       rows,
       Math.max(size.width, TABLE_MIN_WIDTH),
       transparent,
     )
-    if ((size.height + table.height) * scale > MAX_IMAGE_SIDE) {
-      return '설명 표가 너무 길어 내보낼 수 없습니다. 배율을 낮추세요.'
-    }
+  }
+  // 그리기 전에 표까지 붙인 그림의 크기를 잰다.
+  const outputWidth = Math.max(size.width, table?.width ?? 0) * scale
+  const outputHeight = (size.height + (table?.height ?? 0)) * scale
+  if (
+    Math.max(outputWidth, outputHeight) > MAX_IMAGE_SIDE ||
+    outputWidth * outputHeight > MAX_IMAGE_PIXELS
+  ) {
+    return table
+      ? '그림이 너무 커서 내보낼 수 없습니다. 배율을 낮추거나 설명 목록을 끄세요.'
+      : '그림이 너무 커서 내보낼 수 없습니다. 배율을 낮추세요.'
   }
   const drawing = render(project, options, markers)
   const paper = transparent ? null : themePaper(theme)
