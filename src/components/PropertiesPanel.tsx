@@ -39,6 +39,7 @@ import { BLOOD_COLOR, BLOOD_PATTERNS, FOOTPRINT_STYLES } from '../traceShapes'
 import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from '../footpath'
 import { clamp } from '../geometry'
 import { hasPaintedFace } from '../symbols'
+import { PRESET_ID, presetDraft, presetKey } from '../preset'
 import { canHaveRoof, ROOF_SHAPES } from '../roof'
 import {
   DEFAULT_WALKWAY_WIDTH,
@@ -252,6 +253,21 @@ function DeleteButton({ ids }: { ids: string[] }) {
   )
 }
 
+/** 놓인 객체에만 있는 순서와 삭제. 놓기 전의 견본에는 없다. */
+function ObjectActions({ id }: { id: string }) {
+  if (id === PRESET_ID) return null
+  return (
+    <>
+      <Section>
+        <OrderButtons id={id} />
+      </Section>
+      <Section>
+        <DeleteButton ids={[id]} />
+      </Section>
+    </>
+  )
+}
+
 /**
  * 글자 내용의 여러 줄 칸. 캔버스의 입력 칸과 같은 키를 쓴다: Enter나 칸을
  * 벗어나면 확정, Shift+Enter는 줄바꿈, Esc는 원래대로. 비우면 확정하지 않는다.
@@ -336,10 +352,12 @@ function TextContentFields({
 }) {
   return (
     <>
-      <ContentField
-        value={text.content}
-        onCommit={(content) => change({ content })}
-      />
+      {text.id !== PRESET_ID && (
+        <ContentField
+          value={text.content}
+          onCommit={(content) => change({ content })}
+        />
+      )}
       <label className="flex min-w-0 items-center gap-2">
         <span className="w-8 shrink-0 text-secondary">글꼴</span>
         <select
@@ -831,11 +849,13 @@ function SightFields({ sight }: { sight: SightObject }) {
     <>
       <Section>
         {/* 이름이 곧 도면의 이름표라, 없으면 빈 칸이다. */}
-        <Field
-          label="이름"
-          value={sight.name ?? ''}
-          onCommit={(name) => change({ name: name.trim() || undefined })}
-        />
+        {sight.id !== PRESET_ID && (
+          <Field
+            label="이름"
+            value={sight.name ?? ''}
+            onCommit={(name) => change({ name: name.trim() || undefined })}
+          />
+        )}
         <RangeFields
           label="시야각"
           object={sight}
@@ -850,19 +870,23 @@ function SightFields({ sight }: { sight: SightObject }) {
           range={SIGHT_DISTANCE_RANGE}
           withValue={withSightDistance}
         />
-        <NumberField
-          label="방향"
-          longLabel
-          value={sight.rotation}
-          onCommit={(angle) => change({ rotation: normalizeAngle(angle) })}
-        />
-        <Button
-          aria-pressed={sight.hidden === true}
-          onClick={() => change({ hidden: sight.hidden ? undefined : true })}
-        >
-          <EyeOff aria-hidden="true" />
-          숨김
-        </Button>
+        {sight.id !== PRESET_ID && (
+          <NumberField
+            label="방향"
+            longLabel
+            value={sight.rotation}
+            onCommit={(angle) => change({ rotation: normalizeAngle(angle) })}
+          />
+        )}
+        {sight.id !== PRESET_ID && (
+          <Button
+            aria-pressed={sight.hidden === true}
+            onClick={() => change({ hidden: sight.hidden ? undefined : true })}
+          >
+            <EyeOff aria-hidden="true" />
+            숨김
+          </Button>
+        )}
       </Section>
       <Section>
         <ColorPicker
@@ -872,12 +896,7 @@ function SightFields({ sight }: { sight: SightObject }) {
           onPick={(color) => change({ color })}
         />
       </Section>
-      <Section>
-        <OrderButtons id={sight.id} />
-      </Section>
-      <Section>
-        <DeleteButton ids={[sight.id]} />
-      </Section>
+      <ObjectActions id={sight.id} />
     </>
   )
 }
@@ -967,12 +986,7 @@ function WalkwayFields({ walkway }: { walkway: WalkwayObject }) {
           }
         />
       </Section>
-      <Section>
-        <OrderButtons id={walkway.id} />
-      </Section>
-      <Section>
-        <DeleteButton ids={[walkway.id]} />
-      </Section>
+      <ObjectActions id={walkway.id} />
     </>
   )
 }
@@ -1027,13 +1041,15 @@ function FootpathFields({ path }: { path: FootpathObject }) {
             </Button>
           ))}
         </div>
-        <Button
-          aria-pressed={path.hidden === true}
-          onClick={() => change({ hidden: path.hidden ? undefined : true })}
-        >
-          <EyeOff aria-hidden="true" />
-          숨김
-        </Button>
+        {path.id !== PRESET_ID && (
+          <Button
+            aria-pressed={path.hidden === true}
+            onClick={() => change({ hidden: path.hidden ? undefined : true })}
+          >
+            <EyeOff aria-hidden="true" />
+            숨김
+          </Button>
+        )}
       </Section>
       <Section>
         <ColorPicker
@@ -1043,12 +1059,7 @@ function FootpathFields({ path }: { path: FootpathObject }) {
           onPick={(color) => change({ color })}
         />
       </Section>
-      <Section>
-        <OrderButtons id={path.id} />
-      </Section>
-      <Section>
-        <DeleteButton ids={[path.id]} />
-      </Section>
+      <ObjectActions id={path.id} />
     </>
   )
 }
@@ -1076,11 +1087,13 @@ function RouteFields({ route }: { route: RouteObject }) {
     <>
       <Section>
         {/* 이름이 곧 도면의 이름표라, 없으면 빈 칸이다. */}
-        <Field
-          label="이름"
-          value={route.name ?? ''}
-          onCommit={(name) => change({ name: name.trim() || undefined })}
-        />
+        {route.id !== PRESET_ID && (
+          <Field
+            label="이름"
+            value={route.name ?? ''}
+            onCommit={(name) => change({ name: name.trim() || undefined })}
+          />
+        )}
         <div className="flex flex-col gap-1" role="group" aria-label="선 종류">
           <span className="text-secondary">선 종류</span>
           <div className="grid grid-cols-2 gap-1">
@@ -1117,13 +1130,15 @@ function RouteFields({ route }: { route: RouteObject }) {
           value={route.strokeWidth ?? OUTLINE_WIDTH}
           onCommit={(v) => edit((o) => setLineWidth(o, v))}
         />
-        <Button
-          aria-pressed={route.hidden === true}
-          onClick={() => change({ hidden: route.hidden ? undefined : true })}
-        >
-          <EyeOff aria-hidden="true" />
-          숨김
-        </Button>
+        {route.id !== PRESET_ID && (
+          <Button
+            aria-pressed={route.hidden === true}
+            onClick={() => change({ hidden: route.hidden ? undefined : true })}
+          >
+            <EyeOff aria-hidden="true" />
+            숨김
+          </Button>
+        )}
       </Section>
       <Section>
         <ColorPicker
@@ -1133,12 +1148,7 @@ function RouteFields({ route }: { route: RouteObject }) {
           onPick={(color) => change({ color })}
         />
       </Section>
-      <Section>
-        <OrderButtons id={route.id} />
-      </Section>
-      <Section>
-        <DeleteButton ids={[route.id]} />
-      </Section>
+      <ObjectActions id={route.id} />
     </>
   )
 }
@@ -1166,12 +1176,14 @@ function DimensionFields({ dimension }: { dimension: DimensionObject }) {
   return (
     <>
       <Section>
-        <Field
-          label="측정값"
-          longLabel
-          value={String(dimensionValue(dimension))}
-          disabled
-        />
+        {dimension.id !== PRESET_ID && (
+          <Field
+            label="측정값"
+            longLabel
+            value={String(dimensionValue(dimension))}
+            disabled
+          />
+        )}
         <div
           className="flex flex-col gap-1"
           role="group"
@@ -1217,13 +1229,15 @@ function DimensionFields({ dimension }: { dimension: DimensionObject }) {
             </Button>
           ))}
         </div>
-        <Button
-          aria-pressed={dimension.hidden === true}
-          onClick={() => change({ hidden: dimension.hidden ? undefined : true })}
-        >
-          <EyeOff aria-hidden="true" />
-          숨김
-        </Button>
+        {dimension.id !== PRESET_ID && (
+          <Button
+            aria-pressed={dimension.hidden === true}
+            onClick={() => change({ hidden: dimension.hidden ? undefined : true })}
+          >
+            <EyeOff aria-hidden="true" />
+            숨김
+          </Button>
+        )}
       </Section>
       <Section>
         <ColorPicker
@@ -1233,12 +1247,7 @@ function DimensionFields({ dimension }: { dimension: DimensionObject }) {
           onPick={(color) => change({ color })}
         />
       </Section>
-      <Section>
-        <OrderButtons id={dimension.id} />
-      </Section>
-      <Section>
-        <DeleteButton ids={[dimension.id]} />
-      </Section>
+      <ObjectActions id={dimension.id} />
     </>
   )
 }
@@ -1251,6 +1260,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
   ) => editObject(object.id, change)
   const changeText = (patch: TextPatch) =>
     edit((o, canvas) => setText(o, patch, canvas))
+  const preset = object.id === PRESET_ID
 
   if (object.type === 'footpath') return <FootpathFields path={object} />
   if (object.type === 'route') return <RouteFields route={object} />
@@ -1266,11 +1276,13 @@ function ObjectFields({ object }: { object: PlanObject }) {
         {object.type === 'text' ? (
           <TextContentFields text={object} change={changeText} />
         ) : (
-          <Field
-            label="이름"
-            value={objectLabel(object)}
-            onCommit={(name) => edit((o) => renameObject(o, name))}
-          />
+          !preset && (
+            <Field
+              label="이름"
+              value={objectLabel(object)}
+              onCommit={(name) => edit((o) => renameObject(o, name))}
+            />
+          )
         )}
         {object.type === 'marker' && (
           <MarkerFields
@@ -1324,66 +1336,81 @@ function ObjectFields({ object }: { object: PlanObject }) {
         )}
       </Section>
 
-      <Section>
-        <div className="grid grid-cols-2 gap-2">
-          {(['x', 'y'] as const).map((axis) => (
-            <NumberField
-              key={axis}
-              label={axis.toUpperCase()}
-              value={object[axis]}
-              onCommit={(v) =>
-                edit((o, canvas) => positionObject(o, axis, v, canvas))
-              }
-            />
-          ))}
-          {/* 자유 글자의 크기는 글자 크기로만 정해지므로 칸을 두지 않는다. */}
-          {!isFreeText(object) &&
-            (['width', 'height'] as const).map((side) => (
-              <NumberField
-                key={side}
-                label={side === 'width' ? '너비' : '높이'}
-                value={object[side]}
-                disabled={!canSetSize(object, side)}
-                onCommit={(v) =>
-                  edit((o, canvas) => sizeObject(o, side, v, canvas))
-                }
-              />
-            ))}
-          {object.type === 'wall' && (
+      {preset ? (
+        // 놓기 전에는 위치·크기·회전이 없고, 벽의 두께만 정한다.
+        object.type === 'wall' && (
+          <Section>
             <NumberField
               label="두께"
               value={object.thickness}
               onCommit={(v) => edit((o) => setWallThickness(o, v))}
             />
-          )}
-          {object.type === 'door' && (
-            <NumberField
-              label="폭"
-              value={object.doorWidth}
-              onCommit={(v) => edit((o, canvas) => setDoorWidth(o, v, canvas))}
-            />
-          )}
-        </div>
-      </Section>
+          </Section>
+        )
+      ) : (
+        <>
+          <Section>
+            <div className="grid grid-cols-2 gap-2">
+              {(['x', 'y'] as const).map((axis) => (
+                <NumberField
+                  key={axis}
+                  label={axis.toUpperCase()}
+                  value={object[axis]}
+                  onCommit={(v) =>
+                    edit((o, canvas) => positionObject(o, axis, v, canvas))
+                  }
+                />
+              ))}
+              {/* 자유 글자의 크기는 글자 크기로만 정해지므로 칸을 두지 않는다. */}
+              {!isFreeText(object) &&
+                (['width', 'height'] as const).map((side) => (
+                  <NumberField
+                    key={side}
+                    label={side === 'width' ? '너비' : '높이'}
+                    value={object[side]}
+                    disabled={!canSetSize(object, side)}
+                    onCommit={(v) =>
+                      edit((o, canvas) => sizeObject(o, side, v, canvas))
+                    }
+                  />
+                ))}
+              {object.type === 'wall' && (
+                <NumberField
+                  label="두께"
+                  value={object.thickness}
+                  onCommit={(v) => edit((o) => setWallThickness(o, v))}
+                />
+              )}
+              {object.type === 'door' && (
+                <NumberField
+                  label="폭"
+                  value={object.doorWidth}
+                  onCommit={(v) => edit((o, canvas) => setDoorWidth(o, v, canvas))}
+                />
+              )}
+            </div>
+          </Section>
 
-      <Section>
-        {/* 자유 각도는 증거 표지를 뺀 마커만 넣는다. */}
-        {object.type === 'marker' && turnsFreely(object) ? (
-          <NumberField
-            label="회전"
-            value={object.rotation}
-            onCommit={(angle) =>
-              edit((o, canvas) =>
-                o.type === 'marker'
-                  ? turnMarker(o, normalizeAngle(angle), canvas)
-                  : null,
-              )
-            }
-          />
-        ) : (
-          <Field label="회전" value={`${object.rotation}°`} disabled />
-        )}
-      </Section>
+          <Section>
+            {/* 자유 각도는 증거 표지를 뺀 마커만 넣는다. */}
+            {object.type === 'marker' && turnsFreely(object) ? (
+              <NumberField
+                label="회전"
+                value={object.rotation}
+                onCommit={(angle) =>
+                  edit((o, canvas) =>
+                    o.type === 'marker'
+                      ? turnMarker(o, normalizeAngle(angle), canvas)
+                      : null,
+                  )
+                }
+              />
+            ) : (
+              <Field label="회전" value={`${object.rotation}°`} disabled />
+            )}
+          </Section>
+        </>
+      )}
 
       <Section>
         {object.type === 'marker' ? (
@@ -1441,13 +1468,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
         <TextBoxFields box={object} change={changeText} />
       )}
 
-      <Section>
-        <OrderButtons id={object.id} />
-      </Section>
-
-      <Section>
-        <DeleteButton ids={[object.id]} />
-      </Section>
+      <ObjectActions id={object.id} />
     </>
   )
 }
@@ -1586,6 +1607,13 @@ export function PropertiesPanel() {
       : undefined,
   )
   const count = selectedIds.length
+  const canvas = useEditorStore((s) => s.project.canvas)
+  const tool = useEditorStore((s) => s.tool)
+  const libraryItemId = useEditorStore((s) => s.libraryItemId)
+  const presets = useEditorStore((s) => s.presets)
+  // 고른 것이 없고 도구를 들고 있으면 놓기 전의 속성을 보여 준다.
+  const choice = { tool, libraryItemId, presets }
+  const draft = count === 0 ? presetDraft(choice, canvas) : null
 
   return (
     <Panel
@@ -1596,7 +1624,8 @@ export function PropertiesPanel() {
         <MarkerList />
       ) : (
         <>
-          {count === 0 && <DocumentFields />}
+          {count === 0 && !draft && <DocumentFields />}
+          {draft && <ObjectFields key={presetKey(choice)} object={draft} />}
           {/* 다른 객체를 고르면 입력 칸을 새로 만든다. */}
           {selected && <ObjectFields key={selected.id} object={selected} />}
           {count > 1 && (

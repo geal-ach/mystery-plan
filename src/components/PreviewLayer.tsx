@@ -5,6 +5,7 @@ import type {
   PathDraft,
 } from '../hooks/useCanvasInteraction'
 import { createFootpath, createRoute, createWalkway } from '../objects'
+import { withPreset } from '../preset'
 import { useEditorStore } from '../store'
 import { COLORS } from '../theme'
 import type { PlanObject } from '../types'
@@ -35,6 +36,7 @@ export function PreviewLayer({
 }: PreviewLayerProps) {
   const scale = useEditorStore((s) => s.view.scale)
   const canvas = useEditorStore((s) => s.project.canvas)
+  const presets = useEditorStore((s) => s.presets)
   const guideStyle = {
     name: 'snap-guide',
     stroke: COLORS.selection,
@@ -52,7 +54,9 @@ export function PreviewLayer({
         : tool === 'walkway'
           ? createWalkway
           : createFootpath
-    const draftPath = create(line, 'draft')
+    const made = create(line, 'draft')
+    const draftPath =
+      made && withPreset(made, { tool, libraryItemId: null, presets })
 
     pathShapes = (
       <>
@@ -87,8 +91,8 @@ export function PreviewLayer({
         {/* 찍은 점들과 커서까지의 선 */}
         <Line
           points={path.flatMap((p) => [p.x, p.y])}
-          stroke={COLORS.line}
-          strokeWidth={2}
+          stroke={(presets.polygon?.strokeColor as string) ?? COLORS.line}
+          strokeWidth={(presets.polygon?.strokeWidth as number) ?? 2}
         />
         {/* 첫 점까지의 닫는 선 */}
         <Line

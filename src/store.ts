@@ -16,6 +16,13 @@ import {
   rotateObject,
   translateObject,
 } from './objects'
+import {
+  pickPreset,
+  PRESET_ID,
+  presetDraft,
+  presetKey,
+  type Presets,
+} from './preset'
 import { resizeWalkway } from './walkway'
 import { numberCopies } from './markers'
 import { SIGHT_TURN } from './sight'
@@ -106,6 +113,8 @@ interface EditorState extends DocumentSnapshot {
   /** 슬라이더를 끄는 동안 도면에만 보이는 객체. 저장도 이력도 남기지 않는다. */
   objectPreview: PlanObject | null
   setObjectPreview: (preview: PlanObject | null) => void
+  /** 놓기 전에 도구·물건별로 정한 속성 */
+  presets: Presets
   /** 속성 단의 편집. edit이 null이거나 같은 값을 주면 아무것도 하지 않는다. */
   editObject: (
     id: string,
@@ -189,6 +198,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   gridVisible: true,
   snapMode: 'full',
   attachSnap: true,
+  presets: {},
   sightDirection: 0,
   placementDirection: 0,
   placementFlipped: false,
@@ -271,6 +281,17 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   // 값이 그대로면 히스토리에 쌓지 않는다.
   editObject: (id, edit) => {
     const { objects, project, commit } = get()
+    // 견본 객체의 편집은 이력에 남기지 않고 미리 정한 값만 바꾼다.
+    if (id === PRESET_ID) {
+      const state = get()
+      const key = presetKey(state)
+      const draft = presetDraft(state, project.canvas)
+      const next = draft && edit(draft, project.canvas)
+      if (key && next) {
+        set({ presets: { ...state.presets, [key]: pickPreset(next) } })
+      }
+      return
+    }
     const target = objects.find((object) => object.id === id)
     const next = target && edit(target, project.canvas)
     if (!next || JSON.stringify(next) === JSON.stringify(target)) return
@@ -402,7 +423,14 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set((state) =>
       tool === state.tool
         ? {}
-        : { tool, libraryItemId: null, lastPlacedId: null, ...NEW_PLACEMENT },
+        : {
+            tool,
+            libraryItemId: null,
+            lastPlacedId: null,
+            // 도구를 들면 선택을 풀어 속성 단에 그 도구의 값이 보이게 한다.
+            ...(tool !== 'select' && { selectedIds: [] }),
+            ...NEW_PLACEMENT,
+          },
     ),
 
   selectLibraryItem: (id) =>
@@ -413,6 +441,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
             tool: 'object',
             libraryItemId: id,
             lastPlacedId: null,
+            selectedIds: [],
             ...NEW_PLACEMENT,
           },
     ),

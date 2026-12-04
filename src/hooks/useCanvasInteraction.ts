@@ -72,6 +72,7 @@ import {
   turnMarker,
   turnPath,
 } from '../objects'
+import { withPreset } from '../preset'
 import { resizeWalkway } from '../walkway'
 import { sightContains } from '../sight'
 import {
@@ -93,6 +94,7 @@ import {
 import { useEditorStore } from '../store'
 import { TEXT_BOX_MIN, turnSize } from '../text'
 import type {
+  DimensionMode,
   DimensionObject,
   PlanObject,
   Point,
@@ -243,12 +245,13 @@ function shapeFromDrag(
   if (shape === 'rect') return createRect(start, end, id)
   // 글자 상자는 놓을 때 바로 만들지 않고 입력 칸을 연다.
   if (shape === 'textbox') return null
-  return createWall(
+  const wall = createWall(
     start,
     shift ? constrainToAxis(start, end) : end,
     id,
     kind,
   )
+  return wall && withPreset(wall, useEditorStore.getState())
 }
 
 /** 놓을 때 영역 전체를 맞추는 도구. 지점은 스냅하지 않는다. */
@@ -309,7 +312,7 @@ function placedAt(screen: Point, id?: string): PlanObject | null {
   const placer = placerFor(state)
   if (!placer) return null
   const { view, project, snapMode, libraryItemId } = state
-  return placeObject(
+  const placed = placeObject(
     placer.create,
     toInputPoint(screenToDrawing(screen, view), project.canvas, null),
     inputPointAt(screen),
@@ -328,6 +331,7 @@ function placedAt(screen: Point, id?: string): PlanObject | null {
     attachFor([]),
     id,
   )
+  return withPreset(placed, state)
 }
 
 /** 끄는 객체와 함께 고른 객체들의 이동량 */
@@ -549,10 +553,10 @@ function offsetAt(
 
 /** 두 점을 찍은 뒤 커서 쪽에 놓일 거리 */
 function placingOffset(start: Point, end: Point, screen: Point) {
-  const { view, project, snapMode } = useEditorStore.getState()
+  const { view, project, snapMode, presets } = useEditorStore.getState()
   return offsetToward(
     { start, end },
-    undefined,
+    presets.dimension?.mode as DimensionMode | undefined,
     toInputPoint(screenToDrawing(screen, view), project.canvas, null),
     stepFor(snapMode, project.gridSize, null),
   )
@@ -661,7 +665,8 @@ export function useCanvasInteraction(
           : state.tool === 'walkway'
             ? createWalkway
             : createPolygon
-    const object = create(pathRef.current)
+    const created = create(pathRef.current)
+    const object = created && withPreset(created, state)
     // 더하지 못하면 그리던 점을 남겨 둔다.
     if (!object || !state.addObject(object)) return
     setPath([])
@@ -730,7 +735,7 @@ export function useCanvasInteraction(
         end,
         placingOffset(start, end, screen),
       )
-      if (object && state.addObject(object)) setPath([])
+      if (object && state.addObject(withPreset(object, state))) setPath([])
       return
     }
     const point = pathPointAt(screen)
@@ -936,7 +941,7 @@ export function useCanvasInteraction(
         point.x >= 0 && point.y >= 0 && point.x <= width && point.y <= height
       if (inside && e.detail <= 1) {
         select(null)
-        setEditing({ text: createText(point), isNew: true })
+        setEditing({ text: withPreset(createText(point), state), isNew: true })
       }
       return
     }
@@ -1482,6 +1487,8 @@ export function useCanvasInteraction(
   }
 
   // 치수선: 끝점을 찍기 전에는 커서까지 재고, 찍은 뒤에는 놓일 자리를 보인다.
+  const presetPreview = (object: DimensionObject | null) =>
+    object && withPreset(object, store)
   let dimensionDraft: DimensionDraft | null = null
   let dimensionCursor: Point | null = null
   if (tool === 'dimension' && path.length > 0) {
@@ -1489,11 +1496,13 @@ export function useCanvasInteraction(
     if (end) {
       dimensionDraft = {
         points: path,
-        preview: createDimension(
-          start,
-          end,
-          pointer ? placingOffset(start, end, pointer) : DEFAULT_OFFSET,
-          'draft',
+        preview: presetPreview(
+          createDimension(
+            start,
+            end,
+            pointer ? placingOffset(start, end, pointer) : DEFAULT_OFFSET,
+            'draft',
+          ),
         ),
       }
     } else {
@@ -1502,7 +1511,7 @@ export function useCanvasInteraction(
         points: path,
         preview:
           dimensionCursor &&
-          createDimension(start, dimensionCursor, 0, 'draft'),
+          presetPreview(createDimension(start, dimensionCursor, 0, 'draft')),
       }
     }
   }
