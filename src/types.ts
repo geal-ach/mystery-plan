@@ -16,6 +16,7 @@ export type ObjectType =
   | 'sight'
   | 'dimension'
   | 'walkway'
+  | 'conduit'
 
 /** 'object'는 라이브러리에서 고른 물건을 놓는 도구다. */
 export type Tool =
@@ -43,6 +44,10 @@ export type Tool =
   | 'sight'
   /** 곡선 보행로 */
   | 'walkway'
+  /** 선형 배관 */
+  | 'pipe'
+  /** 선형 덕트 */
+  | 'duct'
   /** 도면에 남기지 않는 거리 측정 */
   | 'ruler'
   /** 치수선 */
@@ -244,8 +249,21 @@ export interface WalkwayObject extends PointsObject<'walkway'> {
   finishEnd?: WalkwayEnd
 }
 
+export type ConduitKind = 'pipe' | 'duct'
+
+/** 점을 직선으로 이은 배관·덕트 */
+export interface ConduitObject extends PointsObject<'conduit'> {
+  kind: ConduitKind
+  /** 양옆 선 사이의 너비(도면 px). width는 점을 감싼 영역이다. 기본이면 없다. */
+  bandWidth?: number
+}
+
 /** 점을 이은 열린 경로 */
-export type PathObject = FootpathObject | RouteObject | WalkwayObject
+export type PathObject =
+  | FootpathObject
+  | RouteObject
+  | WalkwayObject
+  | ConduitObject
 
 export type WallMaterial = 'plain' | 'brick' | 'concrete' | 'block'
 
@@ -411,6 +429,7 @@ export type PlanObject =
   | FootpathObject
   | RouteObject
   | WalkwayObject
+  | ConduitObject
   | SightObject
   | DimensionObject
 

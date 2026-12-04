@@ -1,3 +1,4 @@
+import { CONDUIT_KINDS } from './conduit'
 import { CELL_CM_RANGE } from './units'
 /**
  * 도면 파일. 저장·열기와 자동 보관이 같은 JSON 형식을 쓴다.
@@ -70,6 +71,7 @@ import type {
   FootpathObject,
   RouteObject,
   WalkwayObject,
+  ConduitObject,
   DimensionObject,
   Point,
   SightObject,
@@ -192,6 +194,9 @@ const EXTRA: Record<
   footpath: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
   route: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
   walkway: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
+  conduit: (o) =>
+    isOneOf(o.kind, Object.keys(CONDUIT_KINDS)) &&
+    isPoints(o.points, 2, MAX_POLYGON_POINTS),
   // 두 점 말고는 readDimension이 기본값으로 채운다.
   dimension: (o) => isPoints([o.start, o.end], 2, 2),
   // 마커의 나머지 값은 readMarker가 기본값으로 채운다.
@@ -435,6 +440,20 @@ function readWalkway(walkway: WalkwayObject): WalkwayObject {
   }
 }
 
+/** 파일의 배관·덕트. 너비는 종류의 범위로 맞추고 기본이면 두지 않는다. */
+function readConduit(conduit: ConduitObject): ConduitObject {
+  const { width: base, range } = CONDUIT_KINDS[conduit.kind]
+  const width = isNumber(conduit.bandWidth)
+    ? Math.min(range.max, Math.max(range.min, Math.round(conduit.bandWidth)))
+    : base
+  return {
+    ...conduit,
+    ...boundingBox(conduit.points),
+    rotation: 0,
+    bandWidth: width === base ? undefined : width,
+  }
+}
+
 /** 파일의 치수선. 빠지거나 잘못된 설정은 기본값으로 둔다. */
 function readDimension(dimension: DimensionObject): DimensionObject {
   const point = ({ x, y }: Point) => ({ x, y })
@@ -597,6 +616,7 @@ function readSettings(o: PlanObject, others: PlanObject[]): PlanObject {
   if (o.type === 'footpath') return readFootpath(o)
   if (o.type === 'route') return readRoute(o)
   if (o.type === 'walkway') return readWalkway(o)
+  if (o.type === 'conduit') return readConduit(o)
   if (o.type === 'sight') return readSight(o)
   if (o.type === 'dimension') return readDimension(o)
   return o

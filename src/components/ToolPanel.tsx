@@ -18,6 +18,7 @@ import { MARKER_KINDS } from '../markers'
 import { useEditorStore } from '../store'
 import type { Tool } from '../types'
 import { Button } from './Button'
+import { DuctIcon, PipeIcon } from './ConduitIcons'
 import { DimensionIcon } from './DimensionIcon'
 import { Library } from './Library'
 import { MARKER_ICONS } from './MarkerIcons'
@@ -36,6 +37,8 @@ const TOOLS: {
   { id: 'rect', label: '사각형 영역', icon: Square, tooltip: '사각형 영역 · Esc 취소' },
   { id: 'polygon', label: '다각형 영역', icon: Pentagon, tooltip: '다각형 영역 · Enter 완성 · Backspace 점 되돌리기 · Esc 취소' },
   { id: 'walkway', label: '곡선 보행로', icon: Spline, tooltip: '곡선 보행로 · Enter 완성 · Backspace 점 되돌리기 · Esc 취소' },
+  { id: 'pipe', label: '배관', icon: PipeIcon, tooltip: '배관 · Enter 완성 · Backspace 점 되돌리기 · Esc 취소' },
+  { id: 'duct', label: '덕트', icon: DuctIcon, tooltip: '덕트 · Enter 완성 · Backspace 점 되돌리기 · Esc 취소' },
   { id: 'wall', label: '벽', icon: BrickWall, tooltip: '벽 · Esc 취소' },
   { id: 'door', label: '문', icon: DoorOpen, tooltip: '문 · R 방향 전환 · F 반전' },
   { id: 'window', label: '창문', icon: AppWindow, tooltip: '창문 · R 방향 전환' },

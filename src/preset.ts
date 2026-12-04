@@ -21,6 +21,7 @@ import {
   createText,
   createTextBox,
   createWalkway,
+  createConduit,
   createWall,
   createWindow,
   DOOR_KINDS,
@@ -126,6 +127,8 @@ const TOOL_DRAFTS: Partial<
     return polygon && { ...polygon, id: PRESET_ID }
   },
   walkway: () => createWalkway([ORIGIN, RIGHT], PRESET_ID),
+  pipe: () => createConduit([ORIGIN, RIGHT], 'pipe', PRESET_ID),
+  duct: () => createConduit([ORIGIN, RIGHT], 'duct', PRESET_ID),
   footpath: () => createFootpath([ORIGIN, RIGHT], PRESET_ID),
   route: () => createRoute([ORIGIN, RIGHT], PRESET_ID),
   sight: (p) => createSight(ORIGIN, p, PRESET_ID),

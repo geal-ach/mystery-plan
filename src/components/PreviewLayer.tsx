@@ -5,7 +5,12 @@ import type {
   PathDraft,
   RulerDraft,
 } from '../hooks/useCanvasInteraction'
-import { createFootpath, createRoute, createWalkway } from '../objects'
+import {
+  createConduit,
+  createFootpath,
+  createRoute,
+  createWalkway,
+} from '../objects'
 import { withPreset } from '../preset'
 import { selectObjects, useEditorStore } from '../store'
 import { COLORS } from '../theme'
@@ -54,13 +59,14 @@ export function PreviewLayer({
     const { tool, points, cursor } = pathDraft
     const line = cursor ? [...points, cursor] : points
     // 커서까지 점으로 쳤을 때의 경로 전체를 보여 준다.
-    const create =
-      tool === 'route'
-        ? createRoute
-        : tool === 'walkway'
-          ? createWalkway
-          : createFootpath
-    const made = create(line, 'draft')
+    const made =
+      tool === 'pipe' || tool === 'duct'
+        ? createConduit(line, tool, 'draft')
+        : (tool === 'route'
+            ? createRoute
+            : tool === 'walkway'
+              ? createWalkway
+              : createFootpath)(line, 'draft')
     const draftPath =
       made && withPreset(made, { tool, libraryItemId: null, presets })
 

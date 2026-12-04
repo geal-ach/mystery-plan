@@ -39,6 +39,7 @@ import {
   createDimension,
   createFootpath,
   createWalkway,
+  createConduit,
   snapItemOf,
   drawingPoint,
   goesOutside,
@@ -199,10 +200,15 @@ export interface TextEditing {
 }
 
 /** 점을 찍어 그리는 도구 */
-type PathTool = 'polygon' | 'footpath' | 'route' | 'walkway'
+type PathTool = 'polygon' | 'footpath' | 'route' | 'walkway' | 'pipe' | 'duct'
 /** 열린 경로를 그리는 도구 */
 const isOpenPathTool = (tool: Tool) =>
-  tool === 'footpath' || tool === 'route' || tool === 'walkway'
+  tool === 'footpath' ||
+  tool === 'route' ||
+  tool === 'walkway' ||
+  tool === 'pipe' ||
+  tool === 'duct'
+const isConduitTool = (tool: Tool) => tool === 'pipe' || tool === 'duct'
 const isPathTool = (tool: Tool): tool is PathTool =>
   tool === 'polygon' || isOpenPathTool(tool)
 
@@ -692,15 +698,15 @@ export function useCanvasInteraction(
       return
     }
     const open = isOpenPathTool(state.tool)
-    const create =
-      state.tool === 'footpath'
-        ? createFootpath
-        : state.tool === 'route'
-          ? createRoute
-          : state.tool === 'walkway'
-            ? createWalkway
-            : createPolygon
-    const created = create(pathRef.current)
+    const created = isConduitTool(state.tool)
+      ? createConduit(pathRef.current, state.tool)
+      : (state.tool === 'footpath'
+          ? createFootpath
+          : state.tool === 'route'
+            ? createRoute
+            : state.tool === 'walkway'
+              ? createWalkway
+              : createPolygon)(pathRef.current)
     const object = created && withPreset(created, state)
     // 더하지 못하면 그리던 점을 남겨 둔다.
     if (!object || !state.addObject(object)) return

@@ -1,3 +1,4 @@
+import { CONDUIT_KINDS, conduitWidth } from '../conduit'
 import { lengthText } from '../units'
 import { CanvasSize } from './CanvasSize'
 import {
@@ -107,6 +108,7 @@ import type {
   FootpathObject,
   RouteObject,
   WalkwayObject,
+  ConduitObject,
   DimensionMode,
   DimensionObject,
   SightObject,
@@ -1035,6 +1037,59 @@ function WalkwayFields({ walkway }: { walkway: WalkwayObject }) {
   )
 }
 
+const withConduitWidth = (
+  conduit: ConduitObject,
+  width: number,
+): ConduitObject => ({
+  ...conduit,
+  bandWidth: width === CONDUIT_KINDS[conduit.kind].width ? undefined : width,
+})
+
+/** 배관·덕트의 속성. 위치·크기 칸은 두지 않는다. */
+function ConduitFields({ conduit }: { conduit: ConduitObject }) {
+  const editObject = useEditorStore((s) => s.editObject)
+
+  return (
+    <>
+      <Section>
+        <RangeFields
+          label="너비"
+          object={conduit}
+          value={conduitWidth(conduit)}
+          range={CONDUIT_KINDS[conduit.kind].range}
+          withValue={withConduitWidth}
+        />
+      </Section>
+      <Section>
+        <NumberField
+          label="선 두께"
+          longLabel
+          value={conduit.strokeWidth ?? OUTLINE_WIDTH}
+          onCommit={(v) => editObject(conduit.id, (o) => setLineWidth(o, v))}
+        />
+        <ColorPicker
+          label="선 색"
+          object={conduit}
+          slot="stroke"
+          onPick={(strokeColor) =>
+            editObject(conduit.id, (o) => ({ ...o, strokeColor }))
+          }
+        />
+        <ColorPicker
+          label="채우기"
+          object={conduit}
+          slot="fill"
+          base={COLORS.fill}
+          onPick={(fillColor) =>
+            editObject(conduit.id, (o) => ({ ...o, fillColor }))
+          }
+        />
+      </Section>
+      <ObjectActions id={conduit.id} />
+    </>
+  )
+}
+
 const START_FEET: { foot: FootpathObject['startFoot']; name: string }[] = [
   { foot: undefined, name: '왼발 시작' },
   { foot: 'right', name: '오른발 시작' },
@@ -1313,6 +1368,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
   if (object.type === 'footpath') return <FootpathFields path={object} />
   if (object.type === 'route') return <RouteFields route={object} />
   if (object.type === 'walkway') return <WalkwayFields walkway={object} />
+  if (object.type === 'conduit') return <ConduitFields conduit={object} />
   if (object.type === 'sight') return <SightFields sight={object} />
   if (object.type === 'dimension') {
     return <DimensionFields dimension={object} />

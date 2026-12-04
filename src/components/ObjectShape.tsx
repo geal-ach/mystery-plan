@@ -1,3 +1,4 @@
+import { conduitSides, conduitWidth } from '../conduit'
 import { useEditorStore } from '../store'
 import type Konva from 'konva'
 import { Fragment, useEffect, type ReactNode } from 'react'
@@ -85,6 +86,7 @@ import type {
   FootpathObject,
   RouteObject,
   WalkwayObject,
+  ConduitObject,
   DimensionObject,
   SightObject,
   FootprintMarkerObject,
@@ -1054,6 +1056,54 @@ function WalkwayShape({
   )
 }
 
+/** 배관 중심의 일점쇄선(도면 px) */
+const CENTER_DASH = [10, 3, 2, 3]
+
+/**
+ * 배관은 양옆 선과 중심 일점쇄선, 덕트는 외곽선을 두른 띠다. 양옆 선과 직각
+ * 마감 두 변을 한 번에 두른다.
+ */
+function ConduitShape({
+  conduit,
+  hitWidth,
+}: {
+  conduit: ConduitObject
+  hitWidth: number
+}) {
+  const [left, right] = conduitSides(conduit)
+  const pipe = conduit.kind === 'pipe'
+  const scaled = (width: number) => (width * lineWidth(conduit)) / OUTLINE_WIDTH
+  return (
+    <>
+      <Line
+        name="conduit-band"
+        points={flatten([...left, ...right.toReversed()])}
+        closed
+        fill={faceColor(conduit, COLORS.fill)}
+        stroke={lineColor(conduit)}
+        strokeWidth={scaled(pipe ? DETAIL_WIDTH : OUTLINE_WIDTH)}
+      />
+      {/* 가는 배관도 누르기 쉽게 중심선을 넓게 받는다. */}
+      <Line
+        points={flatten(conduit.points)}
+        stroke="transparent"
+        strokeWidth={1}
+        hitStrokeWidth={Math.max(conduitWidth(conduit), hitWidth)}
+      />
+      {pipe && (
+        <Line
+          name="conduit-center"
+          points={flatten(conduit.points)}
+          stroke={lineColor(conduit)}
+          strokeWidth={scaled(1)}
+          dash={CENTER_DASH}
+          listening={false}
+        />
+      )}
+    </>
+  )
+}
+
 /** 경로의 점을 잇는 가는 안내선. 편집 화면에만 긋는다. */
 export function PathGuide({
   points,
@@ -1362,6 +1412,8 @@ export function ObjectShape({
       return <RouteShape route={object} scale={scale} />
     case 'walkway':
       return <WalkwayShape walkway={object} hitWidth={hitWidth} />
+    case 'conduit':
+      return <ConduitShape conduit={object} hitWidth={hitWidth} />
     case 'sight':
       return <SightShape sight={object} scale={scale} walls={walls} />
     case 'dimension':

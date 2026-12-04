@@ -1,3 +1,4 @@
+import { CONDUIT_KINDS, conduitReach } from './conduit'
 /** 도면 객체의 생성과 변형. 모양이 성립하지 않으면 null을 돌려준다. */
 import {
   attachOffset,
@@ -48,6 +49,8 @@ import type {
   PathObject,
   RouteObject,
   WalkwayObject,
+  ConduitKind,
+  ConduitObject,
   DimensionMode,
   DimensionObject,
   SightObject,
@@ -154,6 +157,7 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
   sight: '시야 범위',
   dimension: '치수선',
   walkway: '곡선 보행로',
+  conduit: '배관',
 }
 
 /** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
@@ -164,6 +168,7 @@ const defaultLabel = (object: PlanObject) => {
     const { label } = MARKER_KINDS[object.kind]
     return isNumbered(object) ? `${label} ${object.number}` : label
   }
+  if (object.type === 'conduit') return CONDUIT_KINDS[object.kind].name
   return TYPE_LABELS[object.type]
 }
 
@@ -228,6 +233,15 @@ export function createWalkway(
 ): WalkwayObject | null {
   const path = openPath(points)
   return path && { id, type: 'walkway', ...path }
+}
+
+export function createConduit(
+  points: Point[],
+  kind: ConduitKind,
+  id: string = newId(),
+): ConduitObject | null {
+  const path = openPath(points)
+  return path && { id, type: 'conduit', kind, ...path }
 }
 
 /**
@@ -315,11 +329,12 @@ export function createWall(
   }
 }
 
-/** 발자국 경로, 이동 경로, 곡선 보행로 */
+/** 발자국 경로, 이동 경로, 곡선 보행로, 배관·덕트 */
 export const isPath = (object: PlanObject): object is PathObject =>
   object.type === 'footpath' ||
   object.type === 'route' ||
-  object.type === 'walkway'
+  object.type === 'walkway' ||
+  object.type === 'conduit'
 
 /** 점을 끌어 모양을 바꾸는 객체: 벽(양 끝점), 다각형 영역, 경로 */
 export type VertexObject = WallObject | PolygonObject | PathObject
@@ -1100,6 +1115,7 @@ export function isFillable(object: PlanObject): boolean {
     case 'polygon':
     case 'window':
     case 'walkway':
+    case 'conduit':
       return true
     case 'wall':
     case 'text':
@@ -1144,6 +1160,7 @@ export function reach(object: PlanObject): Box {
   if (object.type === 'footpath') return footpathReach(object)
   if (object.type === 'route') return routeReach(object)
   if (object.type === 'walkway') return walkwayReach(object)
+  if (object.type === 'conduit') return conduitReach(object)
   if (object.type === 'dimension') return dimensionReach(object)
   const half = object.type === 'wall' ? object.thickness / 2 : 0
   const box = boundsOf(object)
@@ -1185,7 +1202,16 @@ const OUTSIDE_SPAN = 10000
 
 /** 객체 종류나 도구 이름으로, 도면 밖에 둘 수 있는지 */
 export const goesOutside = (kind: string) =>
-  ['wall', 'polygon', 'footpath', 'route', 'walkway'].includes(kind)
+  [
+    'wall',
+    'polygon',
+    'footpath',
+    'route',
+    'walkway',
+    'conduit',
+    'pipe',
+    'duct',
+  ].includes(kind)
 
 const isInside = (box: Box, canvas: Size) =>
   box.x >= 0 &&

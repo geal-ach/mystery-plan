@@ -449,7 +449,9 @@ export function ObjectsLayer({
       })}
       {/* 고른 경로의 안내선. 객체 묶음 밖이라 그림 내보내기에는 없다. */}
       {selected.map((object) =>
-        object.type === 'footpath' || object.type === 'walkway' ? (
+        object.type === 'footpath' ||
+        object.type === 'walkway' ||
+        (object.type === 'conduit' && object.kind === 'duct') ? (
           <Group
             key={object.id}
             x={offsetOf(object.id).x}
