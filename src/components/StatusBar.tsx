@@ -1,3 +1,4 @@
+import { lengthText } from '../units'
 import { Crosshair, Grid3x3, Magnet, Maximize } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { screenToDrawing } from '../geometry'
@@ -42,7 +43,8 @@ function CursorPosition() {
 
 export function StatusBar() {
   const scale = useEditorStore((s) => s.view.scale)
-  const gridSize = useEditorStore((s) => s.project.gridSize)
+  const project = useEditorStore((s) => s.project)
+  const gridSize = project.gridSize
   const count = useEditorStore((s) => s.selectedIds.length)
   const selected = useEditorStore((s) =>
     s.selectedIds.length === 1
@@ -72,7 +74,12 @@ export function StatusBar() {
           <Maximize aria-hidden="true" />
           전체 도면 맞춤
         </Button>
-        <span className="px-1.5">격자 {gridSize}px</span>
+        <span className="px-1.5">
+          격자 {gridSize}px
+          {project.cellCm !== undefined
+            ? ' · ' + lengthText(gridSize, project)
+            : null}
+        </span>
         <Button variant="toggle" size="sm" onClick={toggleGrid}>
           <Grid3x3 aria-hidden="true" />
           {gridVisible ? '격자 켜짐' : '격자 꺼짐'}

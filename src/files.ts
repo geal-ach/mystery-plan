@@ -1,3 +1,4 @@
+import { CELL_CM_RANGE } from './units'
 /**
  * 도면 파일. 저장·열기와 자동 보관이 같은 JSON 형식을 쓴다.
  * 형식에 맞지 않는 내용은 받아들이지 않는다.
@@ -578,7 +579,8 @@ const isProject = (p: unknown) =>
   isWithin(p.gridSize, GRID_RANGE) &&
   isData(p.canvas) &&
   isWithin(p.canvas.width, CANVAS_RANGE) &&
-  isWithin(p.canvas.height, CANVAS_RANGE)
+  isWithin(p.canvas.height, CANVAS_RANGE) &&
+  (p.cellCm === undefined || isWithin(p.cellCm, CELL_CM_RANGE))
 
 const isValid = (o: unknown) => isTextData(o) || isSight(o) || isObject(o)
 

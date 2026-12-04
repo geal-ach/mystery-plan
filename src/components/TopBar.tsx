@@ -10,11 +10,11 @@ import { useEffect, useRef, useState } from 'react'
 import { downloadDocument, parseDocument } from '../files'
 import { settle } from '../focus'
 import { ExportDialog } from './ExportDialog'
+import { NewDocumentDialog } from './NewDocumentDialog'
 import { selectSheet, useEditorStore } from '../store'
 import { Button } from './Button'
 
 const OPEN_ERROR = '열 수 없는 파일입니다. 지금 도면은 그대로 둡니다.'
-const NEW_CONFIRM = '지금 도면을 비우고 새로 시작할까요?'
 
 /** 도면 이름. Enter나 칸을 벗어나면 확정하고 Esc는 원래 이름으로 돌린다. */
 function ProjectName() {
@@ -112,6 +112,7 @@ export function TopBar() {
   const interacting = useEditorStore((s) => s.interacting)
   const fileRef = useRef<HTMLInputElement>(null)
   const [exporting, setExporting] = useState(false)
+  const [creating, setCreating] = useState(false)
 
   // Ctrl+S는 입력 칸에서도 브라우저의 페이지 저장 대신 도면을 저장한다.
   useEffect(() => {
@@ -153,7 +154,7 @@ export function TopBar() {
             variant="ghost"
             disabled={interacting}
             onClick={() => {
-              if (window.confirm(NEW_CONFIRM)) newDocument()
+              setCreating(true)
             }}
           >
             <FilePlus aria-hidden="true" />새 도면
@@ -209,6 +210,12 @@ export function TopBar() {
           PNG 내보내기
         </Button>
         {exporting && <ExportDialog onClose={() => setExporting(false)} />}
+        {creating && (
+          <NewDocumentDialog
+            onCreate={(size) => newDocument(size)}
+            onClose={() => setCreating(false)}
+          />
+        )}
       </div>
     </header>
   )

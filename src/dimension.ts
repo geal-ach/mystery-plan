@@ -1,3 +1,4 @@
+import { lengthText, type Unit } from './units'
 /**
  * 치수선의 계산. 객체는 잰 두 점과 설정만 갖고, 치수선·보조선·화살표·숫자의
  * 자리는 그릴 때마다 여기에서 구한다.
@@ -58,13 +59,13 @@ export function offsetToward(
   )
 }
 
-/** 보여 주는 거리. 정렬은 직선 거리, 수평·수직은 그 축의 차이다. */
+/** 잰 거리(도면 px). 반올림은 보여 줄 때 한다. 정렬은 직선 거리, 수평·수직은 그 축의 차이다. */
 export function dimensionValue({ start, end, mode }: DimensionObject) {
   const dx = Math.abs(end.x - start.x)
   const dy = Math.abs(end.y - start.y)
-  if (mode === 'horizontal') return Math.round(dx)
-  if (mode === 'vertical') return Math.round(dy)
-  return Math.round(Math.hypot(dx, dy))
+  if (mode === 'horizontal') return dx
+  if (mode === 'vertical') return dy
+  return Math.hypot(dx, dy)
 }
 
 /** 치수선의 양 끝. 수평·수직은 첫 점의 위치에서 거리를 잰다. */
@@ -120,18 +121,21 @@ export function dimensionArrows(dimension: DimensionObject): Point[][] {
 }
 
 /** 숫자의 글자 설정 */
-export const dimensionFont = (dimension: DimensionObject) => ({
-  content: String(dimensionValue(dimension)),
+export const dimensionFont = (dimension: DimensionObject, unit: Unit) => ({
+  content: lengthText(dimensionValue(dimension), unit),
   font: 'suit' as const,
   fontSize: dimension.fontSize ?? DEFAULT_DIMENSION_FONT,
   bold: false,
   italic: false,
 })
 
+/** 선택 영역처럼 축척을 받지 않는 자리에서 쓰는 도면 단위 */
+const PIXEL_UNIT: Unit = { gridSize: 1 }
+
 /** 치수선 가운데의 숫자와 그 바탕. text는 글자의 자리다. */
-export function dimensionLabel(dimension: DimensionObject) {
+export function dimensionLabel(dimension: DimensionObject, unit: Unit) {
   const [a, b] = dimensionEnds(dimension)
-  const size = textSize(dimensionFont(dimension))
+  const size = textSize(dimensionFont(dimension, unit))
   const text = {
     x: (a.x + b.x) / 2 - size.width / 2,
     y: (a.y + b.y) / 2 - size.height / 2,
@@ -148,7 +152,7 @@ export function dimensionLabel(dimension: DimensionObject) {
 
 /** 점·치수선·보조선·화살촉·숫자를 모두 감싸는 영역 */
 export function dimensionReach(dimension: DimensionObject): Box {
-  const { paper } = dimensionLabel(dimension)
+  const { paper } = dimensionLabel(dimension, PIXEL_UNIT)
   return boundingBox([
     dimension.start,
     dimension.end,

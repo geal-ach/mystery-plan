@@ -1,3 +1,5 @@
+import { useEditorStore } from '../store'
+import { lengthText } from '../units'
 import { Circle, Group, Label, Line, Tag, Text } from 'react-konva'
 import type { RulerDraft } from '../hooks/useCanvasInteraction'
 import { COLORS } from '../theme'
@@ -17,6 +19,7 @@ function Value({
   scale: number
   total?: boolean
 }) {
+  const unit = useEditorStore((s) => s.project)
   return (
     <Label
       name={total ? 'ruler-total' : 'ruler-segment'}
@@ -39,7 +42,7 @@ function Value({
         cornerRadius={3}
       />
       <Text
-        text={String(Math.round(value))}
+        text={lengthText(value, unit)}
         fontSize={total ? 14 : 12}
         fontStyle={total ? 'bold' : 'normal'}
         padding={total ? 5 : 3}

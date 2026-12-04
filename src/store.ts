@@ -66,7 +66,8 @@ import type {
   View,
 } from './types'
 import type { ColorSlot, Paint } from './colors'
-import { DEFAULT_PROJECT_NAME, MAX_OBJECTS } from './files'
+import { CANVAS_RANGE, DEFAULT_PROJECT_NAME, MAX_OBJECTS } from './files'
+import { CELL_CM_RANGE, clampTo, DEFAULT_CANVAS } from './units'
 import { fitView, focusView, zoomAt } from './view'
 
 export interface ColorPreview {
@@ -233,17 +234,21 @@ interface EditorState extends DocumentSnapshot {
   pan: (dx: number, dy: number) => void
   resizeViewport: (size: Size, workspace: Size) => void
   fitToView: () => void
+  /** 도면 크기를 바꾼다. 물건은 지우지 않는다. 모든 시트에 적용된다. */
+  setCanvasSize: (size: Size) => void
+  /** 격자 한 칸의 cm. null이면 축척을 없앤다. */
+  setCellCm: (cm: number | null) => void
   /** 도면 이름을 바꾼다. 비우면 기본 이름이다. 실행 취소할 수 있다. */
   renameProject: (name: string) => void
   /** 파일에서 읽은 도면으로 바꾼다. 실행 취소하면 이전 도면으로 돌아간다. */
   openDocument: (doc: DocumentSnapshot) => void
-  /** 빈 시트 한 장으로 시작한다. 이름과 이력도 처음 상태가 된다. */
-  newDocument: () => void
+  /** 빈 시트 한 장으로 시작한다. 크기를 주지 않으면 기본 크기다. */
+  newDocument: (canvas?: Size) => void
 }
 
-const newProject = () => ({
+const newProject = (canvas: Size = DEFAULT_CANVAS) => ({
   name: DEFAULT_PROJECT_NAME,
-  canvas: { width: 1200, height: 900 },
+  canvas: { ...canvas },
   gridSize: 40,
 })
 
@@ -912,6 +917,33 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       view: fitView(state.project.canvas, state.viewport),
     })),
 
+  setCanvasSize: (size) => {
+    const canvas = {
+      width: clampTo(size.width, CANVAS_RANGE),
+      height: clampTo(size.height, CANVAS_RANGE),
+    }
+    const { project } = get()
+    if (canvas.width === project.canvas.width && canvas.height === project.canvas.height) {
+      return
+    }
+    get().commit(({ project }) => ({ project: { ...project, canvas } }))
+    get().fitToView()
+  },
+
+  setCellCm: (cm) => {
+    const next = cm === null ? null : clampTo(cm, CELL_CM_RANGE)
+    if (next === (get().project.cellCm ?? null)) return
+    get().commit(({ project }) => {
+      const { name, canvas, gridSize } = project
+      return {
+        project:
+          next === null
+            ? { name, canvas, gridSize }
+            : { name, canvas, gridSize, cellCm: next },
+      }
+    })
+  },
+
   renameProject: (name) => {
     const next = name.trim() || DEFAULT_PROJECT_NAME
     if (next === get().project.name) return
@@ -927,11 +959,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     get().fitToView()
   },
 
-  newDocument: () => {
+  newDocument: (canvas) => {
     set({
       ...CLEARED,
       ...NEW_PLACEMENT,
-      project: newProject(),
+      project: newProject(canvas),
       ...newSheets(),
       links: [],
       sheetPlaces: {},

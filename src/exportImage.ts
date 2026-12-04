@@ -93,10 +93,10 @@ function render(
 }
 
 /** 글자의 글꼴이 실리고 화면이 그 글꼴로 다시 그려질 때까지 기다린다. */
-async function fontsReady(objects: PlanObject[]) {
+async function fontsReady(project: Project, objects: PlanObject[]) {
   const texts = objects.flatMap<Parameters<typeof loadTextFont>[0]>((object) => {
     if (object.type === 'text') return [object]
-    if (object.type === 'dimension') return [dimensionFont(object)]
+    if (object.type === 'dimension') return [dimensionFont(object, project)]
     // 이동 경로와 시야 범위의 이름표, 치수선의 숫자도 글자다.
     return (object.type === 'route' || object.type === 'sight') && object.name
       ? [routeLabelFont(object.name)]
@@ -143,7 +143,7 @@ export async function downloadImage(
   if (drawsGrid && !(gridLineCount(project) <= MAX_GRID_LINES)) {
     return '격자선이 너무 많아 내보낼 수 없습니다. 격자를 끄고 내보내세요.'
   }
-  await fontsReady(objects)
+  await fontsReady(project, objects)
   const { scale, transparent, region } = options
   const rows = options.descriptions ? descriptionRows(objects, region) : []
   let table = null

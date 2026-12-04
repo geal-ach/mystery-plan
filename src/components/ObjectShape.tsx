@@ -1,3 +1,4 @@
+import { useEditorStore } from '../store'
 import type Konva from 'konva'
 import { Fragment, useEffect, type ReactNode } from 'react'
 import {
@@ -1233,8 +1234,9 @@ function DimensionShape({
   )
   const line = dimensionEnds(dimension)
   const extensions = extensionLines(dimension)
-  const { text, paper } = dimensionLabel(dimension)
-  const font = dimensionFont(dimension)
+  const unit = useEditorStore((s) => s.project)
+  const { text, paper } = dimensionLabel(dimension, unit)
+  const font = dimensionFont(dimension, unit)
   const hit = {
     stroke: 'transparent',
     strokeWidth: 1,

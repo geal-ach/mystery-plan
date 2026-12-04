@@ -1,3 +1,5 @@
+import { lengthText } from '../units'
+import { CanvasSize } from './CanvasSize'
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -1206,6 +1208,7 @@ const DIMENSION_MODES: { value: DimensionMode | undefined; name: string }[] = [
 /** 치수선의 속성. 측정값은 보여 주기만 하고, 이름·위치·크기 칸은 두지 않는다. */
 function DimensionFields({ dimension }: { dimension: DimensionObject }) {
   const editObject = useEditorStore((s) => s.editObject)
+  const unit = useEditorStore((s) => s.project)
   const timed = useTimed()
   const edit = (change: (target: DimensionObject) => PlanObject) =>
     editObject(dimension.id, (o) =>
@@ -1225,7 +1228,7 @@ function DimensionFields({ dimension }: { dimension: DimensionObject }) {
           <Field
             label="측정값"
             longLabel
-            value={String(dimensionValue(dimension))}
+            value={lengthText(dimensionValue(dimension), unit)}
             disabled
           />
         )}
@@ -1588,28 +1591,44 @@ function AlignFields({ count }: { count: number }) {
   )
 }
 
-/** 아무것도 고르지 않았을 때 보이는 도면 속성. 보여 주기만 한다. */
+/** 아무것도 고르지 않았을 때 보이는 도면 속성. 크기와 축척은 여기서 고친다. */
 function DocumentFields() {
-  const { name, canvas, gridSize } = useEditorStore((s) => s.project)
+  const project = useEditorStore((s) => s.project)
+  const setCanvasSize = useEditorStore((s) => s.setCanvasSize)
+  const setCellCm = useEditorStore((s) => s.setCellCm)
   const snapMode = useEditorStore((s) => s.snapMode)
   const attachSnap = useEditorStore((s) => s.attachSnap)
   const rows = [
-    ['도면 이름', name],
-    ['격자 크기', `${gridSize}px`],
+    ['도면 이름', project.name],
+    ['격자 크기', `${project.gridSize}px`],
     ['격자 스냅', SNAP_NAMES[snapMode]],
     ['붙임 스냅', attachSnap ? '켜짐' : '꺼짐'],
-    ['캔버스 크기', `${canvas.width} × ${canvas.height}px`],
   ]
 
   return (
-    <dl className="flex flex-col">
-      {rows.map(([label, value]) => (
-        <div key={label} className="flex min-h-(--input-height) items-center gap-3">
-          <dt className="w-24 shrink-0 text-secondary">{label}</dt>
-          <dd className="min-w-0 wrap-break-word tabular-nums">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <dl className="flex flex-col">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex min-h-(--input-height) items-center gap-3">
+            <dt className="w-24 shrink-0 text-secondary">{label}</dt>
+            <dd className="min-w-0 wrap-break-word tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Section>
+        <CanvasSize size={project.canvas} onChange={setCanvasSize} />
+        <Field
+          label="격자 한 칸"
+          longLabel
+          value={project.cellCm !== undefined ? `${project.cellCm}cm` : '없음'}
+          onCommit={(text) => {
+            const cm = text.trim().replace(/cm$/i, '').trim()
+            if (cm === '' || cm === '없음') setCellCm(null)
+            else if (Number(cm) > 0) setCellCm(Number(cm))
+          }}
+        />
+      </Section>
+    </>
   )
 }
 

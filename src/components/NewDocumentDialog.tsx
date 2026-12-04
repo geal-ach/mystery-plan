@@ -1,0 +1,49 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Size } from '../types'
+import { DEFAULT_CANVAS } from '../units'
+import { Button } from './Button'
+import { CanvasSize } from './CanvasSize'
+
+/** 새 도면을 만들 크기를 고른다. 만들기를 누르면 지금 도면은 비워진다. */
+export function NewDocumentDialog({
+  onCreate,
+  onClose,
+}: {
+  onCreate: (size: Size) => void
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [size, setSize] = useState<Size>(DEFAULT_CANVAS)
+
+  useEffect(() => {
+    const dialog = ref.current
+    if (dialog && !dialog.open) dialog.showModal()
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      aria-label="새 도면"
+      onClose={onClose}
+      className="m-auto w-64 rounded-(--radius-lg) border border-edge bg-panel p-4 text-ink backdrop:bg-app/60"
+    >
+      <div className="flex flex-col gap-3">
+        <h2 className="text-title font-semibold">새 도면</h2>
+        <p>지금 도면을 비우고 새로 시작할까요?</p>
+        <CanvasSize size={size} onChange={setSize} />
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => ref.current?.close()}>취소</Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              onCreate(size)
+              ref.current?.close()
+            }}
+          >
+            만들기
+          </Button>
+        </div>
+      </div>
+    </dialog>
+  )
+}

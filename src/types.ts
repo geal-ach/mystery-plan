@@ -423,6 +423,8 @@ export interface Project {
   name: string
   canvas: Size
   gridSize: number
+  /** 격자 한 칸이 실제 몇 cm인지. 없으면 축척이 없어 도면 단위 숫자만 보인다. */
+  cellCm?: number
 }
 
 /** 실행 취소 대상이 되는 문서 상태. 화면 확대·이동과 선택은 포함하지 않는다. */
