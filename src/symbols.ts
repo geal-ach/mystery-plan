@@ -126,6 +126,23 @@ const luminaire = (x: number): SymbolPart => ({
   fill: COLORS.background,
 })
 
+/**
+ * 신호등의 등 하나. x는 중심이다. 색은 기호의 것이라 채우기 색을 받지 않는다.
+ */
+const signalLight = (x: number, fill: string): SymbolPart => ({
+  ...ring(x, 15, 3.5),
+  fill,
+  role: 'trim',
+})
+
+/** 가로등과 같은 지주와 팔 끝의 신호 상자. 상자가 채우기 색을 받는다. */
+const signal = (...lights: SymbolPart[]): SymbolPart[] => [
+  edge(9, 15, 18, 15),
+  pole(5, 15),
+  { shape: 'rect', x: 18, y: 9, width: 30, height: 12, radius: 3, ...body },
+  ...lights,
+]
+
 /** 선 색으로 채운 작은 수도꼭지 */
 const tap = (x: number, y: number): SymbolPart => dot(x, y, 2.5)
 
@@ -440,6 +457,17 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   ],
   // 지주 원에서 팔이 오른쪽으로 뻗고 끝에 등기구가 붙는다.
   street_lamp: [edge(9, 15, 18, 15), pole(5, 15), luminaire(18)],
+  // 등은 왼쪽부터 빨강·노랑·초록
+  traffic_light: signal(
+    signalLight(24, '#DC2626'),
+    signalLight(33, '#EAB308'),
+    signalLight(42, '#16A34A'),
+  ),
+  // 등은 왼쪽부터 빨강·초록
+  pedestrian_light: signal(
+    signalLight(28, '#DC2626'),
+    signalLight(38, '#16A34A'),
+  ),
   // 지주 원에서 팔이 양쪽으로 대칭으로 뻗는다.
   street_lamp_twin: [
     edge(12, 15, 20, 15),
