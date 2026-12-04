@@ -23,6 +23,7 @@ import { Library } from './Library'
 import { MARKER_ICONS } from './MarkerIcons'
 import { SightIcon } from './SightIcon'
 import { Panel } from './Panel'
+import { SheetList } from './SheetList'
 
 /** tooltip은 마우스를 올렸을 때만 보이는 단축키 안내다. */
 const TOOLS: {
@@ -70,6 +71,7 @@ export function ToolPanel() {
 
   return (
     <Panel title="도구" className="w-(--panel-left-width) border-r">
+      <SheetList />
       <div className="grid grid-cols-2 gap-2">
         {TOOLS.map(({ id, label, icon: Icon, tooltip }) => (
           <Button

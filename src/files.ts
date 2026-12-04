@@ -18,6 +18,7 @@ import {
 } from './sight'
 import { DEFAULT_WALKWAY_WIDTH, WALKWAY_WIDTH_RANGE } from './walkway'
 import { LIBRARY } from './library'
+import { MAX_SHEET_NAME, MAX_SHEETS, sheetName as sheetTitle } from './sheets'
 import {
   commonOf,
   MAX_SCENE_NAME,
@@ -76,11 +77,13 @@ import type {
   Project,
   Scene,
   SceneState,
+  Sheet,
   TextObject,
 } from './types'
 
 const FORMAT = 'mystery-plan'
-const VERSION = 1
+/** 버전 1은 도면 하나, 2는 시트 목록이다. 저장은 늘 2로 한다. */
+const VERSION = 2
 
 export const DEFAULT_PROJECT_NAME = '제목 없음'
 
@@ -98,20 +101,26 @@ const MAX_VALUE = 10000
 const round = (_key: string, value: unknown) =>
   typeof value === 'number' ? Math.round(value * 100) / 100 : value
 
-export const serialize = ({ project, objects, scenes }: DocumentSnapshot) =>
+const serializeSheet = ({ id, name, objects, scenes }: Sheet) => ({
+  id,
+  name,
+  // 시간대를 만들지 않은 시트에는 적지 않는다.
+  ...(scenes.length && { scenes }),
+  // 시야 범위는 위를 보는 방향(0)을 적지 않는다.
+  objects: objects.map((o) =>
+    o.type === 'sight' && o.rotation === 0
+      ? { ...o, rotation: undefined }
+      : o,
+  ),
+})
+
+export const serialize = ({ project, sheets }: DocumentSnapshot) =>
   JSON.stringify(
     {
       format: FORMAT,
       version: VERSION,
       project,
-      // 시간대를 만들지 않은 도면에는 적지 않는다.
-      ...(scenes.length && { scenes }),
-      // 시야 범위는 위를 보는 방향(0)을 적지 않는다.
-      objects: objects.map((o) =>
-        o.type === 'sight' && o.rotation === 0
-          ? { ...o, rotation: undefined }
-          : o,
-      ),
+      sheets: sheets.map(serializeSheet),
     },
     round,
     2,
@@ -633,33 +642,51 @@ function readStates(raw: Data, read: PlanObject, scenes: Scene[]) {
   return states
 }
 
-/** 파일 내용을 도면으로 읽는다. 형식에 맞지 않으면 null이다. */
-export function parseDocument(text: string): DocumentSnapshot | null {
-  let data: unknown
-  try {
-    data = JSON.parse(text)
-  } catch {
-    return null
+interface SheetData extends Data {
+  id: string
+  name: string
+  objects: unknown[]
+}
+
+const isSheetData = (s: unknown): s is SheetData =>
+  isData(s) &&
+  typeof s.id === 'string' &&
+  s.id !== '' &&
+  typeof s.name === 'string' &&
+  Array.isArray(s.objects)
+
+/** 파일의 시트 목록. 버전 1은 도면 전체가 시트 한 장이다. */
+function sheetsData(data: Data): SheetData[] | null {
+  const first = {
+    id: crypto.randomUUID(),
+    name: sheetTitle(1),
+    objects: data.objects,
+    scenes: data.scenes,
   }
-  if (!isData(data) || data.format !== FORMAT || data.version !== VERSION) {
-    return null
-  }
-  const { project, objects } = data
-  if (!isProject(project) || !Array.isArray(objects)) return null
-  if (objects.length > MAX_OBJECTS) return null
-  if (!objects.every(isValid)) return null
+  const sheets =
+    data.version === 1
+      ? [first]
+      : data.version === VERSION
+        ? data.sheets
+        : null
+  if (!Array.isArray(sheets) || !sheets.every(isSheetData)) return null
+  return sheets.length && sheets.length <= MAX_SHEETS ? sheets : null
+}
+
+/** 객체 검사를 마친 시트 하나를 읽는다. 형식에 맞지 않으면 null이다. */
+function readSheet(
+  data: SheetData,
+  index: number,
+  used: Set<unknown>,
+): Sheet | null {
+  const { objects } = data
   const scenes = readScenes(data.scenes)
   if (!scenes) return null
-  // 글자의 id가 다른 객체와 겹치면 글자 쪽에 새 id를 붙인다.
-  const used = new Set<unknown>(
-    objects.filter((o) => !isTextData(o)).map((o) => (o as PlanObject).id),
-  )
   const list: PlanObject[] = objects.map((o) => readObject(o, used))
   // 번호가 없는 마커가 다른 마커의 번호를 피하도록 모두 읽은 뒤에 다듬는다.
   list.forEach((o, i) => {
     list[i] = readSettings(o, list)
   })
-  if (new Set(list.map((o) => o.id)).size !== list.length) return null
   for (const [i, o] of list.entries()) {
     const raw = objects[i] as Data
     const next = { ...o }
@@ -676,13 +703,54 @@ export function parseDocument(text: string): DocumentSnapshot | null {
     }
     list[i] = next
   }
-  return { project: project as Project, objects: list, scenes }
+  const name =
+    data.name.trim().slice(0, MAX_SHEET_NAME) || sheetTitle(index + 1)
+  return { id: data.id, name, objects: list, scenes }
+}
+
+/** 파일 내용을 도면으로 읽는다. 형식에 맞지 않으면 null이다. */
+export function parseDocument(text: string): DocumentSnapshot | null {
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!isData(data) || data.format !== FORMAT) return null
+  const { project } = data
+  const raw = sheetsData(data)
+  if (!isProject(project) || !raw) return null
+  const all = raw.flatMap((sheet) => sheet.objects)
+  if (all.length > MAX_OBJECTS || !all.every(isValid)) return null
+  // 글자의 id가 다른 객체와 겹치면 글자 쪽에 새 id를 붙인다.
+  const used = new Set<unknown>(
+    all.filter((o) => !isTextData(o)).map((o) => (o as PlanObject).id),
+  )
+  const sheets: Sheet[] = []
+  for (const [index, entry] of raw.entries()) {
+    const sheet = readSheet(entry, index, used)
+    if (!sheet) return null
+    sheets.push(sheet)
+  }
+  // 시트와 객체의 id는 프로젝트 전체에서 겹치지 않는다.
+  const ids = sheets.flatMap((sheet) => sheet.objects.map((o) => o.id))
+  if (new Set(ids).size !== ids.length) return null
+  if (new Set(sheets.map((s) => s.id)).size !== sheets.length) return null
+  return { project: project as Project, sheets }
 }
 
 /** 파일 이름에 쓸 수 없는 글자를 바꾼다. */
-export const fileName = (projectName: string, extension: string) => {
-  const safe = projectName.replace(/[\\/:*?"<>|]/g, '_').trim()
-  return `${safe || DEFAULT_PROJECT_NAME}.${extension}`
+const safeName = (name: string) => name.replace(/[\\/:*?"<>|]/g, '_').trim()
+
+/** 시트 이름을 주면 "도면이름_시트이름"이 된다. */
+export const fileName = (
+  projectName: string,
+  extension: string,
+  sheetName?: string,
+) => {
+  const base = safeName(projectName) || DEFAULT_PROJECT_NAME
+  const suffix = sheetName ? `_${safeName(sheetName)}` : ''
+  return `${base}${suffix}.${extension}`
 }
 
 /** 만든 내용을 파일로 내려받는다. */

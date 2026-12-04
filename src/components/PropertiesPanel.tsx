@@ -96,7 +96,7 @@ import {
   type SceneStatus,
   statusOf,
 } from '../scenes'
-import { selectObjects, useEditorStore } from '../store'
+import { selectObjects, selectSheet, useEditorStore } from '../store'
 import { MAX_TEXT_LENGTH, TEXT_FONTS } from '../text'
 import { COLORS, EVIDENCE_COLOR, OUTLINE_WIDTH } from '../theme'
 import type {
@@ -130,7 +130,7 @@ const INPUT_CLASS =
   'h-(--input-height) min-w-0 flex-1 rounded-(--radius) border border-edge bg-input px-2 text-ink disabled:bg-panel disabled:text-muted'
 
 /** 시간대가 둘 이상인지. 그때 숨김은 표시 상태에서 고른다. */
-const useTimed = () => useEditorStore((s) => s.scenes.length > 1)
+const useTimed = () => useEditorStore((s) => selectSheet(s).scenes.length > 1)
 
 /** 속성 묶음. 묶음 사이는 선 하나로 나눈다. */
 function Section({ children }: { children: ReactNode }) {
@@ -1627,9 +1627,8 @@ const OWN_HIDDEN = ['marker', 'sight', 'footpath', 'route', 'dimension']
 
 /** 고른 객체의 지금 시간대 표시 상태와, 모든 시간대에 둘지 */
 function SceneFields() {
-  const scenes = useEditorStore((s) => s.scenes)
-  const active = useEditorStore((s) => activeScene(s.scenes, s.sceneId))
-  const stored = useEditorStore((s) => s.objects)
+  const { scenes, objects: stored } = useEditorStore(selectSheet)
+  const active = useEditorStore((s) => activeScene(scenes, s.sceneId))
   const view = useEditorStore(selectObjects)
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const editObject = useEditorStore((s) => s.editObject)

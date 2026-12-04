@@ -129,6 +129,15 @@ export interface Scene {
   name: string
 }
 
+/** 도면 한 장. 객체와 시간대를 따로 갖는다. */
+export interface Sheet {
+  id: string
+  name: string
+  objects: PlanObject[]
+  /** 시간대. 비어 있으면 시간대를 만들지 않은 시트다. */
+  scenes: Scene[]
+}
+
 /** 영역의 크기를 값으로 갖는 객체. width, height도 방향을 반영한다. */
 export interface BaseObject<T extends ObjectType = ObjectType>
   extends ObjectCore<T> {
@@ -408,9 +417,8 @@ export interface Project {
 /** 실행 취소 대상이 되는 문서 상태. 화면 확대·이동과 선택은 포함하지 않는다. */
 export interface DocumentSnapshot {
   project: Project
-  objects: PlanObject[]
-  /** 시간대. 비어 있으면 시간대를 만들지 않은 도면이다. */
-  scenes: Scene[]
+  /** 도면들. 늘 한 장 이상이다. */
+  sheets: Sheet[]
 }
 
 /** 화면 변환. x, y는 도면 원점의 화면 좌표. */

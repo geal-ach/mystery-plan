@@ -8,8 +8,9 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { downloadDocument, parseDocument } from '../files'
+import { settle } from '../focus'
 import { ExportDialog } from './ExportDialog'
-import { useEditorStore } from '../store'
+import { selectSheet, useEditorStore } from '../store'
 import { Button } from './Button'
 
 const OPEN_ERROR = '열 수 없는 파일입니다. 지금 도면은 그대로 둡니다.'
@@ -32,7 +33,7 @@ function ProjectName() {
     <input
       aria-label="도면 이름"
       maxLength={100}
-      className="h-(--input-height) w-56 min-w-0 rounded-(--radius) border border-transparent bg-transparent px-2 text-ink hover:border-edge focus:border-edge focus:bg-input"
+      className="h-(--input-height) w-56 max-w-full min-w-0 rounded-(--radius) border border-transparent bg-transparent px-2 text-ink hover:border-edge focus:border-edge focus:bg-input"
       value={draft ?? name}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {
@@ -48,6 +49,37 @@ function ProjectName() {
         e.currentTarget.blur()
       }}
     />
+  )
+}
+
+/** 지금 보는 시트를 고른다. */
+function SheetSelect() {
+  const sheets = useEditorStore((s) => s.sheets)
+  const current = useEditorStore((s) => selectSheet(s).id)
+  const interacting = useEditorStore((s) => s.interacting)
+  const showSheet = useEditorStore((s) => s.showSheet)
+
+  return (
+    <select
+      aria-label="현재 시트"
+      className="h-(--input-height) w-40 shrink-0 truncate rounded-(--radius) border border-edge bg-input px-2 text-ink disabled:text-muted"
+      value={current}
+      disabled={interacting}
+      onChange={(e) => {
+        const { value } = e.target
+        // 입력 중이던 값은 지금 시트에 먼저 넣는다. 이 칸의 포커스도 풀어
+        // 방향키와 단축키가 여기에 걸리지 않게 한다.
+        settle()
+        e.target.blur()
+        showSheet(value)
+      }}
+    >
+      {sheets.map(({ id, name }) => (
+        <option key={id} value={id}>
+          {name}
+        </option>
+      ))}
+    </select>
   )
 }
 
@@ -110,9 +142,11 @@ export function TopBar() {
       <h1 className="whitespace-nowrap font-bold tracking-wide">
         MYSTERY PLAN
       </h1>
-      <div className="border-l border-edge pl-2">
+      {/* 창이 좁으면 단추가 잘리지 않게 이름 칸부터 줄인다. */}
+      <div className="min-w-24 border-l border-edge pl-2">
         <ProjectName />
       </div>
+      <SheetSelect />
       <div className="ml-auto flex items-center gap-2">
         <div className="flex gap-1">
           <Button

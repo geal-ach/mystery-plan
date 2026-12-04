@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
+import { settle } from '../focus'
 import {
   activeScene,
   MAX_SCENE_NAME,
@@ -8,52 +9,14 @@ import {
   onlyIn,
   sceneList,
 } from '../scenes'
-import { useEditorStore } from '../store'
+import { selectSheet, useEditorStore } from '../store'
 import type { Scene } from '../types'
 import { Button } from './Button'
-
-/** 입력 중이던 값을 먼저 확정해, 바꾼 시간대에 들어가지 않게 한다. */
-const settle = () => {
-  if (document.activeElement instanceof HTMLElement) {
-    document.activeElement.blur()
-  }
-}
-
-/** 탭 자리의 이름 칸. Enter나 칸을 벗어나면 확정하고 Esc는 취소한다. */
-function NameInput({
-  name,
-  onDone,
-}: {
-  name: string
-  onDone: (name: string | null) => void
-}) {
-  const [draft, setDraft] = useState(name)
-  const cancelled = useRef(false)
-
-  return (
-    <input
-      aria-label="시간대 이름"
-      autoFocus
-      maxLength={MAX_SCENE_NAME}
-      className="h-7 w-32 shrink-0 rounded-(--radius) border border-edge bg-input px-2 text-ink"
-      value={draft}
-      onFocus={(e) => e.target.select()}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => onDone(cancelled.current ? null : draft)}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return
-        if (e.key !== 'Enter' && e.key !== 'Escape') return
-        e.preventDefault()
-        cancelled.current = e.key === 'Escape'
-        e.currentTarget.blur()
-      }}
-    />
-  )
-}
+import { NameInput } from './NameInput'
 
 /** 도면 위의 시간대 탭. 지금 시간대의 이름·순서를 바꾸고 지운다. */
 export function SceneBar() {
-  const scenes = useEditorStore((s) => s.scenes)
+  const scenes = useEditorStore((s) => selectSheet(s).scenes)
   const sceneId = useEditorStore((s) => s.sceneId)
   const interacting = useEditorStore((s) => s.interacting)
   const showScene = useEditorStore((s) => s.showScene)
@@ -75,7 +38,10 @@ export function SceneBar() {
 
   const remove = () => {
     settle()
-    const count = onlyIn(useEditorStore.getState().objects, current.id)
+    const count = onlyIn(
+      selectSheet(useEditorStore.getState()).objects,
+      current.id,
+    )
     // 지운 시간대에만 있던 객체가 옮겨 가는 것은 미리 알린다.
     if (
       count &&
@@ -123,7 +89,10 @@ export function SceneBar() {
           renaming === scene.id ? (
             <NameInput
               key={scene.id}
+              label="시간대 이름"
               name={scene.name}
+              maxLength={MAX_SCENE_NAME}
+              className="w-32 shrink-0"
               onDone={(name) => {
                 setRenaming(null)
                 if (name !== null) renameScene(scene.id, name)

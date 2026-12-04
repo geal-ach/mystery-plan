@@ -134,6 +134,8 @@ export async function downloadImage(
   project: Project,
   objects: PlanObject[],
   options: ExportOptions,
+  /** 파일 이름에 붙일 시트 이름 */
+  sheetName?: string,
 ): Promise<string | null> {
   const drawsGrid = options.grid && !options.transparent
   if (drawsGrid && !(gridLineCount(project) <= MAX_GRID_LINES)) {
@@ -163,6 +165,6 @@ export async function downloadImage(
     image.toBlob(resolve, 'image/png'),
   )
   if (!blob) return '그림을 만들지 못했습니다.'
-  downloadFile(blob, fileName(project.name, 'png'))
+  downloadFile(blob, fileName(project.name, 'png', sheetName))
   return null
 }

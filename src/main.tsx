@@ -10,7 +10,9 @@ import { useEditorStore } from './store'
 
 // 마지막 작업을 되살리고, 그 뒤로는 도면이 바뀔 때마다 보관한다.
 const saved = loadAutosave()
-if (saved.status === 'ok') useEditorStore.setState(saved.doc)
+if (saved.status === 'ok') {
+  useEditorStore.setState({ ...saved.doc, sheetId: saved.doc.sheets[0].id })
+}
 
 // 백업하지 못한 보관 내용은 덮어쓰지 않도록 이번에는 자동 보관을 멈춘다.
 const keeping = saved.status !== 'broken' || saved.backupKey !== null
@@ -26,11 +28,7 @@ if (saved.status === 'broken') {
 let warned = false
 useEditorStore.subscribe((state, previous) => {
   if (!keeping) return
-  if (
-    state.project === previous.project &&
-    state.objects === previous.objects &&
-    state.scenes === previous.scenes
-  ) {
+  if (state.project === previous.project && state.sheets === previous.sheets) {
     return
   }
   if (writeAutosave(state) || warned) return

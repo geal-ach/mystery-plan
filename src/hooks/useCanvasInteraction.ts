@@ -91,7 +91,7 @@ import {
   SNAP_ANGLE,
   turnsFreely,
 } from '../markers'
-import { selectObjects, useEditorStore } from '../store'
+import { selectObjects, selectSheet, useEditorStore } from '../store'
 import { TEXT_BOX_MIN, turnSize } from '../text'
 import type {
   DimensionMode,
@@ -341,7 +341,7 @@ function placedAt(screen: Point, id?: string): PlanObject | null {
       step: stepFor(snapMode, project.gridSize, libraryItemId),
       canvas: project.canvas,
       number: nextMarkerNumber(
-        state.objects,
+        selectSheet(state).objects,
         state.tool === 'evidence' ? 'evidence' : 'body',
       ),
     },
@@ -1463,11 +1463,13 @@ export function useCanvasInteraction(
     }
   }, [dragCursor])
 
-  // 도구를 바꾸면 그리던 것을 버린다.
+  // 도구나 시트를 바꾸면 그리던 것을 버린다.
   useEffect(
     () =>
       useEditorStore.subscribe((state, previous) => {
-        if (state.tool === previous.tool) return
+        const same =
+          state.tool === previous.tool && state.sheetId === previous.sheetId
+        if (same) return
         pressRef.current = null
         setGesture(null)
         setPath([])

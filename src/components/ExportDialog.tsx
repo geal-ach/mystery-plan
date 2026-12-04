@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadImage, type ExportOptions } from '../exportImage'
 import type { Box } from '../geometry'
-import { selectObjects, useEditorStore } from '../store'
+import { selectObjects, selectSheet, useEditorStore } from '../store'
 import { Button } from './Button'
 import { RegionPicker } from './RegionPicker'
 
@@ -28,13 +28,19 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 
   const download = async () => {
     const state = useEditorStore.getState()
-    const error = await downloadImage(state.project, selectObjects(state), {
-      transparent,
-      grid,
-      scale,
-      region: region ?? undefined,
-      descriptions,
-    })
+    const error = await downloadImage(
+      state.project,
+      selectObjects(state),
+      {
+        transparent,
+        grid,
+        scale,
+        region: region ?? undefined,
+        descriptions,
+      },
+      // 시트가 여러 장이면 파일 이름으로 어느 시트인지 가른다.
+      state.sheets.length > 1 ? selectSheet(state).name : undefined,
+    )
     if (error) window.alert(error)
     onClose()
   }

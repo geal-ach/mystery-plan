@@ -37,6 +37,17 @@ import {
   setEverywhere,
   setStatus,
 } from './scenes'
+import {
+  copySheet,
+  countObjects,
+  createSheet,
+  MAX_SHEETS,
+  moveSheet,
+  renameSheet,
+  sheetAfter,
+  sheetName,
+  unusedSheetName,
+} from './sheets'
 import { resizeWalkway } from './walkway'
 import { numberCopies } from './markers'
 import { SIGHT_TURN } from './sight'
@@ -45,6 +56,7 @@ import type {
   PlacementDirection,
   PlanObject,
   Point,
+  Sheet,
   Size,
   SnapMode,
   Tool,
@@ -58,6 +70,14 @@ export interface ColorPreview {
   id: string
   slot: ColorSlot
   paint: Paint
+}
+
+/** 시트를 떠날 때 적어 두는 보던 시간대와 화면 위치 */
+interface SheetPlace {
+  sceneId: string | null
+  scale: number
+  /** 화면 가운데에 있던 도면 좌표. 창 크기가 달라져도 같은 곳을 본다. */
+  center: Point
 }
 
 const HISTORY_LIMIT = 100
@@ -109,8 +129,23 @@ interface EditorState extends DocumentSnapshot {
   clipboard: PlanObject[]
   /** 속성 단을 펼칠 때 물건이 가려져 도면을 왼쪽으로 민 만큼 */
   panelShift: number
-  /** 지금 보는 시간대. 문서가 아니라서 저장도 실행 취소도 하지 않는다. */
+  /** 지금 보는 시트. 문서가 아니라서 저장도 실행 취소도 하지 않는다. */
+  sheetId: string
+  /** 지금 시트에서 보는 시간대. 저장도 실행 취소도 하지 않는다. */
   sceneId: string | null
+  /** 다른 시트에서 보던 시간대와 화면 위치 */
+  sheetPlaces: Record<string, SheetPlace>
+
+  /** 다른 시트로 간다. 선택은 풀린다. */
+  showSheet: (id: string) => void
+  /** 빈 시트를 끝에 더하고 그리로 간다. */
+  addSheet: () => void
+  /** 시트를 바로 뒤에 복제하고 그리로 간다. */
+  duplicateSheet: (id: string) => void
+  renameSheet: (id: string, name: string) => void
+  moveSheet: (id: string, by: -1 | 1) => void
+  /** 마지막 한 장은 지우지 않는다. */
+  removeSheet: (id: string) => void
 
   /** 시간대를 바꾼다. 그 시간대에 없는 객체는 선택을 푼다. */
   showScene: (id: string) => void
@@ -125,7 +160,7 @@ interface EditorState extends DocumentSnapshot {
   setSelectedEverywhere: (everywhere: boolean) => void
 
   /**
-   * 문서(project, objects)를 바꾸는 유일한 통로.
+   * 문서(project, sheets)를 바꾸는 유일한 통로.
    * 변경 직전 상태를 past에 쌓고 future를 비운다.
    * recipe는 기존 값을 직접 수정하지 않고 새 값을 돌려줘야 한다.
    */
@@ -191,7 +226,7 @@ interface EditorState extends DocumentSnapshot {
   renameProject: (name: string) => void
   /** 파일에서 읽은 도면으로 바꾼다. 실행 취소하면 이전 도면으로 돌아간다. */
   openDocument: (doc: DocumentSnapshot) => void
-  /** 빈 도면으로 시작한다. 이름과 이력도 처음 상태가 된다. */
+  /** 빈 시트 한 장으로 시작한다. 이름과 이력도 처음 상태가 된다. */
   newDocument: () => void
 }
 
@@ -211,23 +246,94 @@ const CLEARED = {
   sceneId: null,
 } as const
 
-type SceneChoice = Pick<EditorState, 'objects' | 'scenes' | 'sceneId'>
+const newSheets = () => {
+  const sheet = createSheet(sheetName(1))
+  return { sheets: [sheet], sheetId: sheet.id }
+}
 
-/** 지금 시간대에 있는 객체. 화면과 편집은 이 목록을 다룬다. */
-export const selectObjects = ({ objects, scenes, sceneId }: SceneChoice) =>
-  sceneView(objects, activeScene(scenes, sceneId))
+type SheetChoice = Pick<EditorState, 'sheets' | 'sheetId'>
+type SceneChoice = SheetChoice & Pick<EditorState, 'sceneId'>
 
-/** 지금 시간대에 있는 것만 남긴 선택 */
+/** 지금 보는 시트 */
+export const selectSheet = ({ sheets, sheetId }: SheetChoice) =>
+  sheets.find((sheet) => sheet.id === sheetId) ?? sheets[0]
+
+/** 지금 시트·시간대에 있는 객체. 화면과 편집은 이 목록을 다룬다. */
+export const selectObjects = (state: SceneChoice) => {
+  const { objects, scenes } = selectSheet(state)
+  return sceneView(objects, activeScene(scenes, state.sceneId))
+}
+
+/** 지금 보는 곳에 있는 것만 남긴 선택 */
 const keepSelected = (ids: string[], state: SceneChoice) => {
   const present = new Set(selectObjects(state).map((o) => o.id))
   return ids.filter((id) => present.has(id))
 }
 
-/** 객체를 count개 더할 수 있는지. 상한을 넘으면 알리고 false다. */
-const hasRoom = (objects: PlanObject[], count: number) => {
-  if (objects.length + count <= MAX_OBJECTS) return true
+/** 지금 시트에서 보는 시간대와 화면 위치 */
+const placeOf = ({ sceneId, view, viewport }: EditorState): SheetPlace => ({
+  sceneId,
+  scale: view.scale,
+  center: {
+    x: (viewport.width / 2 - view.x) / view.scale,
+    y: (viewport.height / 2 - view.y) / view.scale,
+  },
+})
+
+/**
+ * 지금 시트의 보던 곳을 적어 두고 id 시트로 간다. 가 본 적 있는 시트는 보던
+ * 시간대와 위치로, 처음 가는 시트는 도면에 맞춰 보여 준다.
+ */
+const turnTo = (state: EditorState, id: string) => {
+  const sheetPlaces = {
+    ...state.sheetPlaces,
+    [state.sheetId]: placeOf(state),
+  }
+  const place = sheetPlaces[id]
+  const { viewport, project } = state
+  return {
+    sheetId: id,
+    sheetPlaces,
+    sceneId: place?.sceneId ?? null,
+    view: place
+      ? {
+          scale: place.scale,
+          x: viewport.width / 2 - place.center.x * place.scale,
+          y: viewport.height / 2 - place.center.y * place.scale,
+        }
+      : fitView(project.canvas, viewport),
+    panelShift: 0,
+    selectedIds: [] as string[],
+    lastPlacedId: null,
+  }
+}
+
+/**
+ * 실행 취소·다시 실행으로 문서가 doc이 될 때의 화면. 보던 시트가 남아 있으면
+ * 옮기지 않고, 없어졌으면 그 앞 시트로 간다.
+ */
+const stayAt = (state: EditorState, doc: DocumentSnapshot) =>
+  doc.sheets.some((sheet) => sheet.id === state.sheetId)
+    ? {
+        // 되돌린 상태의 지금 시간대에 없는 객체는 선택을 푼다.
+        selectedIds: keepSelected(state.selectedIds, { ...state, ...doc }),
+      }
+    : turnTo(state, sheetAfter(state.sheets, doc.sheets, state.sheetId))
+
+/** 객체를 count개 더할 수 있는지. 모든 시트를 합친 상한을 넘으면 false다. */
+const hasRoom = (sheets: Sheet[], count: number) => {
+  if (countObjects(sheets) + count <= MAX_OBJECTS) return true
   window.alert(`물건은 ${MAX_OBJECTS}개까지 놓을 수 있습니다.`)
   return false
+}
+
+/** 지금 시트를 바꿔 문서에 넣는다. */
+const commitSheet = (patch: Partial<Sheet>) => {
+  const state = useEditorStore.getState()
+  const { id } = selectSheet(state)
+  state.commit(({ sheets }) => ({
+    sheets: sheets.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+  }))
 }
 
 /** 지금 시간대의 객체 목록을 고쳐 문서에 넣는다. */
@@ -235,16 +341,17 @@ const commitView = (
   change: (view: PlanObject[]) => PlanObject[],
   replay?: Replay,
 ) => {
-  const { scenes, sceneId, commit } = useEditorStore.getState()
-  const active = activeScene(scenes, sceneId)
-  commit(({ objects }) => ({
+  const state = useEditorStore.getState()
+  const { objects, scenes } = selectSheet(state)
+  const active = activeScene(scenes, state.sceneId)
+  commitSheet({
     objects: applyView(
       objects,
       active,
       change(sceneView(objects, active)),
       replay,
     ),
-  }))
+  })
 }
 
 /** 문서를 바꾼 뒤 지금 시간대에 없는 객체의 선택을 푼다. */
@@ -255,9 +362,9 @@ const dropAbsent = () =>
 
 export const useEditorStore = create<EditorState>()((set, get) => ({
   project: newProject(),
-  objects: [],
-  scenes: [],
+  ...newSheets(),
   sceneId: null,
+  sheetPlaces: {},
   tool: 'select',
   libraryItemId: null,
   libraryCategory: null,
@@ -281,11 +388,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
   commit: (recipe) =>
     set((state) => {
-      const current = {
-        project: state.project,
-        objects: state.objects,
-        scenes: state.scenes,
-      }
+      const current = { project: state.project, sheets: state.sheets }
       return {
         ...recipe(current),
         history: {
@@ -296,7 +399,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     }),
 
   addObject: (object) => {
-    if (!hasRoom(get().objects, 1)) return false
+    if (!hasRoom(get().sheets, 1)) return false
     commitView((view) => [...view, object])
     return true
   },
@@ -376,11 +479,12 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
 
   duplicateSelected: () => {
-    const { objects, selectedIds, project, setTool } = get()
+    const { sheets, selectedIds, project, setTool } = get()
+    const { objects } = selectSheet(get())
     const targets = selectObjects(get()).filter((object) =>
       selectedIds.includes(object.id),
     )
-    if (!targets.length || !hasRoom(objects, targets.length)) return
+    if (!targets.length || !hasRoom(sheets, targets.length)) return
     const offset = { x: project.gridSize, y: project.gridSize }
     const copies = numberCopies(
       cloneObjects(targets, offset, project.canvas),
@@ -400,8 +504,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
 
   paste: (at) => {
-    const { clipboard, objects, project, snapMode, setTool } = get()
-    if (!clipboard.length || !hasRoom(objects, clipboard.length)) return
+    const { clipboard, sheets, project, snapMode, setTool } = get()
+    if (!clipboard.length || !hasRoom(sheets, clipboard.length)) return
+    const { objects } = selectSheet(get())
     const { canvas, gridSize } = project
     const copies = numberCopies(
       pasteObjects(
@@ -465,15 +570,10 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set((state) => {
       const previous = state.history.past.at(-1)
       if (!previous || state.interacting) return {}
-      const current = {
-        project: state.project,
-        objects: state.objects,
-        scenes: state.scenes,
-      }
+      const current = { project: state.project, sheets: state.sheets }
       return {
         ...previous,
-        // 되돌린 상태의 지금 시간대에 없는 객체는 선택을 푼다.
-        selectedIds: keepSelected(state.selectedIds, { ...state, ...previous }),
+        ...stayAt(state, previous),
         history: {
           past: state.history.past.slice(0, -1),
           future: [current, ...state.history.future],
@@ -485,14 +585,10 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set((state) => {
       const [next, ...rest] = state.history.future
       if (!next || state.interacting) return {}
-      const current = {
-        project: state.project,
-        objects: state.objects,
-        scenes: state.scenes,
-      }
+      const current = { project: state.project, sheets: state.sheets }
       return {
         ...next,
-        selectedIds: keepSelected(state.selectedIds, { ...state, ...next }),
+        ...stayAt(state, next),
         history: {
           past: [...state.history.past, current],
           future: rest,
@@ -500,65 +596,122 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       }
     }),
 
+  showSheet: (id) => {
+    const { sheets, sheetId, interacting } = get()
+    if (interacting || id === sheetId) return
+    if (!sheets.some((sheet) => sheet.id === id)) return
+    set(turnTo(get(), id))
+  },
+
+  addSheet: () => {
+    const { sheets, commit } = get()
+    if (sheets.length >= MAX_SHEETS) return
+    const sheet = createSheet(unusedSheetName(sheets))
+    commit(() => ({ sheets: [...sheets, sheet] }))
+    set(turnTo(get(), sheet.id))
+  },
+
+  duplicateSheet: (id) => {
+    const { sheets, commit } = get()
+    const source = sheets.find((sheet) => sheet.id === id)
+    if (!source || sheets.length >= MAX_SHEETS) return
+    if (!hasRoom(sheets, source.objects.length)) return
+    const { copy, sceneIds } = copySheet(source)
+    // 복제본은 원본에서 보던 시간대와 위치로 연다.
+    const place =
+      id === get().sheetId ? placeOf(get()) : get().sheetPlaces[id]
+    if (place) {
+      const sceneId = sceneIds.get(place.sceneId ?? '') ?? null
+      set(({ sheetPlaces }) => ({
+        sheetPlaces: { ...sheetPlaces, [copy.id]: { ...place, sceneId } },
+      }))
+    }
+    const at = sheets.indexOf(source) + 1
+    commit(() => ({ sheets: sheets.toSpliced(at, 0, copy) }))
+    set(turnTo(get(), copy.id))
+  },
+
+  renameSheet: (id, name) => {
+    const sheets = renameSheet(get().sheets, id, name)
+    if (sheets) get().commit(() => ({ sheets }))
+  },
+
+  moveSheet: (id, by) => {
+    const sheets = moveSheet(get().sheets, id, by)
+    if (sheets) get().commit(() => ({ sheets }))
+  },
+
+  removeSheet: (id) => {
+    const { sheets, sheetId, commit } = get()
+    const rest = sheets.filter((sheet) => sheet.id !== id)
+    if (!rest.length || rest.length === sheets.length) return
+    // 지우기 전에 옮겨야 지운 시트의 보던 곳도 남아, 되살렸을 때 쓴다.
+    if (id === sheetId) set(turnTo(get(), sheetAfter(sheets, rest, id)))
+    commit(() => ({ sheets: rest }))
+  },
+
   setInteracting: (interacting) => set({ interacting }),
 
   showScene: (sceneId) => {
-    const { scenes, interacting } = get()
-    if (interacting || sceneId === activeScene(scenes, get().sceneId)) return
+    const { scenes } = selectSheet(get())
+    if (get().interacting) return
+    if (sceneId === activeScene(scenes, get().sceneId)) return
     set({ sceneId, lastPlacedId: null })
     dropAbsent()
   },
 
   addScene: () => {
-    const { scenes, objects, sceneId, commit } = get()
+    const { scenes, objects } = selectSheet(get())
     const { id, ...next } = addScene(
       { scenes, objects },
-      activeScene(scenes, sceneId),
+      activeScene(scenes, get().sceneId),
     )
-    commit(() => next)
+    commitSheet(next)
     set({ sceneId: id, lastPlacedId: null })
     dropAbsent()
   },
 
   renameScene: (id, name) => {
-    const scenes = renameScene(get().scenes, id, name)
-    if (scenes) get().commit(() => ({ scenes }))
+    const scenes = renameScene(selectSheet(get()).scenes, id, name)
+    if (scenes) commitSheet({ scenes })
   },
 
   moveScene: (id, by) => {
-    const { scenes, sceneId } = get()
+    const { scenes } = selectSheet(get())
     const next = moveScene(scenes, id, by)
     if (!next) return
     // 첫 시간대를 보던 중이어도 순서만 바뀌고 보는 시간대는 그대로다.
-    set({ sceneId: activeScene(scenes, sceneId) })
-    get().commit(() => ({ scenes: next }))
+    set({ sceneId: activeScene(scenes, get().sceneId) })
+    commitSheet({ scenes: next })
   },
 
   removeScene: (id) => {
-    const { scenes, objects, sceneId, commit } = get()
+    const { scenes, objects } = selectSheet(get())
     const next = removeScene({ scenes, objects }, id)
     if (!next) return
-    const active = activeScene(scenes, sceneId)
+    const active = activeScene(scenes, get().sceneId)
     set({
       sceneId: active === id ? neighborOf(scenes, id).id : active,
       lastPlacedId: null,
     })
-    commit(() => next)
+    commitSheet(next)
     dropAbsent()
   },
 
   setSelectedStatus: (status) => {
-    const { objects, scenes, sceneId, selectedIds, commit } = get()
+    const { objects, scenes } = selectSheet(get())
+    const { sceneId, selectedIds } = get()
     const active = activeScene(scenes, sceneId)
     if (active === null) return
     const next = setStatus(objects, selectedIds, active, status)
     if (!next) return
-    commit(() => ({ objects: next }))
+    commitSheet({ objects: next })
     dropAbsent()
   },
 
   setSelectedEverywhere: (everywhere) => {
-    const { objects, scenes, sceneId, selectedIds, commit } = get()
+    const { objects, scenes } = selectSheet(get())
+    const { sceneId, selectedIds } = get()
     const active = activeScene(scenes, sceneId)
     if (active === null) return
     const next = setEverywhere(
@@ -568,7 +721,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       active,
       everywhere,
     )
-    if (next) commit(() => ({ objects: next }))
+    if (next) commitSheet({ objects: next })
   },
 
   // 다른 도구나 물건으로 바꾸면 배치 방향과 반전은 처음 값으로 돌아간다.
@@ -702,8 +855,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
 
   openDocument: (doc) => {
+    const sheetId = doc.sheets[0].id
+    // 실행 취소로 돌아올 수 있게 지금 보던 곳을 적어 둔다.
+    const { sheetPlaces } = turnTo(get(), sheetId)
     get().commit(() => doc)
-    set({ ...CLEARED, ...NEW_PLACEMENT })
+    set({ ...CLEARED, ...NEW_PLACEMENT, sheetId, sheetPlaces })
     get().fitToView()
   },
 
@@ -712,8 +868,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       ...CLEARED,
       ...NEW_PLACEMENT,
       project: newProject(),
-      objects: [],
-      scenes: [],
+      ...newSheets(),
+      sheetPlaces: {},
       history: { past: [], future: [] },
     })
     get().fitToView()
