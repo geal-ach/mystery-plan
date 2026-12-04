@@ -32,6 +32,7 @@ import type {
   WallObject,
 } from '../types'
 import { findObject, linkOf, partnerOf } from '../links'
+import { useLazyHitGraph } from '../hooks/useLazyHitGraph'
 import { LinkBadge } from './LinkBadge'
 import { ObjectShape, PathGuide } from './ObjectShape'
 
@@ -362,8 +363,9 @@ export function ObjectsLayer({
 
   // Konva는 클릭 판정용 그림(히트 그래프)을 다음 프레임에 다시 그린다.
   // 물건을 놓고 곧바로 누르면 아직 옛 그림이라 눌러도 잡히지 않으므로,
-  // 객체가 바뀌는 즉시 히트 그래프를 먼저 갱신한다.
+  // 객체가 바뀌는 즉시 낡은 그림으로 표시해 읽기 전에 다시 그리게 한다.
   const layerRef = useRef<Konva.Layer>(null)
+  useLazyHitGraph(layerRef)
   useLayoutEffect(() => {
     layerRef.current?.drawHit()
   }, [

@@ -86,6 +86,8 @@ export function CanvasArea() {
         scaleY={view.scale}
         onPointerDown={handlePointerDown}
         onPointerMove={trackTarget}
+        // 끄는 동안에는 마우스 아래 도형을 찾지 않으므로 놓을 때 다시 맞춘다.
+        onPointerUp={trackTarget}
         onWheel={handleWheel}
       >
         <GridLayer />
