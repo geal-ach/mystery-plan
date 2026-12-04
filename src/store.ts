@@ -6,6 +6,7 @@ import {
   alignObjects,
   boundsOf,
   cloneObjects,
+  reach,
   distributeObjects,
   isResizable,
   flipObject,
@@ -48,11 +49,13 @@ import {
   sheetName,
   unusedSheetName,
 } from './sheets'
+import { findObject, linkOf, partnerOf, pruneLinks } from './links'
 import { resizeWalkway } from './walkway'
 import { numberCopies } from './markers'
 import { SIGHT_TURN } from './sight'
 import type {
   DocumentSnapshot,
+  LinkKind,
   PlacementDirection,
   PlanObject,
   Point,
@@ -64,7 +67,7 @@ import type {
 } from './types'
 import type { ColorSlot, Paint } from './colors'
 import { DEFAULT_PROJECT_NAME, MAX_OBJECTS } from './files'
-import { fitView, zoomAt } from './view'
+import { fitView, focusView, zoomAt } from './view'
 
 export interface ColorPreview {
   id: string
@@ -147,6 +150,13 @@ interface EditorState extends DocumentSnapshot {
   /** 마지막 한 장은 지우지 않는다. */
   removeSheet: (id: string) => void
 
+  /** 서로 다른 시트의, 아직 연결이 없는 두 물건을 잇는다. */
+  linkObjects: (a: string, b: string, kind: LinkKind) => void
+  /** id인 물건의 연결을 푼다. */
+  unlinkObject: (id: string) => void
+  /** id인 물건의 상대가 있는 시트로 가서 상대를 고르고 보이게 한다. */
+  followLink: (id: string) => void
+
   /** 시간대를 바꾼다. 그 시간대에 없는 객체는 선택을 푼다. */
   showScene: (id: string) => void
   /** 지금 시간대를 옮겨 담은 새 시간대를 더하고 그리로 간다. */
@@ -160,7 +170,8 @@ interface EditorState extends DocumentSnapshot {
   setSelectedEverywhere: (everywhere: boolean) => void
 
   /**
-   * 문서(project, sheets)를 바꾸는 유일한 통로.
+   * 문서(project, sheets, links)를 바꾸는 유일한 통로. 대상이 없어진 연결은
+   * 여기서 함께 정리한다.
    * 변경 직전 상태를 past에 쌓고 future를 비운다.
    * recipe는 기존 값을 직접 수정하지 않고 새 값을 돌려줘야 한다.
    */
@@ -250,6 +261,13 @@ const newSheets = () => {
   const sheet = createSheet(sheetName(1))
   return { sheets: [sheet], sheetId: sheet.id }
 }
+
+/** 이력에 남기는 문서 */
+const snapshot = ({ project, sheets, links }: EditorState) => ({
+  project,
+  sheets,
+  links,
+})
 
 type SheetChoice = Pick<EditorState, 'sheets' | 'sheetId'>
 type SceneChoice = SheetChoice & Pick<EditorState, 'sceneId'>
@@ -363,6 +381,7 @@ const dropAbsent = () =>
 export const useEditorStore = create<EditorState>()((set, get) => ({
   project: newProject(),
   ...newSheets(),
+  links: [],
   sceneId: null,
   sheetPlaces: {},
   tool: 'select',
@@ -388,9 +407,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
   commit: (recipe) =>
     set((state) => {
-      const current = { project: state.project, sheets: state.sheets }
+      const current = snapshot(state)
+      const next = { ...current, ...recipe(current) }
       return {
-        ...recipe(current),
+        ...next,
+        links: pruneLinks(next.links, next.sheets),
         history: {
           past: [...state.history.past, current].slice(-HISTORY_LIMIT),
           future: [],
@@ -570,7 +591,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set((state) => {
       const previous = state.history.past.at(-1)
       if (!previous || state.interacting) return {}
-      const current = { project: state.project, sheets: state.sheets }
+      const current = snapshot(state)
       return {
         ...previous,
         ...stayAt(state, previous),
@@ -585,7 +606,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set((state) => {
       const [next, ...rest] = state.history.future
       if (!next || state.interacting) return {}
-      const current = { project: state.project, sheets: state.sheets }
+      const current = snapshot(state)
       return {
         ...next,
         ...stayAt(state, next),
@@ -648,6 +669,49 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     // 지우기 전에 옮겨야 지운 시트의 보던 곳도 남아, 되살렸을 때 쓴다.
     if (id === sheetId) set(turnTo(get(), sheetAfter(sheets, rest, id)))
     commit(() => ({ sheets: rest }))
+  },
+
+  linkObjects: (a, b, kind) => {
+    const { sheets, links, commit } = get()
+    const from = findObject(sheets, a)
+    const to = findObject(sheets, b)
+    if (!from || !to || from.sheet === to.sheet) return
+    if (linkOf(links, a) || linkOf(links, b)) return
+    commit(() => ({
+      links: [...links, { id: crypto.randomUUID(), kind, a, b }],
+    }))
+  },
+
+  unlinkObject: (id) => {
+    const { links, commit } = get()
+    const link = linkOf(links, id)
+    if (link) commit(() => ({ links: links.filter((l) => l !== link) }))
+  },
+
+  followLink: (id) => {
+    const { sheets, links, interacting } = get()
+    const link = linkOf(links, id)
+    const found = link && findObject(sheets, partnerOf(link, id))
+    if (!found || interacting) return
+    const { sheet, object } = found
+    const turned = turnTo(get(), sheet.id)
+    // 보던 시간대에 상대가 없으면 상대가 있는 첫 시간대로 간다.
+    const { scenes } = sheet
+    let sceneId = activeScene(scenes, turned.sceneId)
+    if (sceneId !== null && !object.states?.[sceneId]) {
+      sceneId = scenes.find((s) => object.states?.[s.id])?.id ?? sceneId
+    }
+    const shown = sceneView(sheet.objects, sceneId).find(
+      (o) => o.id === object.id,
+    )
+    if (!shown) return
+    get().setTool('select')
+    set({
+      ...turned,
+      sceneId,
+      selectedIds: [shown.id],
+      view: focusView(turned.view.scale, reach(shown), get().viewport),
+    })
   },
 
   setInteracting: (interacting) => set({ interacting }),
@@ -869,6 +933,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       ...NEW_PLACEMENT,
       project: newProject(),
       ...newSheets(),
+      links: [],
       sheetPlaces: {},
       history: { past: [], future: [] },
     })

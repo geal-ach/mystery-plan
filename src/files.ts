@@ -18,6 +18,7 @@ import {
 } from './sight'
 import { DEFAULT_WALKWAY_WIDTH, WALKWAY_WIDTH_RANGE } from './walkway'
 import { LIBRARY } from './library'
+import { LINK_KINDS, pruneLinks } from './links'
 import { MAX_SHEET_NAME, MAX_SHEETS, sheetName as sheetTitle } from './sheets'
 import {
   commonOf,
@@ -75,6 +76,7 @@ import type {
   MarkerObject,
   PlanObject,
   Project,
+  Link,
   Scene,
   SceneState,
   Sheet,
@@ -114,13 +116,14 @@ const serializeSheet = ({ id, name, objects, scenes }: Sheet) => ({
   ),
 })
 
-export const serialize = ({ project, sheets }: DocumentSnapshot) =>
+export const serialize = ({ project, sheets, links }: DocumentSnapshot) =>
   JSON.stringify(
     {
       format: FORMAT,
       version: VERSION,
       project,
       sheets: sheets.map(serializeSheet),
+      ...(links.length && { links }),
     },
     round,
     2,
@@ -708,6 +711,13 @@ function readSheet(
   return { id: data.id, name, objects: list, scenes }
 }
 
+const isLink = (l: unknown): l is Link =>
+  isData(l) &&
+  typeof l.id === 'string' &&
+  typeof l.a === 'string' &&
+  typeof l.b === 'string' &&
+  LINK_KINDS.some(({ kind }) => kind === l.kind)
+
 /** 파일 내용을 도면으로 읽는다. 형식에 맞지 않으면 null이다. */
 export function parseDocument(text: string): DocumentSnapshot | null {
   let data: unknown
@@ -736,7 +746,14 @@ export function parseDocument(text: string): DocumentSnapshot | null {
   const ids = sheets.flatMap((sheet) => sheet.objects.map((o) => o.id))
   if (new Set(ids).size !== ids.length) return null
   if (new Set(sheets.map((s) => s.id)).size !== sheets.length) return null
-  return { project: project as Project, sheets }
+  const links = data.links ?? []
+  if (!Array.isArray(links) || !links.every(isLink)) return null
+  // 대상이 없는 연결은 버린다.
+  const kept = pruneLinks(
+    links.map(({ id, kind, a, b }) => ({ id, kind, a, b })),
+    sheets,
+  )
+  return { project: project as Project, sheets, links: kept }
 }
 
 /** 파일 이름에 쓸 수 없는 글자를 바꾼다. */

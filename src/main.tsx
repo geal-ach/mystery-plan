@@ -28,9 +28,11 @@ if (saved.status === 'broken') {
 let warned = false
 useEditorStore.subscribe((state, previous) => {
   if (!keeping) return
-  if (state.project === previous.project && state.sheets === previous.sheets) {
-    return
-  }
+  const same =
+    state.project === previous.project &&
+    state.sheets === previous.sheets &&
+    state.links === previous.links
+  if (same) return
   if (writeAutosave(state) || warned) return
   warned = true
   window.alert(

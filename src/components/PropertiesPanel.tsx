@@ -123,6 +123,7 @@ import type {
 } from '../types'
 import { Button } from './Button'
 import { ColorPicker } from './ColorPicker'
+import { LinkFields } from './LinkFields'
 import { MarkerList } from './MarkerList'
 import { Panel } from './Panel'
 
@@ -1762,6 +1763,7 @@ export function PropertiesPanel() {
           {count === 1 && <SceneFields />}
           {/* 다른 객체를 고르면 입력 칸을 새로 만든다. */}
           {selected && <ObjectFields key={selected.id} object={selected} />}
+          {selected && <LinkFields key={`link-${selected.id}`} id={selected.id} />}
           {count > 1 && (
             <>
               <span>{count}개 선택</span>

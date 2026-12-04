@@ -76,11 +76,13 @@ function render(
     layer.add(new Konva.Rect({ width, height, fill: COLORS.background }))
     if (grid) layer.add(...gridLines(project))
   }
-  // 화면의 객체 묶음만 그리는 순서대로 복사한다. 선택 상자·손잡이·안내선·
+  // 화면의 객체 묶음과 연결 표기만 그리는 순서대로 복사한다. 선택 상자·손잡이·안내선·
   // 미리보기는 여기에 속하지 않는다.
   for (const onScreen of Konva.stages) {
     if (onScreen === stage) continue
-    for (const node of onScreen.find<Konva.Group>('.plan-object')) {
+    for (const node of onScreen.find<Konva.Group>(
+      '.plan-object, .link-badge',
+    )) {
       if (node.hasName('export-hidden')) continue
       layer.add(node.clone({ x: 0, y: 0 }))
     }

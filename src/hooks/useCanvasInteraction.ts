@@ -657,6 +657,8 @@ export function useCanvasInteraction(
   })
   /** 마우스가 올라가 있는 객체. 표시에만 쓴다. */
   const [overObject, setOverObject] = useState<string | null>(null)
+  /** 마우스가 연결 표기 위에 있는지 */
+  const [overLink, setOverLink] = useState(false)
   /** 붙여 넣을 자리. 캔버스 위에 있는 마우스의 화면 좌표이고, 없으면 null */
   const mouseRef = useRef<Point | null>(null)
   /** 클릭이 될 수 있는 누름의 시작 위치 */
@@ -833,6 +835,12 @@ export function useCanvasInteraction(
 
     const { tool, view, select } = useEditorStore.getState()
     if (tool === 'select') {
+      // 연결 표기를 누르면 상대 물건으로 간다.
+      const badge = e.target.findAncestor('.link-badge', true)
+      if (badge) {
+        useEditorStore.getState().followLink(badge.attrs.linkFrom)
+        return
+      }
       const { selectedIds, toggleSelect } = useEditorStore.getState()
       const additive = shiftKey || e.evt.ctrlKey || e.evt.metaKey
       const handle: ResizeHandle | undefined = e.target.attrs.resizeHandle
@@ -1026,6 +1034,7 @@ export function useCanvasInteraction(
     )
     const node = e.target.findAncestor('.plan-object', true)
     setOverObject(node?.id() ?? null)
+    setOverLink(Boolean(e.target.findAncestor('.link-badge', true)))
   }
 
   const clearHover = () => {
@@ -1034,6 +1043,7 @@ export function useCanvasInteraction(
     setOverPoint(null)
     setOverEdge(null)
     setOverObject(null)
+    setOverLink(false)
     mouseRef.current = null
     setHover(null)
   }
@@ -1685,6 +1695,10 @@ export function useCanvasInteraction(
     gesture?.kind === 'offset'
   ) {
     cursor = 'cursor-move'
+  }
+
+  if (overLink && !gesture && !spaceDown && tool === 'select') {
+    cursor = 'cursor-pointer'
   }
 
   // 변의 가운데에 보이는 예비 점. 꼭짓점 위나 무언가 하는 중에는 없다.

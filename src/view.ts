@@ -1,3 +1,4 @@
+import type { Box } from './geometry'
 import type { Point, Size, View } from './types'
 
 export const MIN_SCALE = 0.1
@@ -15,6 +16,25 @@ export function zoomAt(view: View, anchor: Point, factor: number): View {
     scale,
     x: anchor.x - (anchor.x - view.x) * ratio,
     y: anchor.y - (anchor.y - view.y) * ratio,
+  }
+}
+
+/**
+ * box가 화면 가운데에 오는 변환. 배율은 scale을 두고, box가 다 들어오지 않을
+ * 때만 줄인다.
+ */
+export function focusView(scale: number, box: Box, viewport: Size): View {
+  const next = clampScale(
+    Math.min(
+      scale,
+      (viewport.width - FIT_PADDING * 2) / box.width,
+      (viewport.height - FIT_PADDING * 2) / box.height,
+    ),
+  )
+  return {
+    scale: next,
+    x: viewport.width / 2 - (box.x + box.width / 2) * next,
+    y: viewport.height / 2 - (box.y + box.height / 2) * next,
   }
 }
 

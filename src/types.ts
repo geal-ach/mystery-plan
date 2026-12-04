@@ -138,6 +138,17 @@ export interface Sheet {
   scenes: Scene[]
 }
 
+/** 계단, 엘리베이터, 출입구, 통로 */
+export type LinkKind = 'stairs' | 'elevator' | 'entrance' | 'passage'
+
+/** 두 물건의 연결. a, b는 객체 id다. */
+export interface Link {
+  id: string
+  kind: LinkKind
+  a: string
+  b: string
+}
+
 /** 영역의 크기를 값으로 갖는 객체. width, height도 방향을 반영한다. */
 export interface BaseObject<T extends ObjectType = ObjectType>
   extends ObjectCore<T> {
@@ -419,6 +430,8 @@ export interface DocumentSnapshot {
   project: Project
   /** 도면들. 늘 한 장 이상이다. */
   sheets: Sheet[]
+  /** 서로 다른 시트의 물건을 잇는 관계 */
+  links: Link[]
 }
 
 /** 화면 변환. x, y는 도면 원점의 화면 좌표. */

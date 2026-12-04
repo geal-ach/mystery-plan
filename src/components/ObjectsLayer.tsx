@@ -30,6 +30,8 @@ import type {
   WalkwayObject,
   WallObject,
 } from '../types'
+import { findObject, linkOf, partnerOf } from '../links'
+import { LinkBadge } from './LinkBadge'
 import { ObjectShape, PathGuide } from './ObjectShape'
 
 /** 선택 상자와 객체 사이의 화면 간격(px) */
@@ -341,6 +343,9 @@ export function ObjectsLayer({
     objects = objects.map((o) => (o.id === id ? withPaint(o, slot, paint) : o))
   }
   const selectedIds = useEditorStore((s) => s.selectedIds)
+  const sheets = useEditorStore((s) => s.sheets)
+  const links = useEditorStore((s) => s.links)
+  const canvas = useEditorStore((s) => s.project.canvas)
   const scale = useEditorStore((s) => s.view.scale)
   const selected = objects.filter(
     (object) => selectedIds.includes(object.id) && object.id !== editingId,
@@ -359,7 +364,17 @@ export function ObjectsLayer({
   const layerRef = useRef<Konva.Layer>(null)
   useLayoutEffect(() => {
     layerRef.current?.drawHit()
-  }, [stored, scale, selectedIds, tool, fontVersion, editingId, middleEdge])
+  }, [
+    stored,
+    sheets,
+    links,
+    scale,
+    selectedIds,
+    tool,
+    fontVersion,
+    editingId,
+    middleEdge,
+  ])
 
   const offsetOf = (id: string) =>
     movePreview?.ids.includes(id) ? movePreview.delta : NO_OFFSET
@@ -415,6 +430,22 @@ export function ObjectsLayer({
             />
           </Group>
         )
+      })}
+      {/* 연결 표기는 지금 시간대에 있는 물건에만 붙는다. */}
+      {objects.map((object) => {
+        const link = linkOf(links, object.id)
+        const partner =
+          link && findObject(sheets, partnerOf(link, object.id))
+        return partner ? (
+          <LinkBadge
+            key={object.id}
+            object={object}
+            sheetName={partner.sheet.name}
+            canvas={canvas}
+            offset={offsetOf(object.id)}
+            visible={object.id !== editingId}
+          />
+        ) : null
       })}
       {/* 고른 경로의 안내선. 객체 묶음 밖이라 그림 내보내기에는 없다. */}
       {selected.map((object) =>
