@@ -68,6 +68,12 @@ import {
   EVIDENCE_COLOR,
   OUTLINE_WIDTH,
 } from '../theme'
+import {
+  walkwayEnds,
+  walkwayLine,
+  walkwayOutline,
+  walkwayWidth,
+} from '../walkway'
 import { BLOOD_COLOR, BLOOD_PATTERNS, BLOOD_SIZE } from '../traceShapes'
 import type {
   BloodMarkerObject,
@@ -76,6 +82,7 @@ import type {
   EvidenceMarkerObject,
   FootpathObject,
   RouteObject,
+  WalkwayObject,
   DimensionObject,
   SightObject,
   FootprintMarkerObject,
@@ -993,6 +1000,58 @@ function FootpathShape({ path }: { path: FootpathObject }) {
   ))
 }
 
+/**
+ * 곡선 보행로: 채우기 색의 띠와 둘레의 세부선. 꺾임은 둥글고 끝은 각지거나
+ * 둥글다.
+ */
+function WalkwayShape({
+  walkway,
+  hitWidth,
+}: {
+  walkway: WalkwayObject
+  hitWidth: number
+}) {
+  const width = walkwayWidth(walkway)
+  return (
+    <>
+      <Line
+        name="walkway-band"
+        points={flatten(walkwayLine(walkway.points))}
+        stroke={faceColor(walkway, COLORS.fill)}
+        strokeWidth={width}
+        lineCap="butt"
+        lineJoin="round"
+        hitStrokeWidth={Math.max(width, hitWidth)}
+      />
+      {/* 둥근 끝은 끝마다 반원을 덧댄다. */}
+      {walkwayEnds(walkway).map(
+        ({ at, out, shape }, index) =>
+          shape === 'round' && (
+            <Wedge
+              key={index}
+              x={at.x}
+              y={at.y}
+              radius={width / 2}
+              angle={180}
+              rotation={(out * 180) / Math.PI - 90}
+              fill={faceColor(walkway, COLORS.fill)}
+            />
+          ),
+      )}
+      {walkwayOutline(walkway).map((edge, index) => (
+        <Line
+          key={index}
+          name="walkway-edge"
+          points={flatten(edge)}
+          stroke={lineColor(walkway)}
+          strokeWidth={(DETAIL_WIDTH * lineWidth(walkway)) / OUTLINE_WIDTH}
+          listening={false}
+        />
+      ))}
+    </>
+  )
+}
+
 /** 경로의 점을 잇는 가는 안내선. 편집 화면에만 긋는다. */
 export function PathGuide({
   points,
@@ -1275,6 +1334,8 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
       return <FootpathShape path={object} />
     case 'route':
       return <RouteShape route={object} scale={scale} />
+    case 'walkway':
+      return <WalkwayShape walkway={object} hitWidth={hitWidth} />
     case 'sight':
       return <SightShape sight={object} scale={scale} />
     case 'dimension':

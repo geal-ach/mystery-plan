@@ -41,6 +41,11 @@ import { clamp } from '../geometry'
 import { hasPaintedFace } from '../symbols'
 import { canHaveRoof, ROOF_SHAPES } from '../roof'
 import {
+  DEFAULT_WALKWAY_WIDTH,
+  WALKWAY_WIDTH_RANGE,
+  walkwayWidth,
+} from '../walkway'
+import {
   DEFAULT_DIMENSION_FONT,
   DIMENSION_FONT_RANGE,
   dimensionValue,
@@ -83,6 +88,7 @@ import type {
   BodyMarkerObject,
   FootpathObject,
   RouteObject,
+  WalkwayObject,
   DimensionMode,
   DimensionObject,
   SightObject,
@@ -876,6 +882,101 @@ function SightFields({ sight }: { sight: SightObject }) {
   )
 }
 
+const withBandWidth = (
+  walkway: WalkwayObject,
+  width: number,
+): WalkwayObject => ({
+  ...walkway,
+  bandWidth: width === DEFAULT_WALKWAY_WIDTH ? undefined : width,
+})
+
+const WALKWAY_SIDES = [
+  { side: 'startEnd', label: '시작 끝' },
+  { side: 'finishEnd', label: '마지막 끝' },
+] as const
+
+const WALKWAY_ENDS: { end: WalkwayObject['startEnd']; name: string }[] = [
+  { end: undefined, name: '각진' },
+  { end: 'round', name: '둥근' },
+  { end: 'joined', name: '이어짐' },
+]
+
+/** 곡선 보행로의 속성. 위치·크기 칸은 두지 않는다. */
+function WalkwayFields({ walkway }: { walkway: WalkwayObject }) {
+  const editObject = useEditorStore((s) => s.editObject)
+
+  return (
+    <>
+      <Section>
+        <RangeFields
+          label="너비"
+          object={walkway}
+          value={walkwayWidth(walkway)}
+          range={WALKWAY_WIDTH_RANGE}
+          withValue={withBandWidth}
+        />
+        {WALKWAY_SIDES.map(({ side, label }) => (
+          <div
+            key={side}
+            className="flex flex-col gap-1"
+            role="group"
+            aria-label={label}
+          >
+            <span className="text-secondary">{label}</span>
+            <div className="grid grid-cols-3 gap-1">
+              {WALKWAY_ENDS.map(({ end, name }) => (
+                <Button
+                  key={name}
+                  className="px-0! text-title"
+                  aria-pressed={walkway[side] === end}
+                  onClick={() =>
+                    editObject(walkway.id, (o) =>
+                      o.type === 'walkway' ? { ...o, [side]: end } : null,
+                    )
+                  }
+                >
+                  {name}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </Section>
+      <Section>
+        <NumberField
+          label="선 두께"
+          longLabel
+          value={walkway.strokeWidth ?? OUTLINE_WIDTH}
+          onCommit={(v) => editObject(walkway.id, (o) => setLineWidth(o, v))}
+        />
+        <ColorPicker
+          label="선 색"
+          object={walkway}
+          slot="stroke"
+          onPick={(strokeColor) =>
+            editObject(walkway.id, (o) => ({ ...o, strokeColor }))
+          }
+        />
+        <ColorPicker
+          label="채우기"
+          object={walkway}
+          slot="fill"
+          base={COLORS.fill}
+          onPick={(fillColor) =>
+            editObject(walkway.id, (o) => ({ ...o, fillColor }))
+          }
+        />
+      </Section>
+      <Section>
+        <OrderButtons id={walkway.id} />
+      </Section>
+      <Section>
+        <DeleteButton ids={[walkway.id]} />
+      </Section>
+    </>
+  )
+}
+
 const START_FEET: { foot: FootpathObject['startFoot']; name: string }[] = [
   { foot: undefined, name: '왼발 시작' },
   { foot: 'right', name: '오른발 시작' },
@@ -1153,6 +1254,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
 
   if (object.type === 'footpath') return <FootpathFields path={object} />
   if (object.type === 'route') return <RouteFields route={object} />
+  if (object.type === 'walkway') return <WalkwayFields walkway={object} />
   if (object.type === 'sight') return <SightFields sight={object} />
   if (object.type === 'dimension') {
     return <DimensionFields dimension={object} />

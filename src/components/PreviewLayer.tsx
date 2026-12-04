@@ -4,7 +4,7 @@ import type {
   DimensionDraft,
   PathDraft,
 } from '../hooks/useCanvasInteraction'
-import { createFootpath, createRoute } from '../objects'
+import { createFootpath, createRoute, createWalkway } from '../objects'
 import { useEditorStore } from '../store'
 import { COLORS } from '../theme'
 import type { PlanObject } from '../types'
@@ -46,7 +46,12 @@ export function PreviewLayer({
     const { tool, points, cursor } = pathDraft
     const line = cursor ? [...points, cursor] : points
     // 커서까지 점으로 쳤을 때의 경로 전체를 보여 준다.
-    const create = tool === 'route' ? createRoute : createFootpath
+    const create =
+      tool === 'route'
+        ? createRoute
+        : tool === 'walkway'
+          ? createWalkway
+          : createFootpath
     const draftPath = create(line, 'draft')
 
     pathShapes = (
@@ -57,7 +62,7 @@ export function PreviewLayer({
           </Group>
         )}
         {/* 이동 경로는 선이 본체라 안내선을 겹치지 않는다. */}
-        {tool === 'footpath' && <PathGuide points={line} scale={scale} />}
+        {tool !== 'route' && <PathGuide points={line} scale={scale} />}
         {points.map((p, i) => (
           <Circle
             key={i}

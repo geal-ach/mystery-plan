@@ -38,6 +38,11 @@ import {
   boundsOf,
   createDimension,
   createFootpath,
+  createWalkway,
+  snapItemOf,
+  drawingPoint,
+  goesOutside,
+  outsideFrame,
   createPolygon,
   createRoute,
   createRect,
@@ -67,6 +72,7 @@ import {
   turnMarker,
   turnPath,
 } from '../objects'
+import { resizeWalkway } from '../walkway'
 import { sightContains } from '../sight'
 import {
   DEFAULT_OFFSET,
@@ -191,11 +197,12 @@ export interface TextEditing {
 }
 
 /** 점을 찍어 그리는 도구 */
-type PathTool = 'polygon' | 'footpath' | 'route'
-const isPathTool = (tool: Tool): tool is PathTool =>
-  tool === 'polygon' || tool === 'footpath' || tool === 'route'
+type PathTool = 'polygon' | 'footpath' | 'route' | 'walkway'
 /** 열린 경로를 그리는 도구 */
-const isOpenPathTool = (tool: Tool) => tool === 'footpath' || tool === 'route'
+const isOpenPathTool = (tool: Tool) =>
+  tool === 'footpath' || tool === 'route' || tool === 'walkway'
+const isPathTool = (tool: Tool): tool is PathTool =>
+  tool === 'polygon' || isOpenPathTool(tool)
 
 export interface PathDraft {
   tool: PathTool
@@ -258,9 +265,11 @@ const snapsOnPlace = (tool: Tool) => AREA_TOOLS.includes(tool)
 function inputPointAt(screen: Point): Point {
   const { view, project, snapMode, libraryItemId, tool } =
     useEditorStore.getState()
-  return toInputPoint(
+  return drawingPoint(
+    tool,
     screenToDrawing(screen, view),
     project.canvas,
+    project.gridSize,
     // 라이브러리 물건과 마커는 놓을 때 스냅하므로 지점은 제한만 한다.
     snapsOnPlace(tool) ? null : stepFor(snapMode, project.gridSize, libraryItemId),
   )
@@ -268,11 +277,13 @@ function inputPointAt(screen: Point): Point {
 
 /** 경로의 점이 찍힐 자리. 격자·도면 끝과 붙임 가운데 가까운 쪽이다. */
 function pathPointAt(screen: Point): Point {
-  const { view, project, snapMode } = useEditorStore.getState()
-  return snapPoint(
+  const { view, project, snapMode, tool } = useEditorStore.getState()
+  return drawingPoint(
+    tool,
     screenToDrawing(screen, view),
     project.canvas,
-    stepFor(snapMode, project.gridSize, null),
+    project.gridSize,
+    stepFor(snapMode, project.gridSize, snapItemOf(tool)),
     attachFor([]),
   )
 }
@@ -395,23 +406,35 @@ function resizedAt(
         : object.kind !== 'footprint' || !keepRatio,
     )
   }
-  const box = resizeBox(
-    object,
+  // 보행로는 도면 밖까지 늘릴 수 있어, 넓은 틀로 옮겨 계산한다.
+  const frame = goesOutside(object.type)
+    ? outsideFrame(project.gridSize)
+    : null
+  const by = frame?.by ?? 0
+  const attach = attachFor([object.id])
+  const sized = resizeBox(
+    { ...object, x: object.x + by, y: object.y + by },
     gesture.handle,
     { x: now.x - gesture.grab.x, y: now.y - gesture.grab.y },
-    project.canvas,
+    frame?.canvas ?? project.canvas,
     stepFor(
       snapMode,
       project.gridSize,
-      object.type === 'furniture' ? object.symbol : null,
+      object.type === 'furniture' ? object.symbol : snapItemOf(object.type),
     ),
-    keepRatio,
-    attachFor([object.id]),
+    // 길이가 없는 축이 있으면 비율을 지킬 수 없다.
+    keepRatio && object.width > 0 && object.height > 0,
+    attach && frame
+      ? { ...attach, targets: frame.targets(attach.targets) }
+      : attach,
     object.type === 'text'
       ? turnSize(TEXT_BOX_MIN, object.rotation)
       : undefined,
   )
-  return { ...object, ...box }
+  const box = { ...sized, x: sized.x - by, y: sized.y - by }
+  return object.type === 'walkway'
+    ? resizeWalkway(object, box)
+    : { ...object, ...box }
 }
 
 /**
@@ -473,10 +496,12 @@ function reshapedAt(
 
   const from = shaped.points[moving]
   const now = screenToDrawing(screen, view)
-  const to = snapPoint(
+  const to = drawingPoint(
+    object.type,
     { x: from.x + now.x - gesture.grab.x, y: from.y + now.y - gesture.grab.y },
     project.canvas,
-    stepFor(snapMode, project.gridSize, null),
+    project.gridSize,
+    stepFor(snapMode, project.gridSize, snapItemOf(object.type)),
     attachFor([object.id]),
   )
   return moveVertex(shaped, moving, to)
@@ -633,7 +658,9 @@ export function useCanvasInteraction(
         ? createFootpath
         : state.tool === 'route'
           ? createRoute
-          : createPolygon
+          : state.tool === 'walkway'
+            ? createWalkway
+            : createPolygon
     const object = create(pathRef.current)
     // 더하지 못하면 그리던 점을 남겨 둔다.
     if (!object || !state.addObject(object)) return
@@ -1406,9 +1433,11 @@ export function useCanvasInteraction(
   // 미리보기는 포인터와 현재 보기에서 매번 계산한다. (확대 중에도 따라온다)
   const step = stepFor(snapMode, project.gridSize, itemId)
   const previewPoint = (screen: Point) =>
-    toInputPoint(
+    drawingPoint(
+      tool,
       screenToDrawing(screen, view),
       project.canvas,
+      project.gridSize,
       snapsOnPlace(tool) ? null : step,
     )
   const cursorPoint = pointer && previewPoint(pointer)

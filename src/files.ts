@@ -16,6 +16,7 @@ import {
   SIGHT_DISTANCE_RANGE,
   SIGHT_OPACITY,
 } from './sight'
+import { DEFAULT_WALKWAY_WIDTH, WALKWAY_WIDTH_RANGE } from './walkway'
 import { LIBRARY } from './library'
 import { canHaveRoof, ROOF_SHAPES } from './roof'
 import { BODY_POSES, DEFAULT_BODY_POSE } from './markerShapes'
@@ -57,6 +58,7 @@ import type {
   BloodMarkerObject,
   FootpathObject,
   RouteObject,
+  WalkwayObject,
   DimensionObject,
   Point,
   SightObject,
@@ -164,6 +166,7 @@ const EXTRA: Record<
   // 경로의 설정은 readFootpath가 기본값으로 채운다.
   footpath: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
   route: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
+  walkway: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
   // 두 점 말고는 readDimension이 기본값으로 채운다.
   dimension: (o) => isPoints([o.start, o.end], 2, 2),
   // 마커의 나머지 값은 readMarker가 기본값으로 채운다.
@@ -386,6 +389,26 @@ function readRoute(route: RouteObject): RouteObject {
   }
 }
 
+/** 파일의 보행로 끝 모양. 각진 끝이거나 모르는 값이면 두지 않는다. */
+const readEnd = (value: unknown) =>
+  value === 'round' || value === 'joined' ? value : undefined
+
+/** 파일의 곡선 보행로. 너비는 범위로 맞추고 기본이면 두지 않는다. */
+function readWalkway(walkway: WalkwayObject): WalkwayObject {
+  const { min, max } = WALKWAY_WIDTH_RANGE
+  const width = isNumber(walkway.bandWidth)
+    ? Math.min(max, Math.max(min, Math.round(walkway.bandWidth)))
+    : DEFAULT_WALKWAY_WIDTH
+  return {
+    ...walkway,
+    ...boundingBox(walkway.points),
+    rotation: 0,
+    bandWidth: width === DEFAULT_WALKWAY_WIDTH ? undefined : width,
+    startEnd: readEnd(walkway.startEnd),
+    finishEnd: readEnd(walkway.finishEnd),
+  }
+}
+
 /** 파일의 치수선. 빠지거나 잘못된 설정은 기본값으로 둔다. */
 function readDimension(dimension: DimensionObject): DimensionObject {
   const point = ({ x, y }: Point) => ({ x, y })
@@ -561,6 +584,7 @@ export function parseDocument(text: string): DocumentSnapshot | null {
     if (o.type === 'marker') list[i] = readMarker(o, list)
     if (o.type === 'footpath') list[i] = readFootpath(o)
     if (o.type === 'route') list[i] = readRoute(o)
+    if (o.type === 'walkway') list[i] = readWalkway(o)
     if (o.type === 'sight') list[i] = readSight(o)
     if (o.type === 'dimension') list[i] = readDimension(o)
   })

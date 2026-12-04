@@ -15,6 +15,7 @@ export type ObjectType =
   | 'route'
   | 'sight'
   | 'dimension'
+  | 'walkway'
 
 /** 'object'는 라이브러리에서 고른 물건을 놓는 도구다. */
 export type Tool =
@@ -40,6 +41,8 @@ export type Tool =
   | 'route'
   /** 시야 범위 */
   | 'sight'
+  /** 곡선 보행로 */
+  | 'walkway'
   /** 치수선 */
   | 'dimension'
   | 'object'
@@ -178,8 +181,20 @@ export interface DimensionObject extends BaseObject<'dimension'> {
   hidden?: true
 }
 
+/** 둥근 끝, 다른 길에 이어지는 끝(마감 선 없음) */
+export type WalkwayEnd = 'round' | 'joined'
+
+/** 점을 부드럽게 이은 띠 모양의 보행로. 바닥 층에 그린다. */
+export interface WalkwayObject extends PointsObject<'walkway'> {
+  /** 띠의 너비(도면 px). width는 점을 감싼 영역이라 따로 둔다. 기본이면 없다. */
+  bandWidth?: number
+  /** 첫 점 쪽과 마지막 점 쪽의 끝 모양. 각진 끝이면 두지 않는다. */
+  startEnd?: WalkwayEnd
+  finishEnd?: WalkwayEnd
+}
+
 /** 점을 이은 열린 경로 */
-export type PathObject = FootpathObject | RouteObject
+export type PathObject = FootpathObject | RouteObject | WalkwayObject
 
 export type WallMaterial = 'plain' | 'brick' | 'concrete' | 'block'
 
@@ -345,6 +360,7 @@ export type PlanObject =
   | MarkerObject
   | FootpathObject
   | RouteObject
+  | WalkwayObject
   | SightObject
   | DimensionObject
 

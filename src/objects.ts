@@ -9,6 +9,7 @@ import {
   samePoint,
   snapStep,
   toMoveDelta,
+  snapPoint,
   type Attach,
   type Box,
   type SnapLines,
@@ -23,6 +24,7 @@ import { BODY_SIZE, DEFAULT_BODY_POSE, EVIDENCE_SIZE } from './markerShapes'
 import { BLOOD_SIZE } from './traceShapes'
 import { footpathReach } from './footpath'
 import { routeReach } from './route'
+import { walkwayReach } from './walkway'
 import {
   DEFAULT_OFFSET,
   dimensionOffset,
@@ -45,6 +47,7 @@ import type {
   FootpathObject,
   PathObject,
   RouteObject,
+  WalkwayObject,
   DimensionMode,
   DimensionObject,
   SightObject,
@@ -150,6 +153,7 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
   route: '이동 경로',
   sight: '시야 범위',
   dimension: '치수선',
+  walkway: '곡선 보행로',
 }
 
 /** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
@@ -217,6 +221,21 @@ export function createRoute(
   const path = openPath(points)
   return path && { id, type: 'route', ...path }
 }
+
+export function createWalkway(
+  points: Point[],
+  id: string = newId(),
+): WalkwayObject | null {
+  const path = openPath(points)
+  return path && { id, type: 'walkway', ...path }
+}
+
+/**
+ * 스냅 특칙을 빌려 올 라이브러리 물건. 곡선 보행로는 직사각형 보행로처럼
+ * 세밀하게 맞춘다. 특칙이 없으면 null이다.
+ */
+export const snapItemOf = (kind: string): LibraryItemId | null =>
+  kind === 'walkway' ? 'sidewalk' : null
 
 const storedOffset = (offset: number) =>
   offset === DEFAULT_OFFSET ? undefined : offset
@@ -296,9 +315,11 @@ export function createWall(
   }
 }
 
-/** 발자국 경로와 이동 경로 */
+/** 발자국 경로, 이동 경로, 곡선 보행로 */
 export const isPath = (object: PlanObject): object is PathObject =>
-  object.type === 'footpath' || object.type === 'route'
+  object.type === 'footpath' ||
+  object.type === 'route' ||
+  object.type === 'walkway'
 
 /** 점을 끌어 모양을 바꾸는 객체: 벽(양 끝점), 다각형 영역, 경로 */
 export type VertexObject = WallObject | PolygonObject | PathObject
@@ -373,8 +394,9 @@ export const isFreeText = (object: PlanObject): object is FreeTextObject =>
 /** 크기 손잡이로 바꿀 수 있는 객체: 라이브러리 물건, 글자 상자, 마커 */
 export const isResizable = (
   object: PlanObject,
-): object is FurnitureObject | TextBoxObject | MarkerObject =>
+): object is FurnitureObject | TextBoxObject | MarkerObject | WalkwayObject =>
   object.type === 'furniture' ||
+  object.type === 'walkway' ||
   object.type === 'marker' ||
   (object.type === 'text' && object.form === 'box')
 
@@ -723,9 +745,10 @@ export function stepFor(
 
 export const isVertical = (rotation: number) => rotation % 180 === 90
 
-/** 바닥 층: 사각형·다각형 영역과 영역형 물건 */
+/** 바닥 층: 사각형·다각형 영역, 곡선 보행로, 영역형 물건 */
 export const isGround = (object: PlanObject) =>
   object.type === 'rect' ||
+  object.type === 'walkway' ||
   object.type === 'polygon' ||
   (object.type === 'furniture' && libraryItem(object.symbol).area)
 
@@ -837,8 +860,8 @@ export function turnPath(
   })
   const turned = { ...path, points, ...boundingBox(points) }
   return translateObject(turned, {
-    x: pushInside(turned.x, turned.width, canvas.width),
-    y: pushInside(turned.y, turned.height, canvas.height),
+    x: keepAxis(true, turned.x, turned.width, canvas.width),
+    y: keepAxis(true, turned.y, turned.height, canvas.height),
   })
 }
 
@@ -922,10 +945,11 @@ export function positionObject(
     axis === 'x' ? { x: amount, y: 0 } : { x: 0, y: amount }
   const moved = translateObject(object, along(value - object[axis]))
   const box = moveBounds(moved)
+  const free = goesOutside(object.type)
   const push =
     axis === 'x'
-      ? pushInside(box.x, box.width, canvas.width)
-      : pushInside(box.y, box.height, canvas.height)
+      ? keepAxis(free, box.x, box.width, canvas.width)
+      : keepAxis(free, box.y, box.height, canvas.height)
   return translateObject(moved, along(push))
 }
 
@@ -953,7 +977,9 @@ export function sizeObject(
     return turnMarker(sized, sized.rotation, canvas)
   }
   const axis = side === 'width' ? 'x' : 'y'
-  const room = canvas[side] - object[axis]
+  const room =
+    (goesOutside(object.type) ? OUTSIDE_SPAN - OUTSIDE_REACH : canvas[side]) -
+    object[axis]
   const min =
     object.type === 'text'
       ? turnSize(TEXT_BOX_MIN, object.rotation)[side]
@@ -1073,6 +1099,7 @@ export function isFillable(object: PlanObject): boolean {
     case 'rect':
     case 'polygon':
     case 'window':
+    case 'walkway':
       return true
     case 'wall':
     case 'text':
@@ -1102,9 +1129,10 @@ export function cloneObject(
 ): PlanObject {
   const moved = translateObject({ ...object, id: newId() }, delta)
   const box = moveBounds(moved)
+  const free = goesOutside(object.type)
   return translateObject(moved, {
-    x: pushInside(box.x, box.width, canvas.width),
-    y: pushInside(box.y, box.height, canvas.height),
+    x: keepAxis(free, box.x, box.width, canvas.width),
+    y: keepAxis(free, box.y, box.height, canvas.height),
   })
 }
 
@@ -1115,6 +1143,7 @@ export function cloneObject(
 export function reach(object: PlanObject): Box {
   if (object.type === 'footpath') return footpathReach(object)
   if (object.type === 'route') return routeReach(object)
+  if (object.type === 'walkway') return walkwayReach(object)
   if (object.type === 'dimension') return dimensionReach(object)
   const half = object.type === 'wall' ? object.thickness / 2 : 0
   const box = boundsOf(object)
@@ -1146,6 +1175,73 @@ export function objectsTouching(
     .map((object) => object.id)
 }
 
+/*
+ * 점으로 그리는 객체(벽, 다각형 영역, 경로)는 도면 밖에도 둘 수 있다. 도면 밖의
+ * 자리는 아래의 넓은 틀 안으로만 제한한다. 틀의 크기는 파일이 받아들이는
+ * 좌표와 길이를 넘지 않는다.
+ */
+const OUTSIDE_REACH = 3000
+const OUTSIDE_SPAN = 10000
+
+/** 객체 종류나 도구 이름으로, 도면 밖에 둘 수 있는지 */
+export const goesOutside = (kind: string) =>
+  ['wall', 'polygon', 'footpath', 'route', 'walkway'].includes(kind)
+
+const isInside = (box: Box, canvas: Size) =>
+  box.x >= 0 &&
+  box.y >= 0 &&
+  box.x + box.width <= canvas.width &&
+  box.y + box.height <= canvas.height
+
+/** 틀의 왼쪽 위가 (0, 0)이 되게 옮기는 거리. 격자를 지키도록 격자의 배수다. */
+export const outsideFrame = (gridSize: number) => {
+  const by = Math.ceil(OUTSIDE_REACH / gridSize) * gridSize
+  return {
+    by,
+    canvas: { width: OUTSIDE_SPAN, height: OUTSIDE_SPAN },
+    targets: ({ x, y }: SnapLines): SnapLines => ({
+      x: x.map((v) => v + by),
+      y: y.map((v) => v + by),
+    }),
+  }
+}
+
+/**
+ * 점을 찍거나 끌어 놓는 자리. 도면 안을 가리키면 도면 안의 규칙을 따르고,
+ * 도면 밖을 가리키면 밖에 둘 수 있는 종류만 그 자리를 쓴다.
+ */
+export function drawingPoint(
+  kind: string,
+  raw: Point,
+  canvas: Size,
+  gridSize: number,
+  step: number | null,
+  attach?: Attach,
+): Point {
+  if (!goesOutside(kind) || isInside({ ...raw, width: 0, height: 0 }, canvas)) {
+    return snapPoint(raw, canvas, step, attach)
+  }
+  const frame = outsideFrame(gridSize)
+  const point = snapPoint(
+    { x: raw.x + frame.by, y: raw.y + frame.by },
+    frame.canvas,
+    step,
+    attach && { ...attach, targets: frame.targets(attach.targets) },
+  )
+  return { x: point.x - frame.by, y: point.y - frame.by }
+}
+
+/** 영역을 안에 남기는 데 필요한 이동량. 밖에 둘 수 있으면 넓은 틀을 쓴다. */
+const keepAxis = (
+  free: boolean,
+  start: number,
+  size: number,
+  limit: number,
+) =>
+  free
+    ? pushInside(start + OUTSIDE_REACH, size, OUTSIDE_SPAN)
+    : pushInside(start, size, limit)
+
 /** 여러 객체가 도면 안에 남아야 하는 영역을 모두 감싼 영역 */
 const unionBounds = (objects: PlanObject[]): Box =>
   boundingBox(
@@ -1171,12 +1267,30 @@ export function groupMoveDelta(
   const step = stepFor(
     mode,
     gridSize,
-    anchor.type === 'furniture' ? anchor.symbol : null,
+    anchor.type === 'furniture' ? anchor.symbol : snapItemOf(anchor.type),
   )
-  const delta = attach
-    ? attachedDelta(anchor, raw, canvas, step, attach)
-    : toMoveDelta(moveBounds(anchor), raw, canvas, step)
-  return toMoveDelta(unionBounds(objects), delta, canvas, null)
+  const box = moveBounds(anchor)
+  const target = { ...box, x: box.x + raw.x, y: box.y + raw.y }
+  let delta: Point
+  if (goesOutside(anchor.type) && !isInside(target, canvas)) {
+    const frame = outsideFrame(gridSize)
+    const shifted = translateObject(anchor, { x: frame.by, y: frame.by })
+    delta = attach
+      ? attachedDelta(shifted, raw, frame.canvas, step, {
+          ...attach,
+          targets: frame.targets(attach.targets),
+        })
+      : toMoveDelta(moveBounds(shifted), raw, frame.canvas, step)
+  } else {
+    delta = attach
+      ? attachedDelta(anchor, raw, canvas, step, attach)
+      : toMoveDelta(box, raw, canvas, step)
+  }
+  // 도면 안에 남아야 하는 객체가 함께 있으면 그 객체가 나가지 않게 줄인다.
+  const bounded = objects.filter((o) => !goesOutside(o.type))
+  return bounded.length
+    ? toMoveDelta(unionBounds(bounded), delta, canvas, null)
+    : delta
 }
 
 /** 함께 복제한다. 서로의 배치가 유지되도록 모두 같은 만큼 옮긴다. */
@@ -1186,10 +1300,12 @@ export function cloneObjects(
   canvas: Size,
 ): PlanObject[] {
   if (!objects.length) return []
-  const box = unionBounds(objects)
+  const bounded = objects.filter((o) => !goesOutside(o.type))
+  const free = bounded.length === 0
+  const box = unionBounds(free ? objects : bounded)
   const delta = {
-    x: offset.x + pushInside(box.x + offset.x, box.width, canvas.width),
-    y: offset.y + pushInside(box.y + offset.y, box.height, canvas.height),
+    x: offset.x + keepAxis(free, box.x + offset.x, box.width, canvas.width),
+    y: offset.y + keepAxis(free, box.y + offset.y, box.height, canvas.height),
   }
   return objects.map((object) => cloneObject(object, delta, canvas))
 }
@@ -1297,7 +1413,12 @@ function shiftAlong(
     const shifted = translateObject(object, along(shift))
     // 도면 가장자리의 벽 두께처럼 영역이 도면 밖까지면 안으로 밀어 넣는다.
     const box = moveBounds(shifted)
-    const push = pushInside(box[axis], box[side], canvas[side])
+    const push = keepAxis(
+      goesOutside(object.type),
+      box[axis],
+      box[side],
+      canvas[side],
+    )
     if (Math.abs(shift + push) < 1e-6) return object
     moved = true
     return translateObject(shifted, along(push))

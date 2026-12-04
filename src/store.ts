@@ -16,6 +16,7 @@ import {
   rotateObject,
   translateObject,
 } from './objects'
+import { resizeWalkway } from './walkway'
 import { numberCopies } from './markers'
 import { SIGHT_TURN } from './sight'
 import type {
@@ -258,7 +259,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     if (same) return
     get().commit(({ objects }) => ({
       objects: objects.map((object) =>
-        object === target ? { ...target, ...box } : object,
+        object !== target
+          ? object
+          : target.type === 'walkway'
+            ? resizeWalkway(target, box)
+            : { ...target, ...box },
       ),
     }))
   },

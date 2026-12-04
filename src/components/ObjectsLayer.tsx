@@ -27,6 +27,7 @@ import type {
   PlanObject,
   Point,
   TextBoxObject,
+  WalkwayObject,
 } from '../types'
 import { ObjectShape, PathGuide } from './ObjectShape'
 
@@ -114,20 +115,25 @@ function ResizeHandles({
   offset,
   scale,
 }: Omit<SelectionBoxProps, 'object'> & {
-  object: FurnitureObject | TextBoxObject
+  object: FurnitureObject | TextBoxObject | WalkwayObject
 }) {
   const gap = SELECTION_GAP / scale
   const size = HANDLE_SIZE / scale
+  // 보행로는 점과 겹치지 않게 띠의 바깥에 두고, 길이가 없는 축은 뺀다.
+  const box = object.type === 'walkway' ? reach(object) : object
+  const handles = HANDLES.filter(
+    ({ dx, dy }) => (!dx || object.width > 0) && (!dy || object.height > 0),
+  )
   const along = (start: number, length: number, dir: number) =>
     start + length / 2 + dir * (length / 2 + gap)
 
-  return HANDLES.map((handle) => (
+  return handles.map((handle) => (
     <Rect
       key={`${handle.dx},${handle.dy}`}
       name="resize-handle"
       resizeHandle={handle}
-      x={along(object.x + offset.x, object.width, handle.dx) - size / 2}
-      y={along(object.y + offset.y, object.height, handle.dy) - size / 2}
+      x={along(box.x + offset.x, box.width, handle.dx) - size / 2}
+      y={along(box.y + offset.y, box.height, handle.dy) - size / 2}
       width={size}
       height={size}
       fill={COLORS.selection}
@@ -381,7 +387,8 @@ export function ObjectsLayer({
           (object.type === 'marker' ||
             object.type === 'sight' ||
             object.type === 'dimension' ||
-            isPath(object)) &&
+            object.type === 'footpath' ||
+            object.type === 'route') &&
           object.hidden
         return (
           <Group
@@ -403,7 +410,7 @@ export function ObjectsLayer({
       })}
       {/* 고른 경로의 안내선. 객체 묶음 밖이라 그림 내보내기에는 없다. */}
       {selected.map((object) =>
-        object.type === 'footpath' ? (
+        object.type === 'footpath' || object.type === 'walkway' ? (
           <Group
             key={object.id}
             x={offsetOf(object.id).x}
