@@ -107,6 +107,25 @@ const MIN_HIT_WIDTH = 10
 /** 이동 경로와 치수선의 선이 눌리는 폭(화면 px). 선에서 양쪽 6px이다. */
 const PATH_HIT_WIDTH = 12
 
+/**
+ * 화면 px를 도면 길이로 바꾼다. 배율은 그릴 때 읽으므로, 확대·축소해도 객체를
+ * 다시 렌더하지 않는다.
+ */
+const fromScreen = (node: Konva.Node, px: number) =>
+  px / (node.getStage()?.scaleX() ?? 1)
+
+/**
+ * 선이 눌리는 폭을 화면에서 px, 도면에서 min 이상으로 둔다. ref로 건다.
+ * hitStrokeWidth는 판정 그림을 그릴 때마다 불린다.
+ */
+const screenHit =
+  (px: number, min = 0) =>
+  (shape: Konva.Shape | null) => {
+    if (!shape) return
+    shape.hitStrokeWidth = (() =>
+      Math.max(min, fromScreen(shape, px))) as typeof shape.hitStrokeWidth
+  }
+
 const flatten = (points: Point[]) => points.flatMap((p) => [p.x, p.y])
 
 /** 객체에 고른 선 색. 없으면 기본색이다. 선 투명도를 입힌다. */
@@ -311,19 +330,16 @@ function WallHatch({ wall }: { wall: WallObject }) {
 }
 
 /** 문 구간을 뺀 나머지만 남기는 자르기 영역. 문은 가로·세로 벽에만 걸린다. */
-function openingClip(
-  wall: WallObject,
-  gaps: [number, number][],
-  reach: number,
-) {
+function openingClip(wall: WallObject, gaps: [number, number][]) {
   const [a, b] = wall.points
   const horizontal = a.y === b.y
   const length = Math.hypot(b.x - a.x, b.y - a.y)
   const sign = Math.sign(horizontal ? b.x - a.x : b.y - a.y)
-  // 남는 구간의 시작과 끝. 둥근 끝이 잘리지 않게 양 끝은 reach만큼 넓힌다.
-  const edges = [-reach, ...gaps.flat(), length + reach]
-
-  return (context: Konva.Context) => {
+  return (context: Konva.Context, group: Konva.Node) => {
+    // 선과 클릭 영역이 잘리지 않게 넉넉히 남긴다.
+    const reach = Math.max(wall.thickness, fromScreen(group, MIN_HIT_WIDTH))
+    // 남는 구간의 시작과 끝. 둥근 끝이 잘리지 않게 양 끝은 reach만큼 넓힌다.
+    const edges = [-reach, ...gaps.flat(), length + reach]
     for (let i = 0; i < edges.length; i += 2) {
       const size = edges[i + 1] - edges[i]
       if (size <= 0) continue
@@ -337,26 +353,23 @@ function openingClip(
 function WallShape({
   wall,
   doors,
-  hitWidth,
 }: {
   wall: WallObject
   doors: DoorObject[]
-  hitWidth: number
 }) {
   const gaps = wallGaps(wall, doors)
-  const reach = Math.max(wall.thickness, hitWidth)
 
   return (
     <Group
       // 속성을 undefined로 두면 앞서 준 자르기가 지워져 벽선이 돌아온다.
-      clipFunc={gaps.length ? openingClip(wall, gaps, reach) : undefined}
+      clipFunc={gaps.length ? openingClip(wall, gaps) : undefined}
     >
       <Line
         points={flatten(wall.points)}
         stroke={lineColor(wall)}
         strokeWidth={wall.thickness}
         lineCap="round"
-        hitStrokeWidth={Math.max(wall.thickness, hitWidth)}
+        ref={screenHit(MIN_HIT_WIDTH, wall.thickness)}
       />
       {wall.material !== 'plain' && <WallHatch wall={wall} />}
     </Group>
@@ -582,13 +595,7 @@ const openLeaf = (hinge: number, toward: number, degree: number) => {
  * 닫힘은 미닫이가 가운데 줄, 여닫이가 기둥선과 사선 둘이다. 열리면
  * 미닫이는 겹친 판의 위치가, 여닫이는 띠 밖으로 뻗은 짝이 달라진다.
  */
-function WindowShape({
-  window: pane,
-  hitWidth,
-}: {
-  window: WindowObject
-  hitWidth: number
-}) {
+function WindowShape({ window: pane }: { window: WindowObject }) {
   const vertical = isVertical(pane.rotation)
   const length = vertical ? pane.height : pane.width
   const depth = vertical ? pane.width : pane.height
@@ -645,7 +652,7 @@ function WindowShape({
         height={depth}
         fill={faceColor(pane, COLORS.background)}
         {...lineStyle}
-        hitStrokeWidth={Math.max(lineWidth(pane), hitWidth)}
+        ref={screenHit(MIN_HIT_WIDTH, lineWidth(pane))}
       />
       {inside}
     </Group>
@@ -751,13 +758,7 @@ const markerFrame = ({ x, y, width, height, rotation }: MarkerObject) => ({
 })
 
 /** 시신 마커. 번호 배지의 글자는 돌려도 바로 선다. */
-function BodyMarkerShape({
-  marker,
-  hitWidth,
-}: {
-  marker: BodyMarkerObject
-  hitWidth: number
-}) {
+function BodyMarkerShape({ marker }: { marker: BodyMarkerObject }) {
   const { width, height, rotation, style } = marker
   const sx = width / BODY_SIZE.width
   const sy = height / BODY_SIZE.height
@@ -774,7 +775,7 @@ function BodyMarkerShape({
         fill={solid ? color : 'transparent'}
         stroke={solid ? undefined : color}
         strokeWidth={solid ? 0 : OUTLINE_WIDTH}
-        hitStrokeWidth={hitWidth}
+        ref={screenHit(MIN_HIT_WIDTH)}
       />
       {shape.details && (
         <Path
@@ -816,13 +817,7 @@ function BodyMarkerShape({
 }
 
 /** 증거 마커. 번호를 적은 사각 표지이며, 번호는 돌려도 바로 선다. */
-function EvidenceShape({
-  marker,
-  hitWidth,
-}: {
-  marker: EvidenceMarkerObject
-  hitWidth: number
-}) {
+function EvidenceShape({ marker }: { marker: EvidenceMarkerObject }) {
   const { width, height, rotation } = marker
   const color = marker.color ?? EVIDENCE_COLOR
   const fontSize = numberFontSize(marker, marker.number)
@@ -836,7 +831,7 @@ function EvidenceShape({
         fill={paintColor(color, marker.colorOpacity)}
         stroke={COLORS.line}
         strokeWidth={DETAIL_WIDTH}
-        hitStrokeWidth={hitWidth}
+        ref={screenHit(MIN_HIT_WIDTH)}
       />
       <Group x={width / 2} y={height / 2} rotation={-rotation}>
         <Text
@@ -956,18 +951,12 @@ function FootprintShape({ marker }: { marker: FootprintMarkerObject }) {
   )
 }
 
-function MarkerShape({
-  marker,
-  hitWidth,
-}: {
-  marker: MarkerObject
-  hitWidth: number
-}) {
+function MarkerShape({ marker }: { marker: MarkerObject }) {
   switch (marker.kind) {
     case 'body':
-      return <BodyMarkerShape marker={marker} hitWidth={hitWidth} />
+      return <BodyMarkerShape marker={marker} />
     case 'evidence':
-      return <EvidenceShape marker={marker} hitWidth={hitWidth} />
+      return <EvidenceShape marker={marker} />
     case 'blood':
       return <BloodShape marker={marker} />
     case 'footprint':
@@ -1010,13 +999,7 @@ function FootpathShape({ path }: { path: FootpathObject }) {
  * 곡선 보행로: 채우기 색의 띠와 둘레의 세부선. 꺾임은 둥글고 끝은 각지거나
  * 둥글다.
  */
-function WalkwayShape({
-  walkway,
-  hitWidth,
-}: {
-  walkway: WalkwayObject
-  hitWidth: number
-}) {
+function WalkwayShape({ walkway }: { walkway: WalkwayObject }) {
   const width = walkwayWidth(walkway)
   return (
     <>
@@ -1027,7 +1010,7 @@ function WalkwayShape({
         strokeWidth={width}
         lineCap="butt"
         lineJoin="round"
-        hitStrokeWidth={Math.max(width, hitWidth)}
+        ref={screenHit(MIN_HIT_WIDTH, width)}
       />
       {/* 둥근 끝은 끝마다 반원을 덧댄다. */}
       {walkwayEnds(walkway).map(
@@ -1065,13 +1048,7 @@ const CENTER_DASH = [10, 3, 2, 3]
  * 배관은 양옆 선과 중심 일점쇄선, 덕트는 외곽선을 두른 띠다. 양옆 선과 직각
  * 마감 두 변을 한 번에 두른다.
  */
-function ConduitShape({
-  conduit,
-  hitWidth,
-}: {
-  conduit: ConduitObject
-  hitWidth: number
-}) {
+function ConduitShape({ conduit }: { conduit: ConduitObject }) {
   const [left, right] = conduitSides(conduit)
   const pipe = conduit.kind === 'pipe'
   const scaled = (width: number) => (width * lineWidth(conduit)) / OUTLINE_WIDTH
@@ -1090,7 +1067,7 @@ function ConduitShape({
         points={flatten(conduit.points)}
         stroke="transparent"
         strokeWidth={1}
-        hitStrokeWidth={Math.max(conduitWidth(conduit), hitWidth)}
+        ref={screenHit(MIN_HIT_WIDTH, conduitWidth(conduit))}
       />
       {pipe && (
         <Line
@@ -1129,7 +1106,7 @@ export function PathGuide({
  * 이동 경로: 선, 화살표, 시작점 원, 이름표. 선에서 화면상 6px 안이 눌리며
  * 원과 이름표도 눌린다.
  */
-function RouteShape({ route, scale }: { route: RouteObject; scale: number }) {
+function RouteShape({ route }: { route: RouteObject }) {
   // 늦게 실린 글꼴은 이름표의 폭이 다르다.
   useFontVersion()
   const color = paintColor(route.color ?? COLORS.line, route.colorOpacity)
@@ -1143,7 +1120,7 @@ function RouteShape({ route, scale }: { route: RouteObject; scale: number }) {
         points={flatten(route.points)}
         stroke="transparent"
         strokeWidth={width}
-        hitStrokeWidth={Math.max(width, PATH_HIT_WIDTH / scale)}
+        ref={screenHit(PATH_HIT_WIDTH, width)}
         lineCap="round"
         lineJoin="round"
       />
@@ -1196,11 +1173,9 @@ function RouteShape({ route, scale }: { route: RouteObject; scale: number }) {
  */
 function SightShape({
   sight,
-  scale,
   walls,
 }: {
   sight: SightObject
-  scale: number
   walls: WallObject[]
 }) {
   // 늦게 실린 글꼴은 이름표의 폭이 다르다.
@@ -1247,7 +1222,7 @@ function SightShape({
         y={sight.y}
         radius={SIGHT_CENTER_RADIUS}
         fill={color}
-        hitStrokeWidth={MIN_HIT_WIDTH / scale}
+        ref={screenHit(MIN_HIT_WIDTH)}
       />
       {label && (
         <Text
@@ -1271,13 +1246,7 @@ function SightShape({
  * 치수선: 보조선, 치수선, 화살촉, 종이 색으로 끊은 자리의 숫자. 선에서 화면상
  * 6px 안과 숫자, 잰 점이 눌린다. 이름으로 어느 부분을 눌렀는지 가린다.
  */
-function DimensionShape({
-  dimension,
-  scale,
-}: {
-  dimension: DimensionObject
-  scale: number
-}) {
+function DimensionShape({ dimension }: { dimension: DimensionObject }) {
   // 늦게 실린 글꼴은 숫자의 폭이 다르다.
   useFontVersion()
   const color = paintColor(
@@ -1292,7 +1261,7 @@ function DimensionShape({
   const hit = {
     stroke: 'transparent',
     strokeWidth: 1,
-    hitStrokeWidth: PATH_HIT_WIDTH / scale,
+    ref: screenHit(PATH_HIT_WIDTH),
     lineCap: 'round' as const,
   }
 
@@ -1348,8 +1317,21 @@ function DimensionShape({
           measurePoint={which}
           x={dimension[which].x}
           y={dimension[which].y}
-          radius={PATH_HIT_WIDTH / 2 / scale}
           fill="transparent"
+          // 화면에는 그리지 않고, 눌리는 원만 화면 크기로 둔다.
+          sceneFunc={() => {}}
+          hitFunc={(context, shape) => {
+            context.beginPath()
+            context.arc(
+              0,
+              0,
+              fromScreen(shape, PATH_HIT_WIDTH / 2),
+              0,
+              Math.PI * 2,
+            )
+            context.closePath()
+            context.fillStrokeShape(shape)
+          }}
         />
       ))}
     </>
@@ -1358,7 +1340,6 @@ function DimensionShape({
 
 interface ObjectShapeProps {
   object: PlanObject
-  scale: number
   /** 벽을 뚫는 문. 벽에만 쓰며, 좌표는 이 벽과 같은 기준이다. */
   doors?: DoorObject[]
   /** 시야를 가리는 벽. 시야에만 준다. */
@@ -1367,12 +1348,9 @@ interface ObjectShapeProps {
 
 export function ObjectShape({
   object,
-  scale,
   doors = [],
   walls = [],
 }: ObjectShapeProps) {
-  const hitWidth = MIN_HIT_WIDTH / scale
-
   switch (object.type) {
     case 'rect':
       return (
@@ -1397,28 +1375,28 @@ export function ObjectShape({
         />
       )
     case 'wall':
-      return <WallShape wall={object} doors={doors} hitWidth={hitWidth} />
+      return <WallShape wall={object} doors={doors} />
     case 'door':
       return <DoorShape door={object} />
     case 'window':
-      return <WindowShape window={object} hitWidth={hitWidth} />
+      return <WindowShape window={object} />
     case 'furniture':
       return <FurnitureShape furniture={object} />
     case 'text':
       return <TextShape text={object} />
     case 'marker':
-      return <MarkerShape marker={object} hitWidth={hitWidth} />
+      return <MarkerShape marker={object} />
     case 'footpath':
       return <FootpathShape path={object} />
     case 'route':
-      return <RouteShape route={object} scale={scale} />
+      return <RouteShape route={object} />
     case 'walkway':
-      return <WalkwayShape walkway={object} hitWidth={hitWidth} />
+      return <WalkwayShape walkway={object} />
     case 'conduit':
-      return <ConduitShape conduit={object} hitWidth={hitWidth} />
+      return <ConduitShape conduit={object} />
     case 'sight':
-      return <SightShape sight={object} scale={scale} walls={walls} />
+      return <SightShape sight={object} walls={walls} />
     case 'dimension':
-      return <DimensionShape dimension={object} scale={scale} />
+      return <DimensionShape dimension={object} />
   }
 }

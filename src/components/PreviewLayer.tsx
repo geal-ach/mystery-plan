@@ -74,7 +74,7 @@ export function PreviewLayer({
       <>
         {draftPath && (
           <Group name={`${tool}-draft`} opacity={0.6}>
-            <ObjectShape object={draftPath} scale={scale} />
+            <ObjectShape object={draftPath} />
           </Group>
         )}
         {/* 이동 경로는 선이 본체라 안내선을 겹치지 않는다. */}
@@ -129,7 +129,7 @@ export function PreviewLayer({
     <Layer listening={false}>
       {draft && (
         <Group opacity={0.6}>
-          <ObjectShape object={draft} scale={scale} />
+          <ObjectShape object={draft} />
         </Group>
       )}
       {pathShapes}
@@ -137,7 +137,7 @@ export function PreviewLayer({
         <>
           {dimension.preview && (
             <Group name="dimension-draft">
-              <ObjectShape object={dimension.preview} scale={scale} />
+              <ObjectShape object={dimension.preview} />
             </Group>
           )}
           {dimension.points.map((p, i) => (
@@ -159,7 +159,6 @@ export function PreviewLayer({
         <Group name="placement-ghost" opacity={0.45}>
           <ObjectShape
             object={ghost}
-            scale={scale}
             walls={objects.filter((o) => o.type === 'wall')}
           />
         </Group>

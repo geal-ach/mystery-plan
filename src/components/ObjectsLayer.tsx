@@ -1,6 +1,6 @@
 import { inVersion, isDimmed } from '../versions'
 import type Konva from 'konva'
-import { useLayoutEffect, useRef } from 'react'
+import { memo, useLayoutEffect, useRef, type ComponentProps } from 'react'
 import { Circle, Group, Layer, Line, Rect } from 'react-konva'
 import { withPaint } from '../colors'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
@@ -313,6 +313,49 @@ function VertexHandles({
   )
 }
 
+/** 객체 하나의 묶음. 속성이 같으면 다시 렌더하지 않는다. */
+function PlanGroup({
+  object,
+  hidden,
+  visible,
+  x,
+  y,
+  doors,
+  walls,
+}: Omit<ComponentProps<typeof ObjectShape>, 'object'> & {
+  object: PlanObject
+  hidden: boolean
+  visible: boolean
+  x: number
+  y: number
+}) {
+  return (
+    <Group
+      id={object.id}
+      name={hidden ? 'plan-object export-hidden' : 'plan-object'}
+      opacity={hidden ? HIDDEN_OPACITY : 1}
+      visible={visible}
+      x={x}
+      y={y}
+    >
+      <ObjectShape object={object} doors={doors} walls={walls} />
+    </Group>
+  )
+}
+
+/** 문·벽 목록은 렌더마다 새 배열이라 담긴 객체끼리 견준다. */
+const sameValue = (a: unknown, b: unknown) =>
+  Array.isArray(a) && Array.isArray(b)
+    ? a.length === b.length && a.every((item, i) => item === b[i])
+    : Object.is(a, b)
+
+// 끌거나 확대할 때 바뀌지 않은 객체는 그대로 둔다.
+const PlanNode = memo(PlanGroup, (before, after) =>
+  (Object.keys(after) as (keyof typeof after)[]).every((key) =>
+    sameValue(before[key], after[key]),
+  ),
+)
+
 /** 그리기 순서대로 객체를 그리고 선택 상자를 맨 위에 둔다. */
 export function ObjectsLayer({
   movePreview,
@@ -393,13 +436,11 @@ export function ObjectsLayer({
   /** 문들을 id인 객체의 좌표 기준으로 옮긴 목록 */
   const doorsFor = (id: string) => {
     const own = offsetOf(id)
-    return doors.map(
-      ({ door, offset }) =>
-        translateObject(door, {
-          x: offset.x - own.x,
-          y: offset.y - own.y,
-        }) as DoorObject,
-    )
+    return doors.map(({ door, offset }) => {
+      const x = offset.x - own.x
+      const y = offset.y - own.y
+      return x || y ? (translateObject(door, { x, y }) as DoorObject) : door
+    })
   }
 
   // 시야를 가리는 벽도 끄는 중에는 보이는 자리에서 가린다.
@@ -424,22 +465,16 @@ export function ObjectsLayer({
         // 내보내지 않는다.
         const hidden = isDimmed(object, version)
         return (
-          <Group
+          <PlanNode
             key={object.id}
-            id={object.id}
-            name={hidden ? 'plan-object export-hidden' : 'plan-object'}
-            opacity={hidden ? HIDDEN_OPACITY : 1}
+            object={object}
+            hidden={hidden}
             visible={object.id !== editingId}
             x={offsetOf(object.id).x}
             y={offsetOf(object.id).y}
-          >
-            <ObjectShape
-              object={object}
-              scale={scale}
-              doors={object.type === 'wall' ? doorsFor(object.id) : undefined}
-              walls={object.type === 'sight' ? wallsFor(object.id) : undefined}
-            />
-          </Group>
+            doors={object.type === 'wall' ? doorsFor(object.id) : undefined}
+            walls={object.type === 'sight' ? wallsFor(object.id) : undefined}
+          />
         )
       })}
       {/* 연결 표기는 지금 시간대에 있는 물건에만 붙는다. */}
