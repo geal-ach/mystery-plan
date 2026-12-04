@@ -57,6 +57,7 @@ const KEYS = [
   'arrows',
   'angle',
   'distance',
+  'occlusion',
   'mode',
   'fontSize',
   'showArrows',

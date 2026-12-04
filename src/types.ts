@@ -156,6 +156,8 @@ export interface SightObject extends ObjectCore<'sight'> {
   color?: string
   /** 채움 투명도. 기본 20이면 두지 않는다. */
   colorOpacity?: number
+  /** 벽 가림. 기본은 켬이라 끈 것만 둔다. */
+  occlusion?: false
   hidden?: true
 }
 

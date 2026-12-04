@@ -13,6 +13,7 @@ import {
   ArrowDown,
   ArrowUp,
   Bold,
+  BrickWall,
   BringToFront,
   EyeOff,
   MoveUpRight,
@@ -878,6 +879,17 @@ function SightFields({ sight }: { sight: SightObject }) {
           range={SIGHT_DISTANCE_RANGE}
           withValue={withSightDistance}
         />
+        <Button
+          aria-pressed={sight.occlusion !== false}
+          onClick={() =>
+            change({
+              occlusion: sight.occlusion === false ? undefined : false,
+            })
+          }
+        >
+          <BrickWall aria-hidden="true" />
+          벽 가림
+        </Button>
         {sight.id !== PRESET_ID && (
           <NumberField
             label="방향"

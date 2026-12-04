@@ -74,6 +74,7 @@ import {
   walkwayOutline,
   walkwayWidth,
 } from '../walkway'
+import { visibleArea } from '../occlusion'
 import { BLOOD_COLOR, BLOOD_PATTERNS, BLOOD_SIZE } from '../traceShapes'
 import type {
   BloodMarkerObject,
@@ -1140,7 +1141,15 @@ function RouteShape({ route, scale }: { route: RouteObject; scale: number }) {
  * 시야 범위: 부채꼴, 방향 눈금, 중심 원, 이름표. 투명도는 채움에만 입힌다.
  * 중심 원은 부채꼴 밖으로 반쯤 나와 있어 화면에서 눌리는 폭을 넓힌다.
  */
-function SightShape({ sight, scale }: { sight: SightObject; scale: number }) {
+function SightShape({
+  sight,
+  scale,
+  walls,
+}: {
+  sight: SightObject
+  scale: number
+  walls: WallObject[]
+}) {
   // 늦게 실린 글꼴은 이름표의 폭이 다르다.
   useFontVersion()
   const base = sight.color ?? COLORS.line
@@ -1150,20 +1159,28 @@ function SightShape({ sight, scale }: { sight: SightObject; scale: number }) {
     ? sightLabel(sight, routeLabelFont(sight.name))
     : null
   const tip = pointToward(sight, sight.rotation, SIGHT_TICK)
+  const seen = sight.occlusion === false ? null : visibleArea(sight, walls)
+  const fan = {
+    name: 'sight-fan',
+    fill: paintColor(base, sight.colorOpacity ?? SIGHT_OPACITY),
+    stroke: color,
+    strokeWidth: DETAIL_WIDTH,
+  }
 
   return (
     <>
-      <Wedge
-        name="sight-fan"
-        x={sight.x}
-        y={sight.y}
-        radius={sightDistance(sight)}
-        angle={angle}
-        rotation={sight.rotation - 90 - angle / 2}
-        fill={paintColor(base, sight.colorOpacity ?? SIGHT_OPACITY)}
-        stroke={color}
-        strokeWidth={DETAIL_WIDTH}
-      />
+      {seen ? (
+        <Line points={seen.flatMap((p) => [p.x, p.y])} closed {...fan} />
+      ) : (
+        <Wedge
+          x={sight.x}
+          y={sight.y}
+          radius={sightDistance(sight)}
+          angle={angle}
+          rotation={sight.rotation - 90 - angle / 2}
+          {...fan}
+        />
+      )}
       <Line
         name="sight-tick"
         points={[sight.x, sight.y, tip.x, tip.y]}
@@ -1290,9 +1307,16 @@ interface ObjectShapeProps {
   scale: number
   /** 벽을 뚫는 문. 벽에만 쓰며, 좌표는 이 벽과 같은 기준이다. */
   doors?: DoorObject[]
+  /** 시야를 가리는 벽. 시야에만 준다. */
+  walls?: WallObject[]
 }
 
-export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
+export function ObjectShape({
+  object,
+  scale,
+  doors = [],
+  walls = [],
+}: ObjectShapeProps) {
   const hitWidth = MIN_HIT_WIDTH / scale
 
   switch (object.type) {
@@ -1337,7 +1361,7 @@ export function ObjectShape({ object, scale, doors = [] }: ObjectShapeProps) {
     case 'walkway':
       return <WalkwayShape walkway={object} hitWidth={hitWidth} />
     case 'sight':
-      return <SightShape sight={object} scale={scale} />
+      return <SightShape sight={object} scale={scale} walls={walls} />
     case 'dimension':
       return <DimensionShape dimension={object} scale={scale} />
   }

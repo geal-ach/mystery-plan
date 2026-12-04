@@ -28,6 +28,7 @@ import type {
   Point,
   TextBoxObject,
   WalkwayObject,
+  WallObject,
 } from '../types'
 import { ObjectShape, PathGuide } from './ObjectShape'
 
@@ -379,6 +380,18 @@ export function ObjectsLayer({
     )
   }
 
+  // 시야를 가리는 벽도 끄는 중에는 보이는 자리에서 가린다.
+  const walls = objects.filter((o) => o.type === 'wall')
+  const wallsFor = (id: string) => {
+    const own = offsetOf(id)
+    return walls.map((wall) => {
+      const offset = offsetOf(wall.id)
+      const x = offset.x - own.x
+      const y = offset.y - own.y
+      return x || y ? (translateObject(wall, { x, y }) as WallObject) : wall
+    })
+  }
+
   return (
     <Layer ref={layerRef}>
       {drawOrder(objects).map((object) => {
@@ -404,6 +417,7 @@ export function ObjectsLayer({
               object={object}
               scale={scale}
               doors={object.type === 'wall' ? doorsFor(object.id) : undefined}
+              walls={object.type === 'sight' ? wallsFor(object.id) : undefined}
             />
           </Group>
         )

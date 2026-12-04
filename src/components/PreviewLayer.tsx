@@ -42,6 +42,7 @@ export function PreviewLayer({
   const scale = useEditorStore((s) => s.view.scale)
   const canvas = useEditorStore((s) => s.project.canvas)
   const presets = useEditorStore((s) => s.presets)
+  const objects = useEditorStore((s) => s.objects)
   const guideStyle = {
     name: 'snap-guide',
     stroke: COLORS.selection,
@@ -150,7 +151,11 @@ export function PreviewLayer({
       {ruler && <RulerShape ruler={ruler} scale={scale} />}
       {ghost && (
         <Group name="placement-ghost" opacity={0.45}>
-          <ObjectShape object={ghost} scale={scale} />
+          <ObjectShape
+            object={ghost}
+            scale={scale}
+            walls={objects.filter((o) => o.type === 'wall')}
+          />
         </Group>
       )}
       {selectionBox && (

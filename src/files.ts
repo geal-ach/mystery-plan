@@ -220,6 +220,7 @@ function readSight(sight: SightObject): SightObject {
       ? sight.color
       : undefined,
     colorOpacity: opacity === SIGHT_OPACITY ? undefined : opacity,
+    occlusion: sight.occlusion === false ? false : undefined,
     hidden: sight.hidden === true ? true : undefined,
   }
 }
