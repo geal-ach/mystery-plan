@@ -640,33 +640,68 @@ function readScenes(value: unknown): Scene[] | null {
     : null
 }
 
+/** 상태 값이 객체의 것과 같은 종류인지. 글자는 객체 검사가 값을 보지 않는다. */
+const isStateValue = (key: (typeof STATE_KEYS)[number], value: unknown) =>
+  key === 'x' || key === 'y' || key === 'rotation'
+    ? isCoordinate(value)
+    : key === 'width' || key === 'height'
+      ? isLength(value)
+      : true
+
+/**
+ * 한 시간대의 상태가 온전한지. 객체에 있는 위치·크기·모양은 상태에도 모두
+ * 있어야 한다. 치수선의 간격(offset)만은 기본값이면 두지 않는다.
+ */
+const isWholeState = (raw: Data, state: Data) =>
+  STATE_KEYS.every((key) =>
+    state[key] === undefined
+      ? key === 'offset' || raw[key] === undefined
+      : isStateValue(key, state[key]),
+  )
+
 /**
  * 객체의 시간대별 상태. 상태를 입힌 객체를 객체와 같은 방식으로 검사하고
- * 다듬는다. 형식에 맞지 않으면 null이고, 상태가 하나도 없으면 모든 시간대에
- * 같은 모습으로 있는 것으로 본다.
+ * 다듬는다. states가 아예 없으면 모든 시간대에 같은 모습으로 있는 것으로 보고,
+ * 일부 시간대만 있으면 나머지에는 없는 것이다. 손상되었으면 이유를 돌려준다.
  */
-function readStates(raw: Data, read: PlanObject, scenes: Scene[]) {
-  const given = isData(raw.states) ? raw.states : {}
+function readStates(
+  raw: Data,
+  read: PlanObject,
+  scenes: Scene[],
+): Record<string, SceneState> | string {
   const states: Record<string, SceneState> = {}
-  for (const { id } of scenes) {
+  if (raw.states === undefined) {
+    for (const { id } of scenes) states[id] = stateOf(read)
+    return states
+  }
+  const given = raw.states
+  if (!isData(given) || !Object.keys(given).length) {
+    return '시간대 상태가 비어 있거나 형식이 잘못되었습니다.'
+  }
+  if (!refersTo(given, scenes)) return UNKNOWN_SCENE
+  for (const { id, name } of scenes) {
     if (!Object.hasOwn(given, id)) continue
+    const broken = `‘${name}’ 시간대의 상태가 불완전하거나 손상되었습니다.`
     const state = given[id]
-    if (!isData(state)) return null
+    if (!isData(state) || !isWholeState(raw, state)) return broken
     const variant: Data = commonOf(raw)
     for (const key of STATE_KEYS) {
       if (state[key] !== undefined) variant[key] = state[key]
     }
-    if (!isValid(variant)) return null
+    if (!isValid(variant)) return broken
     const next = stateOf(
       readSettings(readObject(variant, new Set()), []),
     )
     states[id] = { ...next, hidden: state.hidden === true ? true : undefined }
   }
-  if (!Object.keys(states).length) {
-    for (const { id } of scenes) states[id] = stateOf(read)
-  }
   return states
 }
+
+const UNKNOWN_SCENE = '시간대 상태가 없는 시간대를 가리킵니다.'
+
+/** 상태가 가리키는 시간대가 모두 있는지 */
+const refersTo = (states: Data, scenes: Scene[]) =>
+  Object.keys(states).every((key) => scenes.some(({ id }) => id === key))
 
 interface SheetData extends Data {
   id: string
@@ -699,15 +734,20 @@ function sheetsData(data: Data): SheetData[] | null {
   return sheets.length && sheets.length <= MAX_SHEETS ? sheets : null
 }
 
-/** 객체 검사를 마친 시트 하나를 읽는다. 형식에 맞지 않으면 null이다. */
+/**
+ * 객체 검사를 마친 시트 하나를 읽는다. 형식에 맞지 않으면 null이고, 시간대
+ * 상태가 손상되었으면 이유를 돌려준다.
+ */
 function readSheet(
   data: SheetData,
   index: number,
   used: Set<unknown>,
-): Sheet | null {
+): Sheet | string | null {
   const { objects } = data
   const scenes = readScenes(data.scenes)
   if (!scenes) return null
+  const name =
+    data.name.trim().slice(0, MAX_SHEET_NAME) || sheetTitle(index + 1)
   const list: PlanObject[] = objects.map((o) => readObject(o, used))
   // 번호가 없는 마커가 다른 마커의 번호를 피하도록 모두 읽은 뒤에 다듬는다.
   list.forEach((o, i) => {
@@ -725,15 +765,21 @@ function readSheet(
       if (raw.hidden === true) next.hidden = true
       else delete next.hidden
     }
+    const damaged = (reason: string) => `‘${name}’ 시트: ${reason}`
     if (scenes.length > 1) {
       const states = readStates(raw, next, scenes)
-      if (!states) return null
+      if (typeof states === 'string') return damaged(states)
       next.states = states
+    } else if (
+      // 시간대가 하나 이하면 상태는 쓰지 않지만, 없는 시간대를 가리키면
+      // 시간대 목록이 어긋난 파일이다.
+      raw.states !== undefined &&
+      !(isData(raw.states) && refersTo(raw.states, scenes))
+    ) {
+      return damaged(UNKNOWN_SCENE)
     }
     list[i] = next
   }
-  const name =
-    data.name.trim().slice(0, MAX_SHEET_NAME) || sheetTitle(index + 1)
   return { id: data.id, name, objects: list, scenes }
 }
 
@@ -744,8 +790,14 @@ const isLink = (l: unknown): l is Link =>
   typeof l.b === 'string' &&
   LINK_KINDS.some(({ kind }) => kind === l.kind)
 
-/** 파일 내용을 도면으로 읽는다. 형식에 맞지 않으면 null이다. */
-export function parseDocument(text: string): DocumentSnapshot | null {
+/**
+ * 파일 내용을 도면으로 읽는다. 형식에 맞지 않으면 null이다. 사용자에게 알릴
+ * 이유가 있으면 explain으로 넘긴다.
+ */
+export function parseDocument(
+  text: string,
+  explain?: (reason: string) => void,
+): DocumentSnapshot | null {
   let data: unknown
   try {
     data = JSON.parse(text)
@@ -766,6 +818,10 @@ export function parseDocument(text: string): DocumentSnapshot | null {
   for (const [index, entry] of raw.entries()) {
     const sheet = readSheet(entry, index, used)
     if (!sheet) return null
+    if (typeof sheet === 'string') {
+      explain?.(sheet)
+      return null
+    }
     sheets.push(sheet)
   }
   // 시트와 객체의 id는 프로젝트 전체에서 겹치지 않는다.

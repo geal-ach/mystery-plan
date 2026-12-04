@@ -160,12 +160,13 @@ export function TopBar() {
     // 같은 파일을 다시 골라도 열리도록 비운다.
     input.value = ''
     if (!file) return
+    let reason = ''
     const doc = await file
       .text()
-      .then(parseDocument)
+      .then((text) => parseDocument(text, (found) => (reason = found)))
       .catch(() => null)
     if (doc) openDocument(doc)
-    else window.alert(OPEN_ERROR)
+    else window.alert(reason ? `${OPEN_ERROR}\n${reason}` : OPEN_ERROR)
   }
 
   return (
