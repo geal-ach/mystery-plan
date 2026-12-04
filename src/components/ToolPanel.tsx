@@ -5,6 +5,7 @@ import {
   Footprints,
   MousePointer2,
   Pentagon,
+  Ruler,
   Shapes,
   Spline,
   Square,
@@ -40,6 +41,7 @@ const TOOLS: {
   { id: 'text', label: '텍스트', icon: Type, tooltip: '텍스트 · Enter 완료 · Shift+Enter 줄바꿈 · Esc 취소' },
   { id: 'textbox', label: '텍스트 상자', icon: SquareText, tooltip: '텍스트 상자 · Enter 완료 · Shift+Enter 줄바꿈 · Esc 취소' },
   { id: 'dimension', label: '치수선', icon: DimensionIcon, tooltip: '치수선 · Esc 한 단계 뒤로' },
+  { id: 'ruler', label: '거리 측정', icon: Ruler, tooltip: '거리 측정 · Enter 완료 · Backspace 점 되돌리기 · Esc 지우기' },
 ]
 
 /** 사건 현장 묶음의 도구 */

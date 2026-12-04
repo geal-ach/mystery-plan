@@ -218,6 +218,12 @@ export interface DimensionDraft {
   preview: DimensionObject | null
 }
 
+/** 재는 중이거나 다 잰 거리. cursor는 재는 중에만 있다. */
+export interface RulerDraft {
+  points: Point[]
+  cursor: Point | null
+}
+
 export interface MovePreview {
   ids: string[]
   delta: Point
@@ -618,6 +624,8 @@ export function useCanvasInteraction(
   const [gesture, gestureRef, setGesture] = useLiveState<Gesture | null>(null)
   /** 점을 찍어 그리는 중인 다각형이나 발자국 경로의 점 */
   const [path, pathRef, setPath] = useLiveState<Point[]>([])
+  /** 다 잰 거리 측정의 점. 객체가 아니라 화면에만 남는다. */
+  const [measured, measuredRef, setMeasured] = useLiveState<Point[]>([])
   const [spaceDown, spaceRef, setSpaceDown] = useLiveState(false)
   const [shiftDown, setShiftDown] = useState(false)
   /** 캔버스 기준 포인터의 화면 좌표 */
@@ -664,6 +672,13 @@ export function useCanvasInteraction(
     const state = useEditorStore.getState()
     // 치수선은 세 번째 클릭으로만 확정한다.
     if (state.tool === 'dimension') return
+    // 거리 측정은 객체를 만들지 않고 잰 모습만 남긴다.
+    if (state.tool === 'ruler') {
+      if (pathRef.current.length < 2) return
+      setMeasured(pathRef.current)
+      setPath([])
+      return
+    }
     const open = isOpenPathTool(state.tool)
     const create =
       state.tool === 'footpath'
@@ -683,7 +698,7 @@ export function useCanvasInteraction(
       state.setTool('select')
       state.select(object.id)
     }
-  }, [pathRef, setPath])
+  }, [pathRef, setMeasured, setPath])
 
   /**
    * 글자 입력을 마친다. content가 null이면 취소다. 빈 내용으로는 글자를
@@ -966,6 +981,11 @@ export function useCanvasInteraction(
     if (tool === 'polygon') addVertex(screen)
     if (isOpenPathTool(tool)) addPathPoint(hoverRef.current ?? screen)
     if (tool === 'dimension') addDimensionPoint(screen)
+    if (tool === 'ruler') {
+      // 다 잰 뒤에 찍으면 새로 잰다.
+      setMeasured([])
+      addPathPoint(screen)
+    }
     // click 이벤트의 좌표는 정수로 반올림될 수 있어,
     // 미리보기와 같은 포인터 좌표를 쓴다.
     const placed = placedAt(hoverRef.current ?? screen)
@@ -1029,7 +1049,10 @@ export function useCanvasInteraction(
       if (target?.type !== 'text') return
       state.select(target.id)
       setEditing({ text: target, isNew: false })
-    } else if (tappedRef.current && isPathTool(state.tool)) {
+    } else if (
+      tappedRef.current &&
+      (isPathTool(state.tool) || state.tool === 'ruler')
+    ) {
       finishPath()
     }
   }
@@ -1162,8 +1185,9 @@ export function useCanvasInteraction(
         ? pathRef.current.slice(0, -1)
         : [],
     )
+    setMeasured([])
     pressRef.current = null
-  }, [pathRef, setGesture, setPath])
+  }, [pathRef, setGesture, setMeasured, setPath])
 
   // 캔버스의 우클릭은 취소에 쓰므로 브라우저 메뉴를 띄우지 않는다.
   // 확장 프로그램 같은 다른 스크립트가 이벤트 전달을 끊어도 막을 수 있게
@@ -1204,6 +1228,7 @@ export function useCanvasInteraction(
       const state = useEditorStore.getState()
       if (
         pathRef.current.length > 0 ||
+        measuredRef.current.length > 0 ||
         current?.kind === 'draw' ||
         current?.kind === 'move' ||
         current?.kind === 'resize' ||
@@ -1235,6 +1260,7 @@ export function useCanvasInteraction(
     containerRef,
     gestureRef,
     hoverRef,
+    measuredRef,
     pathRef,
     spaceRef,
   ])
@@ -1281,7 +1307,7 @@ export function useCanvasInteraction(
         // 길게 눌러 반복되는 입력은 다음 단계로 넘기지 않는다.
         e.preventDefault()
         if (e.repeat) return
-        if (drafting || current) {
+        if (drafting || current || measuredRef.current.length > 0) {
           cancelInProgress()
         } else if (selectedIds.length) {
           select(null)
@@ -1386,6 +1412,7 @@ export function useCanvasInteraction(
   }, [
     cancelInProgress,
     finishPath,
+    measuredRef,
     gestureRef,
     pathRef,
     spaceRef,
@@ -1432,8 +1459,9 @@ export function useCanvasInteraction(
         pressRef.current = null
         setGesture(null)
         setPath([])
+        setMeasured([])
       }),
-    [setGesture, setPath],
+    [setGesture, setMeasured, setPath],
   )
 
   // 미리보기는 대상 객체와 보기, 배치 값이 바뀔 때마다 다시 계산하므로
@@ -1524,6 +1552,13 @@ export function useCanvasInteraction(
     }
   }
 
+  let ruler: RulerDraft | null = null
+  if (tool === 'ruler' && path.length > 0) {
+    ruler = { points: path, cursor: pointer && pathPointAt(pointer) }
+  } else if (tool === 'ruler' && measured.length > 0) {
+    ruler = { points: measured, cursor: null }
+  }
+
   const movePreview =
     gesture?.kind === 'move' && gesture.dragged && pointer
       ? moveAt(gesture.id, gesture.grab, pointer)
@@ -1596,6 +1631,8 @@ export function useCanvasInteraction(
     guides = guidesFor({ x: [moved.x], y: [moved.y] }, [resizePreview.id])
   } else if (dimensionCursor && !panning) {
     guides = guidesFor({ x: [dimensionCursor.x], y: [dimensionCursor.y] }, [])
+  } else if (ruler?.cursor && !panning) {
+    guides = guidesFor({ x: [ruler.cursor.x], y: [ruler.cursor.y] }, [])
   } else if (ghost) {
     guides = guidesFor(snapLines([attachBox(ghost)]), [])
   } else if (pathDraft && isOpenPathTool(tool) && pathCursor && !panning) {
@@ -1656,6 +1693,7 @@ export function useCanvasInteraction(
     draft,
     pathDraft,
     dimensionDraft,
+    ruler,
     ghost,
     movePreview,
     resizePreview,

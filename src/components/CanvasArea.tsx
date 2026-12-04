@@ -29,6 +29,7 @@ export function CanvasArea() {
     draft,
     pathDraft,
     dimensionDraft,
+    ruler,
     ghost,
     movePreview,
     resizePreview,
@@ -99,6 +100,7 @@ export function CanvasArea() {
           draft={draft}
           path={pathDraft}
           dimension={dimensionDraft}
+          ruler={ruler}
           ghost={ghost}
           selectionBox={selectionBox}
           guides={guides}

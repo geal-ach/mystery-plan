@@ -43,6 +43,8 @@ export type Tool =
   | 'sight'
   /** 곡선 보행로 */
   | 'walkway'
+  /** 도면에 남기지 않는 거리 측정 */
+  | 'ruler'
   /** 치수선 */
   | 'dimension'
   | 'object'

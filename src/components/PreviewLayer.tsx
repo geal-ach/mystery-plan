@@ -3,6 +3,7 @@ import type { Box, SnapLines } from '../geometry'
 import type {
   DimensionDraft,
   PathDraft,
+  RulerDraft,
 } from '../hooks/useCanvasInteraction'
 import { createFootpath, createRoute, createWalkway } from '../objects'
 import { withPreset } from '../preset'
@@ -10,6 +11,7 @@ import { useEditorStore } from '../store'
 import { COLORS } from '../theme'
 import type { PlanObject } from '../types'
 import { ObjectShape, PathGuide } from './ObjectShape'
+import { RulerShape } from './RulerShape'
 
 interface PreviewLayerProps {
   draft: PlanObject | null
@@ -17,6 +19,8 @@ interface PreviewLayerProps {
   path: PathDraft | null
   /** 그리는 중인 치수선 */
   dimension: DimensionDraft | null
+  /** 임시 거리 측정 */
+  ruler: RulerDraft | null
   /** 커서 위치에 놓일 객체 */
   ghost: PlanObject | null
   /** 끌고 있는 범위 선택 상자 */
@@ -30,6 +34,7 @@ export function PreviewLayer({
   draft,
   path: pathDraft,
   dimension,
+  ruler,
   ghost,
   selectionBox,
   guides,
@@ -142,6 +147,7 @@ export function PreviewLayer({
           ))}
         </>
       )}
+      {ruler && <RulerShape ruler={ruler} scale={scale} />}
       {ghost && (
         <Group name="placement-ghost" opacity={0.45}>
           <ObjectShape object={ghost} scale={scale} />
