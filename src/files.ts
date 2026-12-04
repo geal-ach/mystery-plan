@@ -18,6 +18,14 @@ import {
 } from './sight'
 import { DEFAULT_WALKWAY_WIDTH, WALKWAY_WIDTH_RANGE } from './walkway'
 import { LIBRARY } from './library'
+import {
+  commonOf,
+  MAX_SCENE_NAME,
+  MAX_SCENES,
+  sceneName,
+  STATE_KEYS,
+  stateOf,
+} from './scenes'
 import { canHaveRoof, ROOF_SHAPES } from './roof'
 import { BODY_POSES, DEFAULT_BODY_POSE } from './markerShapes'
 import { BLOOD_PATTERNS } from './traceShapes'
@@ -66,6 +74,8 @@ import type {
   MarkerObject,
   PlanObject,
   Project,
+  Scene,
+  SceneState,
   TextObject,
 } from './types'
 
@@ -88,12 +98,14 @@ const MAX_VALUE = 10000
 const round = (_key: string, value: unknown) =>
   typeof value === 'number' ? Math.round(value * 100) / 100 : value
 
-export const serialize = ({ project, objects }: DocumentSnapshot) =>
+export const serialize = ({ project, objects, scenes }: DocumentSnapshot) =>
   JSON.stringify(
     {
       format: FORMAT,
       version: VERSION,
       project,
+      // 시간대를 만들지 않은 도면에는 적지 않는다.
+      ...(scenes.length && { scenes }),
       // 시야 범위는 위를 보는 방향(0)을 적지 않는다.
       objects: objects.map((o) =>
         o.type === 'sight' && o.rotation === 0
@@ -556,6 +568,71 @@ const isProject = (p: unknown) =>
   isWithin(p.canvas.width, CANVAS_RANGE) &&
   isWithin(p.canvas.height, CANVAS_RANGE)
 
+const isValid = (o: unknown) => isTextData(o) || isSight(o) || isObject(o)
+
+/** 검사를 통과한 객체 하나를 읽는다. 마커 번호를 줄 때는 others를 피한다. */
+function readObject(data: unknown, used: Set<unknown>) {
+  return isTextData(data)
+    ? readText(data, used)
+    : readRoof(readShape(data as PlanObject))
+}
+
+/** 종류마다의 설정을 채운다. */
+function readSettings(o: PlanObject, others: PlanObject[]): PlanObject {
+  if (o.type === 'marker') return readMarker(o, others)
+  if (o.type === 'footpath') return readFootpath(o)
+  if (o.type === 'route') return readRoute(o)
+  if (o.type === 'walkway') return readWalkway(o)
+  if (o.type === 'sight') return readSight(o)
+  if (o.type === 'dimension') return readDimension(o)
+  return o
+}
+
+/** 파일의 시간대. 없으면 빈 목록이고, 형식에 맞지 않으면 null이다. */
+function readScenes(value: unknown): Scene[] | null {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > MAX_SCENES) return null
+  const valid = value.every(
+    (s) => isData(s) && isText(s.id) && s.id !== '' && isText(s.name),
+  )
+  if (!valid) return null
+  const scenes = (value as Scene[]).map(({ id, name }, i) => ({
+    id,
+    name: name.trim().slice(0, MAX_SCENE_NAME) || sceneName(i + 1),
+  }))
+  return new Set(scenes.map((s) => s.id)).size === scenes.length
+    ? scenes
+    : null
+}
+
+/**
+ * 객체의 시간대별 상태. 상태를 입힌 객체를 객체와 같은 방식으로 검사하고
+ * 다듬는다. 형식에 맞지 않으면 null이고, 상태가 하나도 없으면 모든 시간대에
+ * 같은 모습으로 있는 것으로 본다.
+ */
+function readStates(raw: Data, read: PlanObject, scenes: Scene[]) {
+  const given = isData(raw.states) ? raw.states : {}
+  const states: Record<string, SceneState> = {}
+  for (const { id } of scenes) {
+    if (!Object.hasOwn(given, id)) continue
+    const state = given[id]
+    if (!isData(state)) return null
+    const variant: Data = commonOf(raw)
+    for (const key of STATE_KEYS) {
+      if (state[key] !== undefined) variant[key] = state[key]
+    }
+    if (!isValid(variant)) return null
+    const next = stateOf(
+      readSettings(readObject(variant, new Set()), []),
+    )
+    states[id] = { ...next, hidden: state.hidden === true ? true : undefined }
+  }
+  if (!Object.keys(states).length) {
+    for (const { id } of scenes) states[id] = stateOf(read)
+  }
+  return states
+}
+
 /** 파일 내용을 도면으로 읽는다. 형식에 맞지 않으면 null이다. */
 export function parseDocument(text: string): DocumentSnapshot | null {
   let data: unknown
@@ -570,27 +647,36 @@ export function parseDocument(text: string): DocumentSnapshot | null {
   const { project, objects } = data
   if (!isProject(project) || !Array.isArray(objects)) return null
   if (objects.length > MAX_OBJECTS) return null
-  if (!objects.every((o) => isTextData(o) || isSight(o) || isObject(o))) {
-    return null
-  }
+  if (!objects.every(isValid)) return null
+  const scenes = readScenes(data.scenes)
+  if (!scenes) return null
   // 글자의 id가 다른 객체와 겹치면 글자 쪽에 새 id를 붙인다.
   const used = new Set<unknown>(
     objects.filter((o) => !isTextData(o)).map((o) => (o as PlanObject).id),
   )
-  const list = objects.map((o) =>
-    isTextData(o) ? readText(o, used) : readRoof(readShape(o as PlanObject)),
-  )
+  const list: PlanObject[] = objects.map((o) => readObject(o, used))
   // 번호가 없는 마커가 다른 마커의 번호를 피하도록 모두 읽은 뒤에 다듬는다.
   list.forEach((o, i) => {
-    if (o.type === 'marker') list[i] = readMarker(o, list)
-    if (o.type === 'footpath') list[i] = readFootpath(o)
-    if (o.type === 'route') list[i] = readRoute(o)
-    if (o.type === 'walkway') list[i] = readWalkway(o)
-    if (o.type === 'sight') list[i] = readSight(o)
-    if (o.type === 'dimension') list[i] = readDimension(o)
+    list[i] = readSettings(o, list)
   })
   if (new Set(list.map((o) => o.id)).size !== list.length) return null
-  return { project: project as Project, objects: list }
+  for (const [i, o] of list.entries()) {
+    const raw = objects[i] as Data
+    const next = { ...o }
+    delete next.states
+    // 마커의 숨김은 readMarker가 읽었다.
+    if (next.type !== 'marker') {
+      if (raw.hidden === true) next.hidden = true
+      else delete next.hidden
+    }
+    if (scenes.length > 1) {
+      const states = readStates(raw, next, scenes)
+      if (!states) return null
+      next.states = states
+    }
+    list[i] = next
+  }
+  return { project: project as Project, objects: list, scenes }
 }
 
 /** 파일 이름에 쓸 수 없는 글자를 바꾼다. */

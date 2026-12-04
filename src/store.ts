@@ -23,6 +23,20 @@ import {
   presetKey,
   type Presets,
 } from './preset'
+import {
+  activeScene,
+  addScene,
+  applyView,
+  moveScene,
+  removeScene,
+  renameScene,
+  neighborOf,
+  type Replay,
+  type SceneStatus,
+  sceneView,
+  setEverywhere,
+  setStatus,
+} from './scenes'
 import { resizeWalkway } from './walkway'
 import { numberCopies } from './markers'
 import { SIGHT_TURN } from './sight'
@@ -95,6 +109,20 @@ interface EditorState extends DocumentSnapshot {
   clipboard: PlanObject[]
   /** 속성 단을 펼칠 때 물건이 가려져 도면을 왼쪽으로 민 만큼 */
   panelShift: number
+  /** 지금 보는 시간대. 문서가 아니라서 저장도 실행 취소도 하지 않는다. */
+  sceneId: string | null
+
+  /** 시간대를 바꾼다. 그 시간대에 없는 객체는 선택을 푼다. */
+  showScene: (id: string) => void
+  /** 지금 시간대를 옮겨 담은 새 시간대를 더하고 그리로 간다. */
+  addScene: () => void
+  renameScene: (id: string, name: string) => void
+  moveScene: (id: string, by: -1 | 1) => void
+  removeScene: (id: string) => void
+  /** 고른 객체의 지금 시간대 표시 상태 */
+  setSelectedStatus: (status: SceneStatus) => void
+  /** 고른 객체를 모든 시간대에 두거나 지금 시간대에만 남긴다. */
+  setSelectedEverywhere: (everywhere: boolean) => void
 
   /**
    * 문서(project, objects)를 바꾸는 유일한 통로.
@@ -180,7 +208,20 @@ const CLEARED = {
   selectedIds: [] as string[],
   lastPlacedId: null,
   panelShift: 0,
+  sceneId: null,
 } as const
+
+type SceneChoice = Pick<EditorState, 'objects' | 'scenes' | 'sceneId'>
+
+/** 지금 시간대에 있는 객체. 화면과 편집은 이 목록을 다룬다. */
+export const selectObjects = ({ objects, scenes, sceneId }: SceneChoice) =>
+  sceneView(objects, activeScene(scenes, sceneId))
+
+/** 지금 시간대에 있는 것만 남긴 선택 */
+const keepSelected = (ids: string[], state: SceneChoice) => {
+  const present = new Set(selectObjects(state).map((o) => o.id))
+  return ids.filter((id) => present.has(id))
+}
 
 /** 객체를 count개 더할 수 있는지. 상한을 넘으면 알리고 false다. */
 const hasRoom = (objects: PlanObject[], count: number) => {
@@ -189,9 +230,34 @@ const hasRoom = (objects: PlanObject[], count: number) => {
   return false
 }
 
+/** 지금 시간대의 객체 목록을 고쳐 문서에 넣는다. */
+const commitView = (
+  change: (view: PlanObject[]) => PlanObject[],
+  replay?: Replay,
+) => {
+  const { scenes, sceneId, commit } = useEditorStore.getState()
+  const active = activeScene(scenes, sceneId)
+  commit(({ objects }) => ({
+    objects: applyView(
+      objects,
+      active,
+      change(sceneView(objects, active)),
+      replay,
+    ),
+  }))
+}
+
+/** 문서를 바꾼 뒤 지금 시간대에 없는 객체의 선택을 푼다. */
+const dropAbsent = () =>
+  useEditorStore.setState((state) => ({
+    selectedIds: keepSelected(state.selectedIds, state),
+  }))
+
 export const useEditorStore = create<EditorState>()((set, get) => ({
   project: newProject(),
   objects: [],
+  scenes: [],
+  sceneId: null,
   tool: 'select',
   libraryItemId: null,
   libraryCategory: null,
@@ -215,7 +281,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
   commit: (recipe) =>
     set((state) => {
-      const current = { project: state.project, objects: state.objects }
+      const current = {
+        project: state.project,
+        objects: state.objects,
+        scenes: state.scenes,
+      }
       return {
         ...recipe(current),
         history: {
@@ -227,26 +297,29 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
   addObject: (object) => {
     if (!hasRoom(get().objects, 1)) return false
-    get().commit(({ objects }) => ({ objects: [...objects, object] }))
+    commitView((view) => [...view, object])
     return true
   },
 
   // 바뀌는 것이 없으면 히스토리에 쌓지 않는다. 함께 한 동작은 한 건이다.
   moveObjects: (ids, delta) => {
     if (delta.x === 0 && delta.y === 0) return
-    if (!get().objects.some((object) => ids.includes(object.id))) return
-    get().commit(({ objects }) => ({
-      objects: objects.map((object) =>
+    const view = selectObjects(get())
+    if (!view.some((object) => ids.includes(object.id))) return
+    commitView((objects) =>
+      objects.map((object) =>
         ids.includes(object.id) ? translateObject(object, delta) : object,
       ),
-    }))
+    )
   },
 
   removeObjects: (ids) => {
-    if (!get().objects.some((object) => ids.includes(object.id))) return
-    get().commit(({ objects }) => ({
-      objects: objects.filter((object) => !ids.includes(object.id)),
-    }))
+    const view = selectObjects(get())
+    if (!view.some((object) => ids.includes(object.id))) return
+    // 지우면 모든 시간대에서 없어진다.
+    commitView((objects) =>
+      objects.filter((object) => !ids.includes(object.id)),
+    )
     set(({ selectedIds }) => ({
       selectedIds: selectedIds.filter((id) => !ids.includes(id)),
     }))
@@ -259,7 +332,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
   // 크기가 그대로면 히스토리에 쌓지 않는다.
   resizeObject: (id, box) => {
-    const target = get().objects.find((object) => object.id === id)
+    const target = selectObjects(get()).find((object) => object.id === id)
     if (!target || !isResizable(target)) return
     const same =
       target.x === box.x &&
@@ -267,20 +340,20 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       target.width === box.width &&
       target.height === box.height
     if (same) return
-    get().commit(({ objects }) => ({
-      objects: objects.map((object) =>
+    commitView((objects) =>
+      objects.map((object) =>
         object !== target
           ? object
           : target.type === 'walkway'
             ? resizeWalkway(target, box)
             : { ...target, ...box },
       ),
-    }))
+    )
   },
 
   // 값이 그대로면 히스토리에 쌓지 않는다.
   editObject: (id, edit) => {
-    const { objects, project, commit } = get()
+    const { project } = get()
     // 견본 객체의 편집은 이력에 남기지 않고 미리 정한 값만 바꾼다.
     if (id === PRESET_ID) {
       const state = get()
@@ -292,36 +365,42 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       }
       return
     }
-    const target = objects.find((object) => object.id === id)
+    const target = selectObjects(get()).find((object) => object.id === id)
     const next = target && edit(target, project.canvas)
     if (!next || JSON.stringify(next) === JSON.stringify(target)) return
-    commit(() => ({
-      objects: objects.map((object) => (object === target ? next : object)),
-    }))
+    commitView(
+      (objects) =>
+        objects.map((object) => (object === target ? next : object)),
+      (other) => edit(other, project.canvas),
+    )
   },
 
   duplicateSelected: () => {
-    const { objects, selectedIds, project, commit, setTool } = get()
-    const targets = objects.filter((object) => selectedIds.includes(object.id))
+    const { objects, selectedIds, project, setTool } = get()
+    const targets = selectObjects(get()).filter((object) =>
+      selectedIds.includes(object.id),
+    )
     if (!targets.length || !hasRoom(objects, targets.length)) return
     const offset = { x: project.gridSize, y: project.gridSize }
     const copies = numberCopies(
       cloneObjects(targets, offset, project.canvas),
       objects,
     )
-    commit(() => ({ objects: [...objects, ...copies] }))
+    commitView((view) => [...view, ...copies])
     setTool('select')
     set({ selectedIds: copies.map((copy) => copy.id) })
   },
 
   copySelected: () => {
-    const { objects, selectedIds } = get()
-    const targets = objects.filter((object) => selectedIds.includes(object.id))
+    const { selectedIds } = get()
+    const targets = selectObjects(get()).filter((object) =>
+      selectedIds.includes(object.id),
+    )
     if (targets.length) set({ clipboard: targets })
   },
 
   paste: (at) => {
-    const { clipboard, objects, project, snapMode, commit, setTool } = get()
+    const { clipboard, objects, project, snapMode, setTool } = get()
     if (!clipboard.length || !hasRoom(objects, clipboard.length)) return
     const { canvas, gridSize } = project
     const copies = numberCopies(
@@ -331,32 +410,34 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         canvas,
         snapMode,
         gridSize,
-        objects,
+        selectObjects(get()),
       ),
       objects,
     )
-    commit(() => ({ objects: [...objects, ...copies] }))
+    commitView((view) => [...view, ...copies])
     setTool('select')
     set({ selectedIds: copies.map((copy) => copy.id) })
   },
 
   reorderSelected: (move) => {
-    const { objects, selectedIds, commit } = get()
+    const { selectedIds } = get()
     if (selectedIds.length !== 1) return
-    const next = reorderObjects(objects, selectedIds[0], move)
-    if (next) commit(() => ({ objects: next }))
+    const next = reorderObjects(selectObjects(get()), selectedIds[0], move)
+    if (next) commitView(() => next)
   },
 
   alignSelected: (kind) => {
-    const { project, objects, selectedIds, commit } = get()
-    const next = alignObjects(objects, selectedIds, kind, project.canvas)
-    if (next) commit(() => ({ objects: next }))
+    const { project, selectedIds } = get()
+    const view = selectObjects(get())
+    const next = alignObjects(view, selectedIds, kind, project.canvas)
+    if (next) commitView(() => next)
   },
 
   distributeSelected: (axis) => {
-    const { project, objects, selectedIds, commit } = get()
-    const next = distributeObjects(objects, selectedIds, axis, project.canvas)
-    if (next) commit(() => ({ objects: next }))
+    const { project, selectedIds } = get()
+    const view = selectObjects(get())
+    const next = distributeObjects(view, selectedIds, axis, project.canvas)
+    if (next) commitView(() => next)
   },
 
   // 돌리거나 뒤집을 수 없는 객체는 히스토리에 쌓지 않는다.
@@ -369,29 +450,30 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   flipSelected: () => get().changeSelected(flipObject),
 
   changeSelected: (change) => {
-    const { objects, selectedIds, commit } = get()
+    const { selectedIds } = get()
     let changed = false
-    const next = objects.map((object) => {
+    const next = selectObjects(get()).map((object) => {
       const result = selectedIds.includes(object.id) && change(object)
       if (!result) return object
       changed = true
       return result
     })
-    if (changed) commit(() => ({ objects: next }))
+    if (changed) commitView(() => next, change)
   },
 
   undo: () =>
     set((state) => {
       const previous = state.history.past.at(-1)
       if (!previous || state.interacting) return {}
-      const current = { project: state.project, objects: state.objects }
-      // 되돌린 상태에 없는 객체는 선택을 푼다.
-      const kept = state.selectedIds.filter((id) =>
-        previous.objects.some((o) => o.id === id),
-      )
+      const current = {
+        project: state.project,
+        objects: state.objects,
+        scenes: state.scenes,
+      }
       return {
         ...previous,
-        selectedIds: kept,
+        // 되돌린 상태의 지금 시간대에 없는 객체는 선택을 푼다.
+        selectedIds: keepSelected(state.selectedIds, { ...state, ...previous }),
         history: {
           past: state.history.past.slice(0, -1),
           future: [current, ...state.history.future],
@@ -403,12 +485,14 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set((state) => {
       const [next, ...rest] = state.history.future
       if (!next || state.interacting) return {}
-      const current = { project: state.project, objects: state.objects }
+      const current = {
+        project: state.project,
+        objects: state.objects,
+        scenes: state.scenes,
+      }
       return {
         ...next,
-        selectedIds: state.selectedIds.filter((id) =>
-          next.objects.some((o) => o.id === id),
-        ),
+        selectedIds: keepSelected(state.selectedIds, { ...state, ...next }),
         history: {
           past: [...state.history.past, current],
           future: rest,
@@ -417,6 +501,75 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     }),
 
   setInteracting: (interacting) => set({ interacting }),
+
+  showScene: (sceneId) => {
+    const { scenes, interacting } = get()
+    if (interacting || sceneId === activeScene(scenes, get().sceneId)) return
+    set({ sceneId, lastPlacedId: null })
+    dropAbsent()
+  },
+
+  addScene: () => {
+    const { scenes, objects, sceneId, commit } = get()
+    const { id, ...next } = addScene(
+      { scenes, objects },
+      activeScene(scenes, sceneId),
+    )
+    commit(() => next)
+    set({ sceneId: id, lastPlacedId: null })
+    dropAbsent()
+  },
+
+  renameScene: (id, name) => {
+    const scenes = renameScene(get().scenes, id, name)
+    if (scenes) get().commit(() => ({ scenes }))
+  },
+
+  moveScene: (id, by) => {
+    const { scenes, sceneId } = get()
+    const next = moveScene(scenes, id, by)
+    if (!next) return
+    // 첫 시간대를 보던 중이어도 순서만 바뀌고 보는 시간대는 그대로다.
+    set({ sceneId: activeScene(scenes, sceneId) })
+    get().commit(() => ({ scenes: next }))
+  },
+
+  removeScene: (id) => {
+    const { scenes, objects, sceneId, commit } = get()
+    const next = removeScene({ scenes, objects }, id)
+    if (!next) return
+    const active = activeScene(scenes, sceneId)
+    set({
+      sceneId: active === id ? neighborOf(scenes, id).id : active,
+      lastPlacedId: null,
+    })
+    commit(() => next)
+    dropAbsent()
+  },
+
+  setSelectedStatus: (status) => {
+    const { objects, scenes, sceneId, selectedIds, commit } = get()
+    const active = activeScene(scenes, sceneId)
+    if (active === null) return
+    const next = setStatus(objects, selectedIds, active, status)
+    if (!next) return
+    commit(() => ({ objects: next }))
+    dropAbsent()
+  },
+
+  setSelectedEverywhere: (everywhere) => {
+    const { objects, scenes, sceneId, selectedIds, commit } = get()
+    const active = activeScene(scenes, sceneId)
+    if (active === null) return
+    const next = setEverywhere(
+      objects,
+      selectedIds,
+      scenes,
+      active,
+      everywhere,
+    )
+    if (next) commit(() => ({ objects: next }))
+  },
 
   // 다른 도구나 물건으로 바꾸면 배치 방향과 반전은 처음 값으로 돌아간다.
   setTool: (tool) =>
@@ -512,7 +665,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       let panelShift = state.panelShift
       if (panel < 0) {
         // 펼칠 때: 고른 물건이 가려질 때만, 보이게 할 만큼만 민다.
-        const selected = state.objects.filter((o) =>
+        const selected = selectObjects(state).filter((o) =>
           state.selectedIds.includes(o.id),
         )
         if (selected.length) {
@@ -560,6 +713,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       ...NEW_PLACEMENT,
       project: newProject(),
       objects: [],
+      scenes: [],
       history: { past: [], future: [] },
     })
     get().fitToView()

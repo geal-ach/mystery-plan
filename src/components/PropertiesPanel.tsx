@@ -12,9 +12,11 @@ import {
   AlignVerticalJustifyStart,
   ArrowDown,
   ArrowUp,
+  Ban,
   Bold,
   BrickWall,
   BringToFront,
+  Eye,
   EyeOff,
   MoveUpRight,
   Italic,
@@ -36,7 +38,12 @@ import {
   restyleFootprint,
   turnsFreely,
 } from '../markers'
-import { BLOOD_COLOR, BLOOD_PATTERNS, FOOTPRINT_STYLES } from '../traceShapes'
+import {
+  BLOOD_COLOR,
+  BLOOD_PATTERNS,
+  FOOTPRINT_STYLES,
+  type FootprintStyle,
+} from '../traceShapes'
 import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from '../footpath'
 import { clamp } from '../geometry'
 import { hasPaintedFace } from '../symbols'
@@ -82,7 +89,14 @@ import {
   type TextPatch,
   WINDOW_OPEN_STATES,
 } from '../objects'
-import { useEditorStore } from '../store'
+import {
+  activeScene,
+  canBeAbsent,
+  isEverywhere,
+  type SceneStatus,
+  statusOf,
+} from '../scenes'
+import { selectObjects, useEditorStore } from '../store'
 import { MAX_TEXT_LENGTH, TEXT_FONTS } from '../text'
 import { COLORS, EVIDENCE_COLOR, OUTLINE_WIDTH } from '../theme'
 import type {
@@ -114,6 +128,9 @@ import { Panel } from './Panel'
 
 const INPUT_CLASS =
   'h-(--input-height) min-w-0 flex-1 rounded-(--radius) border border-edge bg-input px-2 text-ink disabled:bg-panel disabled:text-muted'
+
+/** 시간대가 둘 이상인지. 그때 숨김은 표시 상태에서 고른다. */
+const useTimed = () => useEditorStore((s) => s.scenes.length > 1)
 
 /** 속성 묶음. 묶음 사이는 선 하나로 나눈다. */
 function Section({ children }: { children: ReactNode }) {
@@ -221,7 +238,7 @@ const ORDER_BUTTONS: { move: OrderMove; name: string; icon: LucideIcon }[] = [
 
 /** 같은 층 안의 그리는 순서. 더 옮길 수 없는 단추는 잠긴다. */
 function OrderButtons({ id }: { id: string }) {
-  const objects = useEditorStore((s) => s.objects)
+  const objects = useEditorStore(selectObjects)
   const reorderSelected = useEditorStore((s) => s.reorderSelected)
 
   return (
@@ -656,10 +673,10 @@ function BloodFields({
 /** 발자국의 종류. 중심과 높이를 두고 너비는 종류의 비율을 따른다. */
 function FootprintFields({
   marker,
-  change,
+  restyle,
 }: {
   marker: FootprintMarkerObject
-  change: (patch: Partial<FootprintMarkerObject>) => void
+  restyle: (style: FootprintStyle) => void
 }) {
   return (
     <div className="flex flex-col gap-1" role="group" aria-label="종류">
@@ -670,7 +687,7 @@ function FootprintFields({
             key={style}
             className="px-0! text-title"
             aria-pressed={marker.style === style}
-            onClick={() => change(restyleFootprint(marker, style))}
+            onClick={() => restyle(style)}
           >
             {name}
           </Button>
@@ -730,6 +747,7 @@ function MarkerFields({
   marker: MarkerObject
   edit: (change: (target: MarkerObject) => MarkerObject) => void
 }) {
+  const timed = useTimed()
   return (
     <>
       {(marker.kind === 'body' || marker.kind === 'evidence') && (
@@ -746,12 +764,14 @@ function MarkerFields({
       {marker.kind === 'footprint' && (
         <FootprintFields
           marker={marker}
-          change={(patch) =>
-            edit((o) => (o.kind === 'footprint' ? { ...o, ...patch } : o))
+          restyle={(style) =>
+            edit((o) =>
+              o.kind === 'footprint' ? restyleFootprint(o, style) : o,
+            )
           }
         />
       )}
-      {marker.id !== PRESET_ID && (
+      {marker.id !== PRESET_ID && !timed && (
         <Button
           aria-pressed={marker.hidden}
           onClick={() => edit((o) => ({ ...o, hidden: !o.hidden }))}
@@ -849,6 +869,7 @@ const withSightDistance = (
 /** 시야 범위의 속성. 번호·설명과 위치·크기 칸은 두지 않는다. */
 function SightFields({ sight }: { sight: SightObject }) {
   const editObject = useEditorStore((s) => s.editObject)
+  const timed = useTimed()
   const change = (patch: Partial<SightObject>) =>
     editObject(sight.id, (o) =>
       o.type === 'sight' ? { ...o, ...patch } : null,
@@ -898,7 +919,7 @@ function SightFields({ sight }: { sight: SightObject }) {
             onCommit={(angle) => change({ rotation: normalizeAngle(angle) })}
           />
         )}
-        {sight.id !== PRESET_ID && (
+        {sight.id !== PRESET_ID && !timed && (
           <Button
             aria-pressed={sight.hidden === true}
             onClick={() => change({ hidden: sight.hidden ? undefined : true })}
@@ -1019,6 +1040,7 @@ const START_FEET: { foot: FootpathObject['startFoot']; name: string }[] = [
 /** 발자국 경로의 속성. 이름·번호·설명과 위치·크기 칸은 두지 않는다. */
 function FootpathFields({ path }: { path: FootpathObject }) {
   const editObject = useEditorStore((s) => s.editObject)
+  const timed = useTimed()
   const change = (patch: Partial<FootpathObject>) =>
     editObject(path.id, (o) =>
       o.type === 'footpath' ? { ...o, ...patch } : null,
@@ -1061,7 +1083,7 @@ function FootpathFields({ path }: { path: FootpathObject }) {
             </Button>
           ))}
         </div>
-        {path.id !== PRESET_ID && (
+        {path.id !== PRESET_ID && !timed && (
           <Button
             aria-pressed={path.hidden === true}
             onClick={() => change({ hidden: path.hidden ? undefined : true })}
@@ -1098,6 +1120,7 @@ const ARROW_MODES: { value: RouteObject['arrows']; name: string }[] = [
 /** 이동 경로의 속성. 번호·설명과 위치·크기 칸은 두지 않는다. */
 function RouteFields({ route }: { route: RouteObject }) {
   const editObject = useEditorStore((s) => s.editObject)
+  const timed = useTimed()
   const edit = (change: (target: RouteObject) => PlanObject | null) =>
     editObject(route.id, (o) => (o.type === 'route' ? change(o) : null))
   const change = (patch: Partial<RouteObject>) =>
@@ -1150,7 +1173,7 @@ function RouteFields({ route }: { route: RouteObject }) {
           value={route.strokeWidth ?? OUTLINE_WIDTH}
           onCommit={(v) => edit((o) => setLineWidth(o, v))}
         />
-        {route.id !== PRESET_ID && (
+        {route.id !== PRESET_ID && !timed && (
           <Button
             aria-pressed={route.hidden === true}
             onClick={() => change({ hidden: route.hidden ? undefined : true })}
@@ -1182,6 +1205,7 @@ const DIMENSION_MODES: { value: DimensionMode | undefined; name: string }[] = [
 /** 치수선의 속성. 측정값은 보여 주기만 하고, 이름·위치·크기 칸은 두지 않는다. */
 function DimensionFields({ dimension }: { dimension: DimensionObject }) {
   const editObject = useEditorStore((s) => s.editObject)
+  const timed = useTimed()
   const edit = (change: (target: DimensionObject) => PlanObject) =>
     editObject(dimension.id, (o) =>
       o.type === 'dimension' ? change(o) : null,
@@ -1249,7 +1273,7 @@ function DimensionFields({ dimension }: { dimension: DimensionObject }) {
             </Button>
           ))}
         </div>
-        {dimension.id !== PRESET_ID && (
+        {dimension.id !== PRESET_ID && !timed && (
           <Button
             aria-pressed={dimension.hidden === true}
             onClick={() => change({ hidden: dimension.hidden ? undefined : true })}
@@ -1588,6 +1612,85 @@ function DocumentFields() {
   )
 }
 
+const STATUS_BUTTONS: {
+  status: SceneStatus
+  name: string
+  icon: LucideIcon
+}[] = [
+  { status: 'shown', name: '표시', icon: Eye },
+  { status: 'hidden', name: '숨김', icon: EyeOff },
+  { status: 'absent', name: '없음', icon: Ban },
+]
+
+/** 자기 속성 안에 숨김 단추가 있는 종류 */
+const OWN_HIDDEN = ['marker', 'sight', 'footpath', 'route', 'dimension']
+
+/** 고른 객체의 지금 시간대 표시 상태와, 모든 시간대에 둘지 */
+function SceneFields() {
+  const scenes = useEditorStore((s) => s.scenes)
+  const active = useEditorStore((s) => activeScene(s.scenes, s.sceneId))
+  const stored = useEditorStore((s) => s.objects)
+  const view = useEditorStore(selectObjects)
+  const selectedIds = useEditorStore((s) => s.selectedIds)
+  const editObject = useEditorStore((s) => s.editObject)
+  const setStatus = useEditorStore((s) => s.setSelectedStatus)
+  const setEverywhere = useEditorStore((s) => s.setSelectedEverywhere)
+  const targets = view.filter((o) => selectedIds.includes(o.id))
+  if (!targets.length) return null
+
+  if (active === null) {
+    // 시간대를 지워 하나만 남아도 숨겨 둔 것은 다시 보일 수 있어야 한다.
+    const [only] = targets
+    if (targets.length > 1 || !only.hidden) return null
+    if (OWN_HIDDEN.includes(only.type)) return null
+    return (
+      <Section>
+        <Button
+          aria-pressed
+          onClick={() =>
+            editObject(
+              only.id,
+              (o) => ({ ...o, hidden: undefined }) as PlanObject,
+            )
+          }
+        >
+          <EyeOff aria-hidden="true" />
+          숨김
+        </Button>
+      </Section>
+    )
+  }
+
+  const chosen = stored.filter((o) => selectedIds.includes(o.id))
+  const everywhere = chosen.every((o) => isEverywhere(o, scenes))
+  // 다른 어느 시간대에도 없는 객체는 없애지 않고 삭제로 지운다.
+  const removable = chosen.every((o) => canBeAbsent(o, active))
+  return (
+    <Section>
+      <div className="grid grid-cols-3 gap-1" role="group" aria-label="표시 상태">
+        {STATUS_BUTTONS.map(({ status, name, icon: Icon }) => (
+          <Button
+            key={status}
+            className="px-0! text-title"
+            aria-pressed={targets.every((o) => statusOf(o) === status)}
+            disabled={status === 'absent' && !removable}
+            onClick={() => setStatus(status)}
+          >
+            <Icon aria-hidden="true" />
+            {name}
+          </Button>
+        ))}
+      </div>
+      <Button
+        aria-pressed={everywhere}
+        onClick={() => setEverywhere(!everywhere)}
+      >
+        모든 시간대에 존재
+      </Button>
+    </Section>
+  )
+}
+
 type Tab = 'props' | 'list'
 
 const TABS: { tab: Tab; name: string }[] = [
@@ -1633,7 +1736,7 @@ export function PropertiesPanel() {
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const selected = useEditorStore((s) =>
     s.selectedIds.length === 1
-      ? s.objects.find((object) => object.id === s.selectedIds[0])
+      ? selectObjects(s).find((object) => object.id === s.selectedIds[0])
       : undefined,
   )
   const count = selectedIds.length
@@ -1657,11 +1760,13 @@ export function PropertiesPanel() {
         <>
           {count === 0 && !draft && <DocumentFields />}
           {draft && <ObjectFields key={presetKey(choice)} object={draft} />}
+          {count === 1 && <SceneFields />}
           {/* 다른 객체를 고르면 입력 칸을 새로 만든다. */}
           {selected && <ObjectFields key={selected.id} object={selected} />}
           {count > 1 && (
             <>
               <span>{count}개 선택</span>
+              <SceneFields />
               <AlignFields count={count} />
               <Section>
                 <DeleteButton ids={selectedIds} />

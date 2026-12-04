@@ -7,7 +7,7 @@ import type {
 } from '../hooks/useCanvasInteraction'
 import { createFootpath, createRoute, createWalkway } from '../objects'
 import { withPreset } from '../preset'
-import { useEditorStore } from '../store'
+import { selectObjects, useEditorStore } from '../store'
 import { COLORS } from '../theme'
 import type { PlanObject } from '../types'
 import { ObjectShape, PathGuide } from './ObjectShape'
@@ -42,7 +42,7 @@ export function PreviewLayer({
   const scale = useEditorStore((s) => s.view.scale)
   const canvas = useEditorStore((s) => s.project.canvas)
   const presets = useEditorStore((s) => s.presets)
-  const objects = useEditorStore((s) => s.objects)
+  const objects = useEditorStore(selectObjects)
   const guideStyle = {
     name: 'snap-guide',
     stroke: COLORS.selection,

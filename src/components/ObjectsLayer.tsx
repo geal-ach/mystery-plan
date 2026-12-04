@@ -15,7 +15,7 @@ import {
   translateObject,
 } from '../objects'
 import { turnsFreely } from '../markers'
-import { useEditorStore } from '../store'
+import { selectObjects, useEditorStore } from '../store'
 import { sightDistance } from '../sight'
 import { useFontVersion } from '../text'
 import { COLORS } from '../theme'
@@ -327,7 +327,7 @@ export function ObjectsLayer({
 }) {
   // 글꼴이 늦게 실리면 글자의 선택 상자와 클릭 영역도 다시 잰다.
   const fontVersion = useFontVersion()
-  const stored = useEditorStore((s) => s.objects)
+  const stored = useEditorStore(selectObjects)
   const tool = useEditorStore((s) => s.tool)
   const colorPreview = useEditorStore((s) => s.colorPreview)
   const objectPreview = useEditorStore((s) => s.objectPreview)
@@ -395,14 +395,8 @@ export function ObjectsLayer({
   return (
     <Layer ref={layerRef}>
       {drawOrder(objects).map((object) => {
-        // 숨긴 마커와 경로는 흐리게 보이고 고를 수 있지만 내보내지 않는다.
-        const hidden =
-          (object.type === 'marker' ||
-            object.type === 'sight' ||
-            object.type === 'dimension' ||
-            object.type === 'footpath' ||
-            object.type === 'route') &&
-          object.hidden
+        // 숨긴 객체는 흐리게 보이고 고를 수 있지만 내보내지 않는다.
+        const hidden = object.hidden === true
         return (
           <Group
             key={object.id}

@@ -2,7 +2,7 @@ import { Crosshair, Grid3x3, Magnet, Maximize } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { screenToDrawing } from '../geometry'
 import { objectLabel, placerFor, SNAP_NAMES, toolKinds } from '../objects'
-import { useEditorStore } from '../store'
+import { selectObjects, useEditorStore } from '../store'
 import type { Point } from '../types'
 import { Button } from './Button'
 
@@ -46,7 +46,7 @@ export function StatusBar() {
   const count = useEditorStore((s) => s.selectedIds.length)
   const selected = useEditorStore((s) =>
     s.selectedIds.length === 1
-      ? s.objects.find((object) => object.id === s.selectedIds[0])
+      ? selectObjects(s).find((object) => object.id === s.selectedIds[0])
       : undefined,
   )
   const fitToView = useEditorStore((s) => s.fitToView)

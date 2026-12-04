@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadImage, type ExportOptions } from '../exportImage'
 import type { Box } from '../geometry'
-import { useEditorStore } from '../store'
+import { selectObjects, useEditorStore } from '../store'
 import { Button } from './Button'
 import { RegionPicker } from './RegionPicker'
 
@@ -27,8 +27,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   }, [picking])
 
   const download = async () => {
-    const { project, objects } = useEditorStore.getState()
-    const error = await downloadImage(project, objects, {
+    const state = useEditorStore.getState()
+    const error = await downloadImage(state.project, selectObjects(state), {
       transparent,
       grid,
       scale,

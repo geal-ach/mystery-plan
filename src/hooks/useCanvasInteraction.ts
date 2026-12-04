@@ -91,7 +91,7 @@ import {
   SNAP_ANGLE,
   turnsFreely,
 } from '../markers'
-import { useEditorStore } from '../store'
+import { selectObjects, useEditorStore } from '../store'
 import { TEXT_BOX_MIN, turnSize } from '../text'
 import type {
   DimensionMode,
@@ -302,7 +302,9 @@ function pathPointAt(screen: Point): Point {
 
 /** 붙임 스냅의 대상. excluded는 움직이는 객체다. 꺼져 있으면 undefined다. */
 function attachFor(excluded: string[]): Attach | undefined {
-  const { objects, view, attachSnap } = useEditorStore.getState()
+  const state = useEditorStore.getState()
+  const { view, attachSnap } = state
+  const objects = selectObjects(state)
   if (!attachSnap) return undefined
   return {
     targets: snapLines(
@@ -350,8 +352,9 @@ function placedAt(screen: Point, id?: string): PlanObject | null {
 
 /** 끄는 객체와 함께 고른 객체들의 이동량 */
 function moveAt(id: string, grab: Point, screen: Point): MovePreview | null {
-  const { objects, selectedIds, view, project, snapMode } =
-    useEditorStore.getState()
+  const state = useEditorStore.getState()
+  const { selectedIds, view, project, snapMode } = state
+  const objects = selectObjects(state)
   const anchor = objects.find((o) => o.id === id)
   if (!anchor) return null
   const now = screenToDrawing(screen, view)
@@ -382,7 +385,7 @@ function pressedJustPlaced(
   state: ReturnType<typeof useEditorStore.getState>,
   screen: Point,
 ): boolean {
-  const last = state.objects.find((o) => o.id === state.lastPlacedId)
+  const last = selectObjects(state).find((o) => o.id === state.lastPlacedId)
   if (!last) return false
   const placingGround =
     state.tool === 'object' &&
@@ -407,8 +410,9 @@ function resizedAt(
   screen: Point,
   keepRatio: boolean,
 ) {
-  const { objects, view, project, snapMode } = useEditorStore.getState()
-  const object = objects.find((o) => o.id === gesture.id)
+  const state = useEditorStore.getState()
+  const { view, project, snapMode } = state
+  const object = selectObjects(state).find((o) => o.id === gesture.id)
   if (!object || !isResizable(object)) return null
   const now = screenToDrawing(screen, view)
   // 마커는 돌아간 몸을 격자에 맞추지 않는다. Shift는 혈흔에서는 비율을
@@ -464,8 +468,9 @@ function rotatedAt(
   screen: Point,
   snap: boolean,
 ) {
-  const { objects, view, project } = useEditorStore.getState()
-  const object = objects.find((o) => o.id === gesture.id)
+  const state = useEditorStore.getState()
+  const { view, project } = state
+  const object = selectObjects(state).find((o) => o.id === gesture.id)
   const now = screenToDrawing(screen, view)
   if (object && isPath(object)) {
     const box = boundingBox(object.points)
@@ -497,8 +502,9 @@ function reshapedAt(
   screen: Point,
   dragged: boolean,
 ) {
-  const { objects, view, project, snapMode } = useEditorStore.getState()
-  const object = objects.find((o) => o.id === gesture.id)
+  const state = useEditorStore.getState()
+  const { view, project, snapMode } = state
+  const object = selectObjects(state).find((o) => o.id === gesture.id)
   if (!object || !hasVertices(object)) return null
   const { index, insert } = gesture
 
@@ -530,8 +536,9 @@ function measuredAt(
   gesture: Extract<Gesture, { kind: 'measure' }>,
   screen: Point,
 ) {
-  const { objects, view, project, snapMode } = useEditorStore.getState()
-  const object = objects.find((o) => o.id === gesture.id)
+  const state = useEditorStore.getState()
+  const { view, project, snapMode } = state
+  const object = selectObjects(state).find((o) => o.id === gesture.id)
   if (object?.type !== 'dimension') return null
   const from = object[gesture.which]
   const now = screenToDrawing(screen, view)
@@ -549,8 +556,9 @@ function offsetAt(
   gesture: Extract<Gesture, { kind: 'offset' }>,
   screen: Point,
 ) {
-  const { objects, view, project, snapMode } = useEditorStore.getState()
-  const object = objects.find((o) => o.id === gesture.id)
+  const state = useEditorStore.getState()
+  const { view, project, snapMode } = state
+  const object = selectObjects(state).find((o) => o.id === gesture.id)
   if (object?.type !== 'dimension') return null
   const now = screenToDrawing(screen, view)
   const normal = offsetNormal(object, object.mode)
@@ -578,9 +586,10 @@ function placingOffset(start: Point, end: Point, screen: Point) {
 
 /** 화면 지점이 올라간, 하나만 고른 다각형이나 경로의 변 번호. 없으면 null이다. */
 function edgeUnder(screen: Point): number | null {
-  const { tool, selectedIds, objects, view } = useEditorStore.getState()
+  const state = useEditorStore.getState()
+  const { tool, selectedIds, view } = state
   if (tool !== 'select' || selectedIds.length !== 1) return null
-  const object = objects.find((o) => o.id === selectedIds[0])
+  const object = selectObjects(state).find((o) => o.id === selectedIds[0])
   if (!object || !hasVertices(object)) return null
   if (object.points.length >= MAX_POLYGON_POINTS) return null
   let best: number | null = null
@@ -614,7 +623,8 @@ const resizeCursor = ({ dx, dy }: ResizeHandle, rotation = 0) => {
 
 /** 마커의 손잡이만 객체와 함께 돈다. */
 const handleTurn = (id: string | undefined) => {
-  const object = useEditorStore.getState().objects.find((o) => o.id === id)
+  const state = useEditorStore.getState()
+  const object = selectObjects(state).find((o) => o.id === id)
   return object?.type === 'marker' ? object.rotation : 0
 }
 
@@ -885,9 +895,9 @@ export function useCanvasInteraction(
         })
         return
       }
-      const pressed = useEditorStore
-        .getState()
-        .objects.find((o) => o.id === node?.id())
+      const pressed = selectObjects(useEditorStore.getState()).find(
+        (o) => o.id === node?.id(),
+      )
       if (node && additive) {
         toggleSelect(node.id())
       } else if (pressed?.type === 'dimension') {
@@ -1044,7 +1054,9 @@ export function useCanvasInteraction(
         setOverEdge(null)
         return
       }
-      const target = state.objects.find((o) => o.id === pressedIdRef.current)
+      const target = selectObjects(state).find(
+        (o) => o.id === pressedIdRef.current,
+      )
       pressedIdRef.current = null
       if (target?.type !== 'text') return
       state.select(target.id)
@@ -1113,10 +1125,10 @@ export function useCanvasInteraction(
       }
 
       const state = useEditorStore.getState()
-      const { objects, addObject, moveObjects } = state
+      const { addObject, moveObjects } = state
       if (current.kind === 'box') {
         const touched = objectsTouching(
-          objects,
+          selectObjects(state),
           current.start,
           screenToDrawing(screen, state.view),
         )
@@ -1468,6 +1480,7 @@ export function useCanvasInteraction(
   // 스토어 전체를 구독한다.
   const store = useEditorStore()
   const { tool, view, project, snapMode } = store
+  const shownObjects = selectObjects(store)
   const itemId = store.libraryItemId
   const kind = store.placementKind
 
@@ -1583,7 +1596,7 @@ export function useCanvasInteraction(
       ? alignedLines(
           moving,
           snapLines(
-            store.objects
+            shownObjects
               .filter((o) => !excluded.includes(o.id))
               .map(boundsOf),
           ),
@@ -1591,7 +1604,7 @@ export function useCanvasInteraction(
       : null
   let guides: SnapLines | null = null
   if (movePreview && gesture?.kind === 'move') {
-    const anchor = store.objects.find((o) => o.id === gesture.id)
+    const anchor = shownObjects.find((o) => o.id === gesture.id)
     if (anchor) {
       const moved = translateObject(anchor, movePreview.delta)
       guides = guidesFor(snapLines([attachBox(moved)]), movePreview.ids)

@@ -99,6 +99,34 @@ export interface ObjectCore<T extends ObjectType = ObjectType> {
    * 벽(thickness를 쓴다)과 글자에는 쓰지 않는다.
    */
   strokeWidth?: number
+  /**
+   * 숨긴 객체는 편집 화면에서 흐리게 보이고 그림 내보내기에서 빠진다.
+   * 마커·경로·시야·치수선 말고는 시간대에서 숨긴 경우에만 생긴다.
+   */
+  hidden?: boolean
+  /** 시간대 id별 상태. 시간대가 둘 이상일 때만 있고, 없는 시간대에는 없다. */
+  states?: Record<string, SceneState>
+}
+
+/** 한 시간대에서의 위치·회전·크기·표시. 종류에 따라 있는 값만 담는다. */
+export interface SceneState {
+  x: number
+  y: number
+  rotation: number
+  width?: number
+  height?: number
+  points?: Point[]
+  start?: Point
+  end?: Point
+  offset?: number
+  doorWidth?: number
+  hidden?: true
+}
+
+/** 사용자가 이름을 붙이는 장면 */
+export interface Scene {
+  id: string
+  name: string
 }
 
 /** 영역의 크기를 값으로 갖는 객체. width, height도 방향을 반영한다. */
@@ -126,7 +154,6 @@ export interface FootpathObject extends PointsObject<'footpath'> {
   startFoot?: 'right'
   color?: string
   colorOpacity?: number
-  /** 숨긴 경로는 편집 화면에서 흐리게 보이고 그림 내보내기에서 빠진다. */
   hidden?: true
 }
 
@@ -298,7 +325,6 @@ export type MarkerStyle = 'solid' | 'outline'
  * 전의 크기이고 rotation은 그 중심을 축으로 돈다.
  */
 interface MarkerCommon extends BaseObject<'marker'> {
-  /** 숨긴 마커는 편집 화면에서 흐리게 보이고 그림 내보내기에서 빠진다. */
   hidden: boolean
   /** 없으면 종류의 기본색이다. */
   color?: string
@@ -383,6 +409,8 @@ export interface Project {
 export interface DocumentSnapshot {
   project: Project
   objects: PlanObject[]
+  /** 시간대. 비어 있으면 시간대를 만들지 않은 도면이다. */
+  scenes: Scene[]
 }
 
 /** 화면 변환. x, y는 도면 원점의 화면 좌표. */

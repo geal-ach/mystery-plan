@@ -2,7 +2,7 @@ import { EyeOff } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { listedMarkers, MARKER_KINDS } from '../markers'
 import { objectLabel } from '../objects'
-import { useEditorStore } from '../store'
+import { selectObjects, useEditorStore } from '../store'
 import type { NumberedMarkerObject } from '../types'
 import { Button } from './Button'
 import { MARKER_ICONS } from './MarkerIcons'
@@ -60,7 +60,7 @@ function MarkerItem({
 
 /** 번호가 있는 마커의 목록. 누르면 도면에서 그 마커를 고른다. */
 export function MarkerList() {
-  const objects = useEditorStore((s) => s.objects)
+  const objects = useEditorStore(selectObjects)
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const select = useEditorStore((s) => s.select)
   const setTool = useEditorStore((s) => s.setTool)

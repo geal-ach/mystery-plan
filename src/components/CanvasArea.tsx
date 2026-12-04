@@ -43,7 +43,7 @@ export function CanvasArea() {
 
   useLayoutEffect(() => {
     const container = containerRef.current!
-    const workspace = container.parentElement!
+    const workspace = container.closest<HTMLElement>('[data-workspace]')!
     const sizeOf = (element: HTMLElement) => ({
       width: element.clientWidth,
       height: element.clientHeight,

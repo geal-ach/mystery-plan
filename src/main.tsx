@@ -26,7 +26,11 @@ if (saved.status === 'broken') {
 let warned = false
 useEditorStore.subscribe((state, previous) => {
   if (!keeping) return
-  if (state.project === previous.project && state.objects === previous.objects) {
+  if (
+    state.project === previous.project &&
+    state.objects === previous.objects &&
+    state.scenes === previous.scenes
+  ) {
     return
   }
   if (writeAutosave(state) || warned) return
