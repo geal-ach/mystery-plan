@@ -14,6 +14,8 @@ export type SymbolPart = {
    * 채우기 색을 받지 않는다. body는 회색이어도 몸체의 일부다.
    */
   role?: 'trim' | 'body'
+  /** 건물에 처음부터 있는 능선. 지붕 형태를 고르면 숨긴다. */
+  ridge?: boolean
 } & (
   | {
       shape: 'rect'
@@ -153,7 +155,7 @@ const carpet = (width: number, height: number): SymbolPart[] => [
 /** 위에서 본 지붕. 양끝에서 inset만큼 들어온 가운데 능선을 긋는다. */
 const roof = (width: number, height: number, inset: number): SymbolPart[] => [
   outline(width, height),
-  line(inset, height / 2, width - inset, height / 2), // 능선
+  { ...line(inset, height / 2, width - inset, height / 2), ridge: true },
 ]
 
 /** 정자의 육각 꼭짓점. 위에서부터 시계 방향이다. */
@@ -651,7 +653,7 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(10, 36, 230, 36),
   ],
   // 주택과 구분되게 능선이 세로다.
-  annex: [outline(200, 160), line(100, 30, 100, 130)],
+  annex: [outline(200, 160), { ...line(100, 30, 100, 130), ridge: true }],
   gazebo: [
     { shape: 'polygon', points: GAZEBO_CORNERS.flat(), ...body },
     ...GAZEBO_CORNERS.map(([x, y]) => line(80, 80, x, y)),

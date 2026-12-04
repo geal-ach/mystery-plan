@@ -39,6 +39,7 @@ import { BLOOD_COLOR, BLOOD_PATTERNS, FOOTPRINT_STYLES } from '../traceShapes'
 import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from '../footpath'
 import { clamp } from '../geometry'
 import { hasPaintedFace } from '../symbols'
+import { canHaveRoof, ROOF_SHAPES } from '../roof'
 import {
   DEFAULT_DIMENSION_FONT,
   DIMENSION_FONT_RANGE,
@@ -1176,6 +1177,27 @@ function ObjectFields({ object }: { object: PlanObject }) {
               edit((o) => (o.type === 'marker' ? change(o) : null))
             }
           />
+        )}
+        {object.type === 'furniture' && canHaveRoof(object.symbol) && (
+          <div className="flex flex-col gap-1" role="group" aria-label="지붕">
+            <span className="text-secondary">지붕</span>
+            <div className="grid grid-cols-3 gap-1">
+              {ROOF_SHAPES.map(({ shape, name }) => (
+                <Button
+                  key={name}
+                  className="px-0! text-title"
+                  aria-pressed={object.roof === shape}
+                  onClick={() =>
+                    edit((o) =>
+                      o.type === 'furniture' ? { ...o, roof: shape } : null,
+                    )
+                  }
+                >
+                  {name}
+                </Button>
+              ))}
+            </div>
+          </div>
         )}
         {object.type === 'window' && (
           <div className="flex flex-col gap-1" role="group" aria-label="열림">

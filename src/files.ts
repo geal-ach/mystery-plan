@@ -17,6 +17,7 @@ import {
   SIGHT_OPACITY,
 } from './sight'
 import { LIBRARY } from './library'
+import { canHaveRoof, ROOF_SHAPES } from './roof'
 import { BODY_POSES, DEFAULT_BODY_POSE } from './markerShapes'
 import { BLOOD_PATTERNS } from './traceShapes'
 import {
@@ -336,6 +337,14 @@ function readShape(data: PlanObject): PlanObject {
   }
 }
 
+/** 파일의 지붕 형태. 지붕이 없는 물건이거나 모르는 값이면 두지 않는다. */
+function readRoof(data: PlanObject): PlanObject {
+  if (data.type !== 'furniture' || !('roof' in data)) return data
+  const known =
+    canHaveRoof(data.symbol) && ROOF_SHAPES.some((r) => r.shape === data.roof)
+  return { ...data, roof: known ? data.roof : undefined }
+}
+
 /** 파일의 발자국 경로. 빠지거나 잘못된 설정은 기본값으로 둔다. */
 function readFootpath(path: FootpathObject): FootpathObject {
   const { min, max } = STEP_GAP_RANGE
@@ -545,7 +554,7 @@ export function parseDocument(text: string): DocumentSnapshot | null {
     objects.filter((o) => !isTextData(o)).map((o) => (o as PlanObject).id),
   )
   const list = objects.map((o) =>
-    isTextData(o) ? readText(o, used) : readShape(o as PlanObject),
+    isTextData(o) ? readText(o, used) : readRoof(readShape(o as PlanObject)),
   )
   // 번호가 없는 마커가 다른 마커의 번호를 피하도록 모두 읽은 뒤에 다듬는다.
   list.forEach((o, i) => {

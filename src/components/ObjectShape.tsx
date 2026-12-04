@@ -47,6 +47,7 @@ import {
 } from '../markerShapes'
 import { DEFAULT_ARROW_LENGTH, footprintStyle } from '../markers'
 import { boundsOf, isVertical, wallGaps } from '../objects'
+import { ROOF_FONT_SIZE, roofLines } from '../roof'
 import {
   hasPaintedFace,
   isPainted,
@@ -463,6 +464,52 @@ function scalePart(part: SymbolPart, sx: number, sy: number): SymbolPart {
   }
 }
 
+/** 건물의 지붕 선. 채우기 색과 상관없이 선 색의 세부선이다. */
+function Roof({
+  furniture,
+  width,
+  height,
+}: {
+  furniture: FurnitureObject
+  width: number
+  height: number
+}) {
+  const { roof, rotation } = furniture
+  const fontVersion = useFontVersion()
+  if (!roof) return null
+  const color = lineColor(furniture)
+  const strokeWidth = (DETAIL_WIDTH * lineWidth(furniture)) / OUTLINE_WIDTH
+  return (
+    <>
+      {roofLines(roof, width, height).map((points, index) => (
+        <Line
+          key={index}
+          points={points}
+          stroke={color}
+          strokeWidth={strokeWidth}
+        />
+      ))}
+      {roof === 'flat' && (
+        // 건물을 돌려도 글자는 바로 선다.
+        <Group x={width / 2} y={height / 2} rotation={-rotation}>
+          <Text
+            key={fontVersion}
+            x={-width / 2}
+            y={-ROOF_FONT_SIZE / 2}
+            width={width}
+            text="평지붕"
+            fontFamily={fontFamily('suit')}
+            fontSize={ROOF_FONT_SIZE}
+            align="center"
+            wrap="none"
+            fill={color}
+          />
+        </Group>
+      )}
+    </>
+  )
+}
+
 function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
   const item = libraryItem(furniture.symbol)
   // 크기를 바꾼 물건은 돌리기 전 기준의 가로·세로 배율로 설계도를 늘린다.
@@ -496,13 +543,16 @@ function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
           }}
         />
       )}
-      {SYMBOLS[item.id].map((part, index) => (
-        <SymbolShape
-          key={index}
-          part={scalePart(part, sx, sy)}
-          furniture={furniture}
-        />
-      ))}
+      {SYMBOLS[item.id]
+        .filter((part) => !(furniture.roof && part.ridge))
+        .map((part, index) => (
+          <SymbolShape
+            key={index}
+            part={scalePart(part, sx, sy)}
+            furniture={furniture}
+          />
+        ))}
+      <Roof furniture={furniture} width={width} height={height} />
     </Group>
   )
 }

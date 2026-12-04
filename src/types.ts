@@ -206,12 +206,17 @@ export interface WindowObject extends BaseObject<'window'> {
   openState: WindowOpenState
 }
 
+/** 맞배, 모임, 평지붕, 외쪽 */
+export type RoofShape = 'gable' | 'hip' | 'flat' | 'shed'
+
 /** 라이브러리에서 놓은 물건. 가구뿐 아니라 식생 같은 실외 물건도 포함한다. */
 export interface FurnitureObject extends BaseObject<'furniture'> {
   /** 라이브러리 id */
   symbol: LibraryItemId
   /** 설계도를 좌우로 뒤집어 놓았는지. 반전 가능한 물건만 true가 된다. */
   flipped: boolean
+  /** 건물에 얹는 지붕 형태. 없으면 두지 않는다. */
+  roof?: RoofShape
 }
 
 /** 자유 글자(free)와 글자 상자(box) */
