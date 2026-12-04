@@ -242,7 +242,10 @@ function shapeFromDrag(
   id?: string,
   kind = 0,
 ): PlanObject | null {
-  if (shape === 'rect') return createRect(start, end, id)
+  if (shape === 'rect') {
+    const rect = createRect(start, end, id)
+    return rect && withPreset(rect, useEditorStore.getState())
+  }
   // 글자 상자는 놓을 때 바로 만들지 않고 입력 칸을 연다.
   if (shape === 'textbox') return null
   const wall = createWall(
@@ -312,8 +315,14 @@ function placedAt(screen: Point, id?: string): PlanObject | null {
   const placer = placerFor(state)
   if (!placer) return null
   const { view, project, snapMode, libraryItemId } = state
-  const placed = placeObject(
-    placer.create,
+  // 크기가 바뀌는 값도 있어, 스냅하기 전에 만드는 자리에서 입힌다.
+  return placeObject(
+    (at, placement, objectId) =>
+      withPreset(
+        placer.create(at, placement, objectId),
+        state,
+        placement.canvas,
+      ),
     toInputPoint(screenToDrawing(screen, view), project.canvas, null),
     inputPointAt(screen),
     {
@@ -331,7 +340,6 @@ function placedAt(screen: Point, id?: string): PlanObject | null {
     attachFor([]),
     id,
   )
-  return withPreset(placed, state)
 }
 
 /** 끄는 객체와 함께 고른 객체들의 이동량 */
@@ -1112,7 +1120,7 @@ export function useCanvasInteraction(
         const box = createTextBox(current.start, inputPointAt(screen))
         if (box) {
           state.select(null)
-          setEditing({ text: box, isNew: true })
+          setEditing({ text: withPreset(box, state), isNew: true })
         }
       } else if (current.kind === 'draw') {
         const object = shapeFromDrag(

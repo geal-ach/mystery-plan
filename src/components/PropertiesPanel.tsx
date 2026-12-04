@@ -691,10 +691,14 @@ function NumberedFields({
     edit((o) => ({ ...o, ...patch }))
   return (
     <>
-      <DescriptionField
-        value={marker.description ?? ''}
-        onCommit={(text) => change({ description: text.trim() ? text : undefined })}
-      />
+      {marker.id !== PRESET_ID && (
+        <DescriptionField
+          value={marker.description ?? ''}
+          onCommit={(text) =>
+            change({ description: text.trim() ? text : undefined })
+          }
+        />
+      )}
       {marker.kind === 'body' && (
         <BodyFields
           marker={marker}
@@ -703,14 +707,16 @@ function NumberedFields({
           }
         />
       )}
-      <NumberField
-        label="번호"
-        value={marker.number}
-        onCommit={(value) => {
-          const { min, max } = MARKER_NUMBER_RANGE
-          change({ number: clamp(Math.round(value), min, max) })
-        }}
-      />
+      {marker.id !== PRESET_ID && (
+        <NumberField
+          label="번호"
+          value={marker.number}
+          onCommit={(value) => {
+            const { min, max } = MARKER_NUMBER_RANGE
+            change({ number: clamp(Math.round(value), min, max) })
+          }}
+        />
+      )}
     </>
   )
 }
@@ -744,13 +750,15 @@ function MarkerFields({
           }
         />
       )}
-      <Button
-        aria-pressed={marker.hidden}
-        onClick={() => edit((o) => ({ ...o, hidden: !o.hidden }))}
-      >
-        <EyeOff aria-hidden="true" />
-        숨김
-      </Button>
+      {marker.id !== PRESET_ID && (
+        <Button
+          aria-pressed={marker.hidden}
+          onClick={() => edit((o) => ({ ...o, hidden: !o.hidden }))}
+        >
+          <EyeOff aria-hidden="true" />
+          숨김
+        </Button>
+      )}
     </>
   )
 }
@@ -1337,14 +1345,24 @@ function ObjectFields({ object }: { object: PlanObject }) {
       </Section>
 
       {preset ? (
-        // 놓기 전에는 위치·크기·회전이 없고, 벽의 두께만 정한다.
-        object.type === 'wall' && (
+        // 놓기 전에는 위치·크기·회전이 없고, 벽 두께와 문 폭만 정한다.
+        (object.type === 'wall' || object.type === 'door') && (
           <Section>
-            <NumberField
-              label="두께"
-              value={object.thickness}
-              onCommit={(v) => edit((o) => setWallThickness(o, v))}
-            />
+            {object.type === 'wall' ? (
+              <NumberField
+                label="두께"
+                value={object.thickness}
+                onCommit={(v) => edit((o) => setWallThickness(o, v))}
+              />
+            ) : (
+              <NumberField
+                label="폭"
+                value={object.doorWidth}
+                onCommit={(v) =>
+                  edit((o, canvas) => setDoorWidth(o, v, canvas))
+                }
+              />
+            )}
           </Section>
         )
       ) : (
@@ -1612,7 +1630,8 @@ export function PropertiesPanel() {
   const libraryItemId = useEditorStore((s) => s.libraryItemId)
   const presets = useEditorStore((s) => s.presets)
   // 고른 것이 없고 도구를 들고 있으면 놓기 전의 속성을 보여 준다.
-  const choice = { tool, libraryItemId, presets }
+  const placementKind = useEditorStore((s) => s.placementKind)
+  const choice = { tool, libraryItemId, placementKind, presets }
   const draft = count === 0 ? presetDraft(choice, canvas) : null
 
   return (
