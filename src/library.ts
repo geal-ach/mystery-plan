@@ -685,6 +685,17 @@ const ITEMS = [
     area: false,
   },
   {
+    id: 'accessible_sign',
+    name: '장애인 표지',
+    category: '시설물',
+    pack: 'modern',
+    width: 40,
+    height: 40,
+    flippable: true,
+    area: false,
+    hitHeight: 40,
+  },
+  {
     id: 'cctv',
     name: 'CCTV',
     category: '시설물',

@@ -31,7 +31,9 @@ function ThumbnailPart({ part }: { part: SymbolPart }) {
       );
     case "line": {
       const [x1, y1, x2, y2] = part.points;
-      return <line x1={x1} y1={y1} x2={x2} y2={y2} {...style} />;
+      return (
+        <line x1={x1} y1={y1} x2={x2} y2={y2} strokeLinecap={part.cap} {...style} />
+      );
     }
     case "polygon":
       return <polygon points={part.points.join(" ")} {...style} />;

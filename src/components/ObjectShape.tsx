@@ -405,7 +405,7 @@ function SymbolShape({
         />
       )
     case 'line':
-      return <Line points={part.points} {...style} />
+      return <Line points={part.points} lineCap={part.cap} {...style} />
     case 'polygon':
       return <Line points={part.points} closed {...style} />
     case 'circle':

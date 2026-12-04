@@ -25,7 +25,12 @@ export type SymbolPart = {
       height: number
       radius?: number
     }
-  | { shape: 'line'; points: [number, number, number, number] }
+  /** round는 이어 그은 선분의 꺾이는 자리가 벌어지지 않게 끝을 둥글게 한다. */
+  | {
+      shape: 'line'
+      points: [number, number, number, number]
+      cap?: 'round'
+    }
   /** 점을 차례로 이어 닫은 다각형. x, y를 번갈아 적는다. */
   | { shape: 'polygon'; points: number[] }
   /** x, y는 중심 */
@@ -213,6 +218,31 @@ const surface = (width: number, height: number): SymbolPart => ({
   strokeWidth: 0,
   fill: COLORS.fill,
 })
+
+/** 휠체어 픽토그램의 선. 끝이 둥글어 꺾인 자리가 이어진다. */
+const stroke = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  strokeWidth = 3,
+): SymbolPart => ({
+  shape: 'line',
+  points: [x1, y1, x2, y2],
+  cap: 'round',
+  strokeWidth,
+})
+
+/** 앞이 트인 바퀴. 중심 (15,26), 반지름 12의 원호를 30°부터 290°까지 긋는다. */
+const wheelArc = (): SymbolPart[] => {
+  const at = (degrees: number): [number, number] => {
+    const angle = (degrees * Math.PI) / 180
+    return [15 + 12 * Math.cos(angle), 26 + 12 * Math.sin(angle)]
+  }
+  return Array.from({ length: 13 }, (_, i) =>
+    stroke(...at(30 + i * 20), ...at(50 + i * 20), OUTLINE_WIDTH),
+  )
+}
 
 /** 부품은 적힌 순서대로 겹쳐 그린다. */
 export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
@@ -475,6 +505,16 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(0, 33, 120, 33),
   ],
   // 박스형 카메라. 렌즈가 향한 오른쪽이 촬영 방향이다.
+  // 오른쪽을 보고 앉은 사람. 채우기 색은 머리 안에 들어간다.
+  accessible_sign: [
+    ...wheelArc(),
+    stroke(15, 10, 17, 23), // 등
+    stroke(16, 15, 26, 15), // 팔
+    stroke(17, 23, 28, 23), // 허벅지
+    stroke(28, 23, 33, 35), // 종아리
+    stroke(33, 35, 37, 33), // 발
+    disc(15, 5, 3.5),
+  ],
   cctv: [
     { shape: 'rect', x: 0, y: 4, width: 26, height: 16, ...body },
     { shape: 'polygon', points: [26, 9, 36, 5, 36, 19, 26, 15], ...body },
