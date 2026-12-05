@@ -23,7 +23,7 @@
   --accent: #3575d5;
   --accent-hover: #2f68ba;
   --accent-soft: rgba(53, 117, 213, 0.14);
-  --danger: #e17777;
+  --danger: #ec6e6e;
   /* 도면 색. Konva에서 쓰는 theme.ts의 값과 같게 유지한다. */
   --canvas-bg: #ffffff;
   --canvas-grid: #e5e5e5;
