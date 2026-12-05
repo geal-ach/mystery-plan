@@ -44,3 +44,5 @@ npm run typecheck
 - 화면 파일이 `index.html`이 아닌 이유는 `vite.config.ts` 주석에 있다.
 - `eslint.config.js`는 PocketBase가 만드는 `pb_data/types.d.ts`를 검사에서 뺀다.
 - 관리자 화면에서 컬렉션을 바꾸면 `pb_migrations/`에 파일이 자동으로 생긴다.
+
+> 본 앱에 로그인이 붙은 뒤로 이 실험 화면은 그대로 돌지 않는다. 검증 당시 기록으로만 둔다.

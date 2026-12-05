@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { downloadDocument, parseDocument } from '../files'
+import { AccountButton } from '../auth/AccountButton'
 import { settle } from '../focus'
 import { ExportDialog } from './ExportDialog'
 import { NewDocumentDialog } from './NewDocumentDialog'
@@ -241,6 +242,7 @@ export function TopBar() {
           <ImageDown aria-hidden="true" />
           PNG 내보내기
         </Button>
+        <AccountButton />
         {exporting && <ExportDialog onClose={() => setExporting(false)} />}
         {creating && (
           <NewDocumentDialog
