@@ -1,0 +1,17 @@
+Mephisto
+Designed by Daniel Ripli
+https://www.behance.net/rdvdesign
+https://fontesk.com/mephisto-font/
+
+Licensed under the Creative Commons Attribution 4.0 International License
+(CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+Legal code: https://creativecommons.org/licenses/by/4.0/legalcode
+
+Notice shipped with the font (readme.txt):
+"The typeface is free for any kind of use with attribution
+(under the Creative Commons Attribution 4.0 license)."
+
+Changes: the letters "MYSTERY PLAN" were set in capitals with added letter
+spacing and converted to vector outlines for the Mystery Plan logo. The font
+file itself is not included in this software.
