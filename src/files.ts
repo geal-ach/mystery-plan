@@ -824,7 +824,9 @@ const isLink = (l: unknown): l is Link =>
 /** 라이브러리에서 뺀 물건과 대신 읽을 물건. 크기는 서로 같다. */
 const REPLACED_SYMBOLS: Record<string, string> = {
   sofa_3: 'sofa_square',
-  plant: 'plant_small',
+  plant: 'pot_small',
+  plant_small: 'pot_small',
+  plant_big: 'pot_large',
   sink: 'washbasin_square',
 }
 

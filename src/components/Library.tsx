@@ -16,8 +16,24 @@ function ThumbnailPart({ part }: { part: SymbolPart }) {
     fill: part.fill ?? "none",
     // 물건 크기가 달라도 선이 같은 굵기로 보이게 한다.
     vectorEffect: "non-scaling-stroke",
+    // 선이 늘지 않으므로 점선 간격은 화면 px이다.
+    strokeDasharray: part.dashed ? "2 2" : undefined,
   };
   switch (part.shape) {
+    case "text":
+      return (
+        <text
+          x={part.x}
+          y={part.y}
+          // 썸네일에서도 읽히게 도면보다 크게 쓴다.
+          fontSize={part.size * 2.5}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fill={COLORS.line}
+        >
+          {part.text}
+        </text>
+      );
     case "rect":
       return (
         <rect

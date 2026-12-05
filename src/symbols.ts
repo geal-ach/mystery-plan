@@ -6,10 +6,10 @@ import {
   cornerSofa,
   curlSofa,
   halfMoonSofa,
-  leafShape,
   type SofaBand,
   uSofa,
 } from './curves'
+import { type Leaf, LARGE_LEAVES, MEDIUM_LEAVES, SMALL_LEAVES } from './leaves'
 import type { LibraryItemId } from './library'
 import { COLORS, DETAIL_WIDTH, OUTLINE_WIDTH } from './theme'
 
@@ -24,6 +24,8 @@ export type SymbolPart = {
   role?: 'trim' | 'body'
   /** 건물에 처음부터 있는 능선. 지붕 형태를 고르면 숨긴다. */
   ridge?: boolean
+  /** 펼침·당김·열림 범위를 나타내는 점선 */
+  dashed?: boolean
 } & (
   | {
       shape: 'rect'
@@ -43,6 +45,8 @@ export type SymbolPart = {
   | { shape: 'polygon'; points: number[] }
   /** 곡선 모양. d는 절대 좌표의 M, L, Q, C, Z만 쓴다. */
   | { shape: 'path'; d: string }
+  /** x, y는 중심. 물건을 돌리거나 뒤집어도 글자는 바로 선다. */
+  | { shape: 'text'; x: number; y: number; text: string; size: number }
   /** x, y는 중심 */
   | { shape: 'circle'; x: number; y: number; radius: number }
   /** x, y는 중심 */
@@ -302,22 +306,24 @@ function curvedSofa({ outline, back, dividers }: SofaBand): SymbolPart[] {
   ]
 }
 
-/** 화분의 잎 하나. 흰 면이라 뒤의 잎을 가린다. center는 화분의 중심이다. */
-function leaf(
-  center: number,
-  angle: number,
-  length: number,
-  width: number,
-): SymbolPart[] {
-  const shape = leafShape(center, center, angle, length, width)
+/**
+ * 위에서 본 화분. 동심원 테두리 안에 잎이 있고, 흰 잎이 뒤의 잎을 가린다.
+ */
+function pot(size: number, leaves: Leaf[], center: number): SymbolPart[] {
+  const half = size / 2
   return [
-    {
-      shape: 'path',
-      d: shape.outline,
-      strokeWidth: DETAIL_WIDTH,
-      fill: COLORS.background,
-    },
-    { shape: 'path', d: shape.rib, strokeWidth: 1 },
+    { shape: 'circle', x: half, y: half, radius: half - 1, ...body },
+    ring(half, half, half - 5),
+    ...leaves.flatMap(([outline, rib]): SymbolPart[] => [
+      {
+        shape: 'path',
+        d: outline,
+        strokeWidth: DETAIL_WIDTH,
+        fill: COLORS.background,
+      },
+      { shape: 'path', d: rib, strokeWidth: 1 },
+    ]),
+    dot(half, half, center),
   ]
 }
 
@@ -333,41 +339,121 @@ function washbasin(basin: SymbolPart): SymbolPart[] {
 }
 
 /** 부품은 적힌 순서대로 겹쳐 그린다. */
+/** 점선 범위. 안을 채우지 않는다. */
+const reach = (
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius?: number,
+): SymbolPart => ({ ...inner(x, y, width, height, radius), dashed: true })
+
+/** 따로 놓인 부품의 외곽. 부품마다 채우기 색을 받는다. */
+const piece = (
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius?: number,
+): SymbolPart => ({ ...inner(x, y, width, height, radius), ...body })
+
+/** 옷걸이 봉과 얇은 수직선 옷걸이. y는 봉, half는 옷걸이 길이의 절반이다. */
+const rail = (y: number, half: number): SymbolPart[] => [
+  line(4, y, 116, y),
+  ...Array.from({ length: 18 }, (_, i): SymbolPart => {
+    const x = 9 + i * 6
+    return { ...line(x, y - half, x, y + half), strokeWidth: 1 }
+  }),
+]
+
+/** 120×60 옷장. 문짝이 아래이고, 앞의 점선은 여닫이문 두 짝의 개폐 반경이다. */
+function swingWardrobe(label: string, inside: SymbolPart[]): SymbolPart[] {
+  const swing = (d: string): SymbolPart => ({
+    shape: 'path',
+    d,
+    dashed: true,
+    ...detail,
+  })
+  return [
+    swing('M 0 60 L 0 120 C 33.1 120 60 93.1 60 60'),
+    swing('M 120 60 L 120 120 C 86.9 120 60 93.1 60 60'),
+    outline(120, 60),
+    ...inside,
+    { shape: 'text', x: 60, y: 102, text: label, size: 12, strokeWidth: 0 },
+  ]
+}
+
 export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
+  // 1인용 소파 뒤로 등받이가 젖혀지고 앞으로 발판이 펼쳐진다.
+  recliner: [
+    reach(18, 1, 54, 44, 4),
+    reach(18, 104, 54, 45, 4),
+    piece(0, 25, 90, 80, 8),
+    inner(18, 28, 54, 19, 4),
+    inner(18, 47, 54, 55, 5),
+    inner(3, 28, 15, 74, 6),
+    inner(72, 28, 15, 74, 6),
+  ],
+  wardrobe_rail_1: swingWardrobe('1단', rail(30, 18)),
+  // 상하단 봉, 구분선 아래에 선반 한 칸과 서랍 두 칸
+  wardrobe_rail_2: swingWardrobe('2단', [
+    ...rail(11, 7),
+    ...rail(29, 7),
+    { ...line(0, 40, 120, 40), strokeWidth: OUTLINE_WIDTH },
+    line(40, 40, 40, 60),
+    line(80, 40, 80, 60),
+    line(0, 50, 40, 50),
+    ...[40, 80].flatMap((x) => [
+      inner(x + 3, 43, 34, 14),
+      line(x + 15, 50, x + 25, 50),
+    ]),
+  ]),
+  // 서랍 앞판이 아래, 점선은 당겨 나오는 길이
+  drawer_chest: [
+    reach(1, 40, 98, 34),
+    outline(100, 40, 3),
+    line(33.3, 0, 33.3, 40),
+    line(66.7, 0, 66.7, 40),
+    line(0, 34, 100, 34),
+    ...[16.7, 50, 83.3].map((x) => line(x - 6, 37, x + 6, 37)),
+  ],
+  // 모니터, 키보드, 마우스와 오른쪽의 본체
+  computer: [
+    piece(72, 0, 20, 44, 3),
+    ...[5, 9, 13].map((y) => line(76, y, 88, y)),
+    line(76, 35, 88, 35),
+    dot(82, 40, 1.8),
+    inner(18, 0, 24, 9, 2),
+    piece(0, 5, 60, 7, 2),
+    piece(2, 26, 50, 20, 3),
+    line(5, 32, 49, 32),
+    line(5, 38, 49, 38),
+    ...[11, 19, 27, 35, 43].map((x) => line(x, 29, x, 38)),
+    line(14, 42, 40, 42),
+    piece(56, 30, 10, 15, 5),
+    line(61, 30, 61, 36),
+  ],
+  // 위가 화면, 아래가 자판
+  laptop: [
+    piece(0, 0, 44, 24, 3),
+    inner(3, 3, 38, 18, 1),
+    piece(0, 24, 44, 30, 3),
+    inner(4, 28, 36, 13, 1),
+    line(4, 32.3, 40, 32.3),
+    line(4, 36.7, 40, 36.7),
+    ...[10, 16, 22, 28, 34].map((x) => line(x, 28, x, 36.7)),
+    inner(15, 44, 14, 7, 1.5),
+  ],
   sofa_square: boxSofa(200, 3),
   sofa_single: boxSofa(90, 1),
   sofa_half: curvedSofa(halfMoonSofa()),
   sofa_u: curvedSofa(uSofa()),
   sofa_corner: curvedSofa(cornerSofa()),
   sofa_curl: curvedSofa(curlSofa()),
-  // 큰 화분은 잎이 세 겹이다.
-  plant_big: [
-    { shape: 'circle', x: 40, y: 40, radius: 39, ...body },
-    ring(40, 40, 35),
-    ...[34, 30, 34, 31, 33, 30, 34, 31, 33].flatMap((length, i) =>
-      leaf(40, -92 + i * 40, length, 10.5),
-    ),
-    ...[24, 21, 25, 22, 24, 21, 23].flatMap((length, i) =>
-      leaf(40, -68 + (i * 360) / 7, length, 8.5),
-    ),
-    ...[14, 12, 15, 12, 13].flatMap((length, i) =>
-      leaf(40, -40 + i * 72, length, 6),
-    ),
-    dot(40, 40, 2),
-  ],
-  plant_small: [
-    { shape: 'circle', x: 20, y: 20, radius: 19, ...body },
-    ...[
-      [-95, 17],
-      [-38, 14],
-      [18, 17],
-      [76, 13],
-      [132, 17],
-      [196, 14],
-      [238, 16],
-    ].flatMap(([angle, length]) => leaf(20, angle, length, 6)),
-    dot(20, 20, 1.8),
-  ],
+  // 크기마다 잎 모양이 다르다.
+  pot_small: pot(40, SMALL_LEAVES, 1.8),
+  pot_medium: pot(60, MEDIUM_LEAVES, 2),
+  pot_large: pot(80, LARGE_LEAVES, 2.5),
   // 세면대 셋은 수도꼭지가 위
   washbasin_square: washbasin(inner(9, 11, 42, 24, 3)),
   washbasin_round: washbasin({
@@ -721,13 +807,8 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     outline(80, 60),
     line(0, 8, 80, 8), // 뒤턱
   ],
-  // 물이 나오는 곳이 위, 물받이가 아래
-  water_purifier: [
-    outline(40, 40),
-    line(0, 18, 40, 18), // 본체 앞면
-    dot(20, 23, 2), // 출수구
-    inner(10, 28, 20, 8, 2), // 물받이
-  ],
+  // 스탠드형 평면 기호
+  water_purifier: [outline(40, 40), ring(20, 20, 14)],
   nightstand: [
     outline(40, 40),
     line(0, 13, 40, 13), // 서랍 앞면

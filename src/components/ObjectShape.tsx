@@ -397,6 +397,42 @@ function partFill(part: SymbolPart, furniture: FurnitureObject) {
     : faceColor(furniture, part.fill)
 }
 
+const SYMBOL_DASH = [5, 4]
+
+/** 기호 안의 글자. 반전과 회전을 되돌려 늘 바로 읽히게 한다. */
+function SymbolText({
+  part,
+  furniture,
+}: {
+  part: Extract<SymbolPart, { shape: 'text' }>
+  furniture: FurnitureObject
+}) {
+  const fontVersion = useFontVersion()
+  const flip = furniture.flipped ? -1 : 1
+  const width = part.size * part.text.length * 2
+  return (
+    <Group
+      x={part.x}
+      y={part.y}
+      scaleX={flip}
+      rotation={-furniture.rotation * flip}
+    >
+      <Text
+        key={fontVersion}
+        x={-width / 2}
+        y={-part.size / 2}
+        width={width}
+        text={part.text}
+        fontFamily={fontFamily('suit')}
+        fontSize={part.size}
+        align="center"
+        wrap="none"
+        fill={lineColor(furniture)}
+      />
+    </Group>
+  )
+}
+
 function SymbolShape({
   part,
   furniture,
@@ -409,8 +445,11 @@ function SymbolShape({
     // 세부선을 포함한 모든 선이 외곽선 두께에 비례한다.
     strokeWidth: (part.strokeWidth * lineWidth(furniture)) / OUTLINE_WIDTH,
     fill: partFill(part, furniture),
+    dash: part.dashed ? SYMBOL_DASH : undefined,
   }
   switch (part.shape) {
+    case 'text':
+      return <SymbolText part={part} furniture={furniture} />
     case 'rect':
       return (
         <Rect
@@ -451,6 +490,13 @@ function scalePart(part: SymbolPart, sx: number, sy: number): SymbolPart {
   if (sx === 1 && sy === 1) return part
   const small = Math.min(sx, sy)
   switch (part.shape) {
+    case 'text':
+      return {
+        ...part,
+        x: part.x * sx,
+        y: part.y * sy,
+        size: part.size * small,
+      }
     case 'rect':
       return {
         ...part,

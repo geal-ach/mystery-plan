@@ -1,5 +1,5 @@
 /**
- * 곡선 소파와 화분 잎의 좌표. path 문자열은 절대 좌표의 M, L, Q, C, Z만
+ * 곡선 소파의 좌표. path 문자열은 절대 좌표의 M, L, Q, C, Z만
  * 써서, 숫자를 x, y 번갈아 곱하면 크기를 바꿀 수 있다.
  */
 import type { Point } from './types'
@@ -180,28 +180,4 @@ export function curlSofa() {
     arc(r.x, r.y, small, to, to + turn),
   )
   return band(center, 58, even(3), 24)
-}
-
-/** (cx, cy)에서 angle 방향으로 뻗는 잎의 윤곽과 잎맥 */
-export function leafShape(
-  cx: number,
-  cy: number,
-  angle: number,
-  length: number,
-  width: number,
-) {
-  const rad = (angle * Math.PI) / 180
-  const ux = Math.cos(rad)
-  const uy = Math.sin(rad)
-  const at = (t: number, n: number) =>
-    pair({
-      x: cx + ux * length * t - uy * width * n,
-      y: cy + uy * length * t + ux * width * n,
-    })
-  return {
-    outline:
-      `M ${at(0.08, 0)} C ${at(0.3, 0.72)} ${at(0.72, 0.62)} ${at(1, 0)}` +
-      ` C ${at(0.72, -0.62)} ${at(0.3, -0.72)} ${at(0.08, 0)} Z`,
-    rib: `M ${at(0.08, 0)} L ${at(0.72, 0)}`,
-  }
 }
