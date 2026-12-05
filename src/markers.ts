@@ -6,11 +6,14 @@ import { inVersion } from './versions'
 import { clamp, MIN_SIZE, type Box, type ResizeHandle } from './geometry'
 import { BODY_SIZE, EVIDENCE_SIZE } from './markerShapes'
 import {
+  BLOOD_PATTERNS,
   BLOOD_SIZE,
+  type BloodPattern,
   FOOTPRINT_STYLES,
   type FootprintStyle,
 } from './traceShapes'
 import type {
+  BloodMarkerObject,
   FootprintMarkerObject,
   MarkerKind,
   MarkerObject,
@@ -41,6 +44,32 @@ export function restyleFootprint(
   const width = Math.round((marker.height * size.width * 50) / size.height) / 50
   const x = Math.round((marker.x + (marker.width - width) / 2) * 100) / 100
   return { ...marker, style, x, width }
+}
+
+/**
+ * 혈흔의 패턴을 바꾼다. 손대지 않은 크기면 새 패턴의 크기로 중심을 두고
+ * 바꾸고, 크기를 고친 혈흔은 그대로 둔다.
+ */
+export function restyleBlood(
+  marker: BloodMarkerObject,
+  pattern: BloodPattern,
+): BloodMarkerObject {
+  if (marker.pattern === pattern) return marker
+  const sideOf = (p: BloodPattern) =>
+    BLOOD_PATTERNS.find((b) => b.pattern === p)!.side
+  const from = sideOf(marker.pattern)
+  const to = sideOf(pattern)
+  if (marker.width !== from || marker.height !== from) {
+    return { ...marker, pattern }
+  }
+  return {
+    ...marker,
+    pattern,
+    width: to,
+    height: to,
+    x: marker.x + (from - to) / 2,
+    y: marker.y + (from - to) / 2,
+  }
 }
 
 export const ARROW_LENGTH_RANGE = { min: 20, max: 200 }

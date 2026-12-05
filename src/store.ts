@@ -10,9 +10,11 @@ import {
   reach,
   distributeObjects,
   isResizable,
+  isVertical,
   flipObject,
   kindCount,
   pasteObjects,
+  nudgeObjects,
   reorderObjects,
   type OrderMove,
   rotateObject,
@@ -187,6 +189,8 @@ interface EditorState extends DocumentSnapshot {
   /** 상한에 닿아 더하지 못하면 false다. */
   addObject: (object: PlanObject) => boolean
   moveObjects: (ids: string[], delta: Point) => void
+  /** 고른 객체를 조금 옮긴다. merge면 앞의 옮김과 이력 한 건으로 묶는다. */
+  nudgeSelected: (delta: Point, merge: boolean, ids?: string[]) => void
   removeObjects: (ids: string[]) => void
   resizeObject: (id: string, box: Box) => void
   /** 색을 고르는 동안 도면에만 보이는 값. 저장도 이력도 남기지 않는다. */
@@ -493,7 +497,15 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           ? object
           : target.type === 'walkway'
             ? resizeWalkway(target, box)
-            : { ...target, ...box },
+            : target.type === 'door'
+              ? {
+                  ...target,
+                  ...box,
+                  doorWidth: isVertical(target.rotation)
+                    ? box.height
+                    : box.width,
+                }
+              : { ...target, ...box },
       ),
     )
   },
@@ -566,6 +578,24 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     commitView((view) => [...view, ...copies])
     setTool('select')
     set({ selectedIds: copies.map((copy) => copy.id) })
+  },
+
+  nudgeSelected: (delta, merge, ids) => {
+    const { selectedIds, project } = get()
+    const next = nudgeObjects(
+      selectObjects(get()),
+      ids ?? selectedIds,
+      delta,
+      project.canvas,
+    )
+    if (!next) return
+    commitView(() => next)
+    // 누르고 있는 동안의 반복은 첫 누름이 남긴 이력만 둔다.
+    if (merge) {
+      set(({ history }) => ({
+        history: { ...history, past: history.past.slice(0, -1) },
+      }))
+    }
   },
 
   reorderSelected: (move) => {

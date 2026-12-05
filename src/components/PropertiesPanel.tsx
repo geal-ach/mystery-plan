@@ -3,6 +3,8 @@ import { CONDUIT_KINDS, conduitWidth } from '../conduit'
 import { lengthText } from '../units'
 import { CanvasSize } from './CanvasSize'
 import {
+  Minus,
+  Plus,
   AlignCenterHorizontal,
   AlignCenterVertical,
   AlignEndHorizontal,
@@ -22,6 +24,7 @@ import {
   BringToFront,
   Eye,
   EyeOff,
+  Hash,
   MoveUpRight,
   Italic,
   SendToBack,
@@ -41,6 +44,7 @@ import {
   normalizeAngle,
   restyleFootprint,
   turnsFreely,
+  restyleBlood,
 } from '../markers'
 import {
   BLOOD_COLOR,
@@ -83,10 +87,14 @@ import {
   type OrderMove,
   renameObject,
   setDoorWidth,
+  setWindowWidth,
+  windowLength,
   setDimensionMode,
   setLineWidth,
   setText,
   setWallThickness,
+  setWallLength,
+  wallLength,
   sizeObject,
   SNAP_NAMES,
   turnMarker,
@@ -742,6 +750,21 @@ function NumberedFields({
           }}
         />
       )}
+      {marker.kind === 'body' && marker.id !== PRESET_ID && (
+        <Button
+          aria-pressed={!marker.hideNumber}
+          onClick={() =>
+            edit((o) =>
+              o.kind === 'body'
+                ? { ...o, hideNumber: o.hideNumber ? undefined : true }
+                : o,
+            )
+          }
+        >
+          <Hash aria-hidden="true" />
+          번호 표시
+        </Button>
+      )}
     </>
   )
 }
@@ -763,8 +786,12 @@ function MarkerFields({
       {marker.kind === 'blood' && (
         <BloodFields
           marker={marker}
-          change={(patch) =>
-            edit((o) => (o.kind === 'blood' ? { ...o, ...patch } : o))
+          change={({ pattern, ...patch }) =>
+            edit((o) => {
+              if (o.kind !== 'blood') return o
+              const next = pattern ? restyleBlood(o, pattern) : o
+              return { ...next, ...patch }
+            })
           }
         />
       )}
@@ -1419,6 +1446,29 @@ function ObjectFields({ object }: { object: PlanObject }) {
             </div>
           </div>
         )}
+        {object.type === 'wall' && (
+          <div
+            className="flex flex-col gap-1"
+            role="group"
+            aria-label="끝 모양"
+          >
+            <span className="text-secondary">끝 모양</span>
+            <div className="grid grid-cols-2 gap-1">
+              {([undefined, 'square'] as const).map((cap) => (
+                <Button
+                  key={cap ?? 'round'}
+                  className="px-0! text-title"
+                  aria-pressed={object.cap === cap}
+                  onClick={() =>
+                    edit((o) => (o.type === 'wall' ? { ...o, cap } : null))
+                  }
+                >
+                  {cap ? '직각' : '둥근'}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
         {object.type === 'window' && (
           <div className="flex flex-col gap-1" role="group" aria-label="열림">
             <span className="text-secondary">열림</span>
@@ -1443,14 +1493,24 @@ function ObjectFields({ object }: { object: PlanObject }) {
       </Section>
 
       {preset ? (
-        // 놓기 전에는 위치·크기·회전이 없고, 벽 두께와 문 폭만 정한다.
-        (object.type === 'wall' || object.type === 'door') && (
+        // 놓기 전에는 위치·크기·회전이 없고, 벽 두께와 문·창문 폭만 정한다.
+        (object.type === 'wall' ||
+          object.type === 'door' ||
+          object.type === 'window') && (
           <Section>
             {object.type === 'wall' ? (
               <NumberField
                 label="두께"
                 value={object.thickness}
                 onCommit={(v) => edit((o) => setWallThickness(o, v))}
+              />
+            ) : object.type === 'window' ? (
+              <NumberField
+                label="폭"
+                value={windowLength(object)}
+                onCommit={(v) =>
+                  edit((o, canvas) => setWindowWidth(o, v, canvas))
+                }
               />
             ) : (
               <NumberField
@@ -1465,6 +1525,39 @@ function ObjectFields({ object }: { object: PlanObject }) {
         )
       ) : (
         <>
+          {object.type === 'wall' && (
+            <Section>
+              <div className="flex items-center gap-1">
+                <div className="min-w-0 flex-1">
+                  <NumberField
+                    label="길이"
+                    value={wallLength(object)}
+                    onCommit={(v) => edit((o) => setWallLength(o, v))}
+                  />
+                </div>
+                {([-1, 1] as const).map((by) => (
+                  <Button
+                    key={by}
+                    className="px-2!"
+                    aria-label={by < 0 ? '길이 1 줄이기' : '길이 1 늘리기'}
+                    onClick={() =>
+                      edit((o) =>
+                        o.type === 'wall'
+                          ? setWallLength(o, wallLength(o) + by)
+                          : null,
+                      )
+                    }
+                  >
+                    {by < 0 ? (
+                      <Minus aria-hidden="true" />
+                    ) : (
+                      <Plus aria-hidden="true" />
+                    )}
+                  </Button>
+                ))}
+              </div>
+            </Section>
+          )}
           <Section>
             <div className="grid grid-cols-2 gap-2">
               {(['x', 'y'] as const).map((axis) => (
@@ -1495,6 +1588,15 @@ function ObjectFields({ object }: { object: PlanObject }) {
                   label="두께"
                   value={object.thickness}
                   onCommit={(v) => edit((o) => setWallThickness(o, v))}
+                />
+              )}
+              {object.type === 'window' && (
+                <NumberField
+                  label="폭"
+                  value={windowLength(object)}
+                  onCommit={(v) =>
+                    edit((o, canvas) => setWindowWidth(o, v, canvas))
+                  }
                 />
               )}
               {object.type === 'door' && (
@@ -1529,7 +1631,25 @@ function ObjectFields({ object }: { object: PlanObject }) {
       )}
 
       <Section>
-        {object.type === 'marker' ? (
+        {object.type === 'marker' && object.kind === 'body' ? (
+          <>
+            <ColorPicker
+              label="선 색"
+              object={object}
+              slot="stroke"
+              onPick={(strokeColor) => edit((o) => ({ ...o, strokeColor }))}
+            />
+            <ColorPicker
+              label="채우기"
+              object={object}
+              slot="fill"
+              base={
+                object.style === 'solid' ? COLORS.line : COLORS.background
+              }
+              onPick={(fillColor) => edit((o) => ({ ...o, fillColor }))}
+            />
+          </>
+        ) : object.type === 'marker' ? (
           <ColorPicker
             label="색상"
             object={object}

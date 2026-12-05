@@ -20,7 +20,7 @@ import {
   type Box,
   boundingBox,
   canClosePolygon,
-  constrainToAxis,
+  constrainAngle,
   distance,
   distanceToSegment,
   drawingToScreen,
@@ -48,6 +48,8 @@ import {
   createRoute,
   createRect,
   createText,
+  DOOR_WIDTH_RANGE,
+  dragDoorWidth,
   createTextBox,
   createWall,
   edgeCount,
@@ -65,6 +67,7 @@ import {
   toolKinds,
   isGround,
   isResizable,
+  WINDOW_WIDTH_RANGE,
   placeObject,
   setText,
   snapLines,
@@ -250,7 +253,6 @@ function shapeFromDrag(
   shape: DragShape,
   start: Point,
   end: Point,
-  shift: boolean,
   id?: string,
   kind = 0,
 ): PlanObject | null {
@@ -260,12 +262,7 @@ function shapeFromDrag(
   }
   // 글자 상자는 놓을 때 바로 만들지 않고 입력 칸을 연다.
   if (shape === 'textbox') return null
-  const wall = createWall(
-    start,
-    shift ? constrainToAxis(start, end) : end,
-    id,
-    kind,
-  )
+  const wall = createWall(start, end, id, kind)
   return wall && withPreset(wall, useEditorStore.getState())
 }
 
@@ -304,6 +301,52 @@ function pathPointAt(screen: Point): Point {
     stepFor(snapMode, project.gridSize, snapItemOf(tool)),
     attachFor([]),
   )
+}
+
+/**
+ * Shift를 누른 동안의 다음 점. 직전 점에서 45도 단위의 각도로 고정한다.
+ * snapped는 Shift 없이 찍힐 점이다.
+ */
+function angledPointAt(from: Point, screen: Point, snapped: Point): Point {
+  const { view, project, snapMode, tool } = useEditorStore.getState()
+  // 점을 잇는 도구는 모두 도면 밖에도 찍을 수 있다.
+  const frame = outsideFrame(project.gridSize)
+  return constrainAngle(
+    from,
+    screenToDrawing(screen, view),
+    snapped,
+    stepFor(snapMode, project.gridSize, snapItemOf(tool)),
+    { x: -frame.by, y: -frame.by, ...frame.canvas },
+  )
+}
+
+/** 열린 경로의 다음 점 */
+function openPointAt(points: Point[], screen: Point, shift: boolean): Point {
+  const snapped = pathPointAt(screen)
+  const last = points.at(-1)
+  const { tool } = useEditorStore.getState()
+  return shift && last && isOpenPathTool(tool)
+    ? angledPointAt(last, screen, snapped)
+    : snapped
+}
+
+/** 다각형의 다음 점 */
+function vertexPointAt(points: Point[], screen: Point, shift: boolean): Point {
+  const snapped = inputPointAt(screen)
+  const last = points.at(-1)
+  if (!shift || !last) return snapped
+  // 첫 점을 누르면 각도와 상관없이 닫을 수 있어야 한다.
+  const first = drawingToScreen(points[0], useEditorStore.getState().view)
+  if (canClosePolygon(points) && distance(screen, first) <= CLOSE_DISTANCE) {
+    return points[0]
+  }
+  return angledPointAt(last, screen, snapped)
+}
+
+/** 벽의 끝 점 */
+function wallEndAt(start: Point, screen: Point, shift: boolean): Point {
+  const snapped = inputPointAt(screen)
+  return shift ? angledPointAt(start, screen, snapped) : snapped
 }
 
 /** 붙임 스냅의 대상. excluded는 움직이는 객체다. 꺼져 있으면 undefined다. */
@@ -410,6 +453,24 @@ function pressedJustPlaced(
   )
 }
 
+/** 방향키와 옮기는 방향 */
+const NUDGE: Record<string, Point | undefined> = {
+  ArrowUp: { x: 0, y: -1 },
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowDown: { x: 0, y: 1 },
+  ArrowRight: { x: 1, y: 0 },
+}
+/** 방향키 한 번의 이동 거리. Shift를 함께 누르면 NUDGE_FAST다. */
+const NUDGE_STEP = 1
+const NUDGE_FAST = 10
+/**
+ * 방향키를 스스로 쓰는 곳. 글자를 넣는 칸과 슬라이더다. 선택 목록에
+ * 남은 포커스는 물건 이동을 막지 않는다.
+ */
+const ARROW_USERS =
+  'textarea, [contenteditable], dialog, ' +
+  'input:not([type=checkbox], [type=color], [type=button], [type=file])'
+
 /** 크기를 바꾸는 중인 물건·글자 상자·마커. 대상이 없으면 null이다. */
 function resizedAt(
   gesture: Extract<Gesture, { kind: 'resize' }>,
@@ -440,7 +501,7 @@ function resizedAt(
     : null
   const by = frame?.by ?? 0
   const attach = attachFor([object.id])
-  const sized = resizeBox(
+  let sized = resizeBox(
     { ...object, x: object.x + by, y: object.y + by },
     gesture.handle,
     { x: now.x - gesture.grab.x, y: now.y - gesture.grab.y },
@@ -457,8 +518,32 @@ function resizedAt(
       : attach,
     object.type === 'text'
       ? turnSize(TEXT_BOX_MIN, object.rotation)
-      : undefined,
+      : object.type === 'window'
+        ? {
+            width: WINDOW_WIDTH_RANGE.min,
+            height: WINDOW_WIDTH_RANGE.min,
+          }
+        : object.type === 'door'
+          ? { width: DOOR_WIDTH_RANGE.min, height: DOOR_WIDTH_RANGE.min }
+          : undefined,
   )
+  // 문은 폭이 깊이까지 정하므로 끈 길이만 쓴다.
+  if (object.type === 'door') {
+    return dragDoorWidth(object, sized, gesture.handle, project.canvas)
+  }
+  // 창문은 긴 방향만 바뀌며 상한을 넘으면 당긴 쪽에서 멈춘다.
+  if (object.type === 'window') {
+    const { max } = WINDOW_WIDTH_RANGE
+    const { dx, dy } = gesture.handle
+    const width = dx ? Math.min(sized.width, max) : sized.width
+    const height = dy ? Math.min(sized.height, max) : sized.height
+    sized = {
+      x: dx < 0 ? sized.x + sized.width - width : sized.x,
+      y: dy < 0 ? sized.y + sized.height - height : sized.y,
+      width,
+      height,
+    }
+  }
   const box = { ...sized, x: sized.x - by, y: sized.y - by }
   return object.type === 'walkway'
     ? resizeWalkway(object, box)
@@ -747,9 +832,9 @@ export function useCanvasInteraction(
     [editingRef, setEditing],
   )
 
-  const addPathPoint = (screen: Point) => {
+  const addPathPoint = (screen: Point, shift = false) => {
     const points = pathRef.current
-    const point = pathPointAt(screen)
+    const point = openPointAt(points, screen, shift)
     const last = points.at(-1)
     // 마지막 점을 다시 누른 것(완료하는 더블클릭 포함)은 겹쳐 찍지 않는다.
     if (
@@ -792,9 +877,9 @@ export function useCanvasInteraction(
     setPath([...points, point])
   }
 
-  const addVertex = (screen: Point) => {
+  const addVertex = (screen: Point, shift: boolean) => {
     const points = pathRef.current
-    const point = inputPointAt(screen)
+    const point = vertexPointAt(points, screen, shift)
     if (points.length > 0) {
       const first = points[0]
       const { view } = useEditorStore.getState()
@@ -1002,8 +1087,10 @@ export function useCanvasInteraction(
     }
     // 더블클릭의 두 번째 클릭은 점이나 객체를 겹쳐 만들지 않는다.
     if (e.detail > 1) return
-    if (tool === 'polygon') addVertex(screen)
-    if (isOpenPathTool(tool)) addPathPoint(hoverRef.current ?? screen)
+    if (tool === 'polygon') addVertex(screen, e.shiftKey)
+    if (isOpenPathTool(tool)) {
+      addPathPoint(hoverRef.current ?? screen, e.shiftKey)
+    }
     if (tool === 'dimension') addDimensionPoint(screen)
     if (tool === 'ruler') {
       // 다 잰 뒤에 찍으면 새로 잰다.
@@ -1177,8 +1264,9 @@ export function useCanvasInteraction(
         const object = shapeFromDrag(
           current.shape,
           current.start,
-          inputPointAt(screen),
-          e.shiftKey,
+          current.shape === 'wall'
+            ? wallEndAt(current.start, screen, e.shiftKey)
+            : inputPointAt(screen),
           undefined,
           useEditorStore.getState().placementKind,
         )
@@ -1297,6 +1385,26 @@ export function useCanvasInteraction(
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Shift') setShiftDown(true)
       const target = e.target instanceof Element ? e.target : null
+      // 방향키 이동은 든 도구와 상관없이 고른 것을 옮긴다.
+      const nudge = NUDGE[e.key]
+      if (nudge && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const state = useEditorStore.getState()
+        const current = gestureRef.current
+        // 놓은 직후에는 고른 것이 없어, 방금 놓은 것을 옮긴다.
+        const ids = state.selectedIds.length
+          ? state.selectedIds
+          : placerFor(state) && state.lastPlacedId
+            ? [state.lastPlacedId]
+            : []
+        const free = current === null || current.kind === 'pan'
+        if (ids.length && free && !target?.closest(ARROW_USERS)) {
+          e.preventDefault()
+          const step = e.shiftKey ? NUDGE_FAST : NUDGE_STEP
+          const delta = { x: nudge.x * step, y: nudge.y * step }
+          state.nudgeSelected(delta, e.repeat, ids)
+          return
+        }
+      }
       // 입력 칸과 대화 상자 안의 키는 도면 단축키로 쓰지 않는다.
       // 선택 목록에는 복사할 글자가 없어 Ctrl+C·V는 그대로 도면에 쓴다.
       const clip =
@@ -1523,8 +1631,9 @@ export function useCanvasInteraction(
       ? shapeFromDrag(
           gesture.shape,
           gesture.start,
-          cursorPoint,
-          shiftDown,
+          gesture.shape === 'wall'
+            ? wallEndAt(gesture.start, pointer!, shiftDown)
+            : cursorPoint,
           'draft',
           kind,
         )
@@ -1532,8 +1641,10 @@ export function useCanvasInteraction(
 
   // 경로는 점이 찍힐 때와 같은 자리를 커서로 쓴다.
   const pathCursor = isOpenPathTool(tool)
-    ? pointer && pathPointAt(pointer)
-    : cursorPoint
+    ? pointer && openPointAt(path, pointer, shiftDown)
+    : tool === 'polygon'
+      ? pointer && vertexPointAt(path, pointer, shiftDown)
+      : cursorPoint
   const pathDraft: PathDraft | null =
     path.length > 0 && isPathTool(tool)
       ? { tool, points: path, cursor: pathCursor }

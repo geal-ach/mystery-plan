@@ -571,6 +571,60 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     dot(55, 30, 1.5), // 손잡이
     dot(65, 30, 1.5),
   ],
+  // 문짝이 아래
+  wardrobe_single: [
+    outline(60, 100),
+    inner(6, 6, 48, 82), // 문짝
+    line(46, 40, 46, 56), // 세로 손잡이
+    line(0, 94, 60, 94), // 받침
+  ],
+  // 옷걸이 봉이 가로, 걸린 옷이 비스듬히
+  hanger: [
+    outline(100, 40),
+    line(6, 20, 94, 20), // 봉
+    ...[18, 32, 46, 60, 74].map((x) => line(x, 7, x + 8, 33)),
+  ],
+  // 거울면이 아래
+  mirror: [
+    outline(60, 10),
+    line(6, 6, 54, 6), // 거울면
+  ],
+  // 문짝이 아래
+  shoe_cabinet: [
+    outline(100, 40),
+    line(50, 0, 50, 40), // 문짝 나눔
+    line(0, 32, 100, 32),
+    dot(44, 36, 1.5),
+    dot(56, 36, 1.5),
+  ],
+  // 위에서 본 잎과 화분 테
+  plant: [
+    { shape: 'circle', x: 20, y: 20, radius: 19, ...body },
+    ring(20, 12, 7),
+    ring(28, 20, 7),
+    ring(20, 28, 7),
+    ring(12, 20, 7),
+    dot(20, 20, 2),
+  ],
+  // 개수대만 있는 한 칸, 수도꼭지가 위
+  sink_single: [
+    outline(60, 60),
+    inner(8, 14, 44, 38, 6),
+    tap(30, 6),
+    ring(30, 33, 3), // 배수구
+  ],
+  // 싱크대 옆의 빈 조리 공간. 뒤턱이 위
+  worktop: [
+    outline(80, 60),
+    line(0, 8, 80, 8), // 뒤턱
+  ],
+  // 물이 나오는 곳이 위, 물받이가 아래
+  water_purifier: [
+    outline(40, 40),
+    line(0, 18, 40, 18), // 본체 앞면
+    dot(20, 23, 2), // 출수구
+    inner(10, 28, 20, 8, 2), // 물받이
+  ],
   nightstand: [
     outline(40, 40),
     line(0, 13, 40, 13), // 서랍 앞면
@@ -647,7 +701,13 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   carpet_s: carpet(120, 80),
   carpet: carpet(160, 120),
   carpet_l: carpet(240, 160),
-  fridge: [outline(70, 70), line(0, 20, 70, 20)], // 위쪽 냉동실 나눔
+  // 위가 냉동실 문, 아래가 냉장실 문. 손잡이는 오른쪽
+  fridge: [
+    outline(70, 70),
+    line(0, 24, 70, 24), // 문짝 나눔
+    line(58, 7, 58, 17), // 냉동실 손잡이
+    line(58, 31, 58, 51), // 냉장실 손잡이
+  ],
   // 개수대가 가운데, 수도꼭지가 위
   kitchen_sink: [
     outline(120, 60),

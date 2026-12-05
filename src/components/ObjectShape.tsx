@@ -368,7 +368,7 @@ function WallShape({
         points={flatten(wall.points)}
         stroke={lineColor(wall)}
         strokeWidth={wall.thickness}
-        lineCap="round"
+        lineCap={wall.cap ?? 'round'}
         ref={screenHit(MIN_HIT_WIDTH, wall.thickness)}
       />
       {wall.material !== 'plain' && <WallHatch wall={wall} />}
@@ -604,7 +604,37 @@ function WindowShape({ window: pane }: { window: WindowObject }) {
   const { openState } = pane
 
   let inside
-  if (pane.kind === 'casement') {
+  if (pane.kind === 'small') {
+    // 유리 두 줄, 열리면 한 짝이 띠 밖으로 뻗는다.
+    const angle = { closed: 0, ajar: 25, one: 65 }[openState]
+    inside = (
+      <>
+        <Line points={[0, depth / 3, length, depth / 3]} {...lineStyle} />
+        <Line
+          points={[0, (depth * 2) / 3, length, (depth * 2) / 3]}
+          {...lineStyle}
+        />
+        {angle > 0 && (
+          <Line points={openLeaf(0, length, angle)} {...lineStyle} />
+        )}
+      </>
+    )
+  } else if (pane.kind === 'full') {
+    // 두 줄에 번갈아 놓인 유리 네 짝. 열리면 둘째 짝이 첫째 짝 쪽으로 밀린다.
+    const w = length / 4
+    const slid = { closed: 0, ajar: w / 2, one: w }[openState]
+    inside = [0, 1, 2, 3].map((i) => (
+      <Rect
+        key={i}
+        x={i * w - (i === 1 ? slid : 0)}
+        y={(i % 2) * (depth / 2)}
+        width={w}
+        height={depth / 2}
+        fill={faceColor(pane, COLORS.fill)}
+        {...lineStyle}
+      />
+    ))
+  } else if (pane.kind === 'casement') {
     const leaves =
       openState === 'ajar'
         ? [openLeaf(0, half, 25), openLeaf(length, half, 25)]
@@ -763,28 +793,37 @@ function BodyMarkerShape({ marker }: { marker: BodyMarkerObject }) {
   const sx = width / BODY_SIZE.width
   const sy = height / BODY_SIZE.height
   const shape = BODY_SHAPES[marker.pose]
-  const color = paintColor(marker.color ?? COLORS.line, marker.colorOpacity)
   const solid = style === 'solid'
+  const { strokeColor, strokeOpacity, fillColor, fillOpacity } = marker
+  // 실루엣은 면이, 외곽선은 선이 기본이며 고른 색은 어느 쪽에나 입힌다.
+  const face = fillColor ?? (solid ? COLORS.line : undefined)
+  const edge = strokeColor ?? (solid ? undefined : COLORS.line)
+  const fill = face && paintColor(face, fillOpacity)
+  const stroke = edge && paintColor(edge, strokeOpacity)
 
   return (
     <Group {...markerFrame(marker)}>
       <Path
         name="marker-body"
         data={scalePath(shape.path, sx, sy)}
-        // 외곽선도 몸 안쪽을 눌러 고를 수 있게 투명하게 채운다.
-        fill={solid ? color : 'transparent'}
-        stroke={solid ? undefined : color}
-        strokeWidth={solid ? 0 : OUTLINE_WIDTH}
+        // 면이 없어도 몸 안쪽을 눌러 고를 수 있게 투명하게 채운다.
+        fill={fill ?? 'transparent'}
+        stroke={stroke}
+        strokeWidth={stroke ? OUTLINE_WIDTH : 0}
         ref={screenHit(MIN_HIT_WIDTH)}
       />
       {shape.details && (
         <Path
           data={scalePath(shape.details, sx, sy)}
-          stroke={solid ? COLORS.background : color}
+          stroke={
+            stroke ??
+            (fillColor ? readableOn(face!, fillOpacity) : COLORS.background)
+          }
           strokeWidth={DETAIL_WIDTH}
           listening={false}
         />
       )}
+      {!marker.hideNumber && (
       <Group
         name="marker-badge"
         x={(shape.head.x + HEAD_RADIUS) * sx + BADGE_RADIUS + 2}
@@ -812,6 +851,7 @@ function BodyMarkerShape({ marker }: { marker: BodyMarkerObject }) {
           fill={COLORS.line}
         />
       </Group>
+      )}
     </Group>
   )
 }

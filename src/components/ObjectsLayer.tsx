@@ -11,6 +11,7 @@ import {
   hasVertices,
   isPath,
   isResizable,
+  isVertical,
   reach,
   type VertexObject,
   translateObject,
@@ -23,6 +24,7 @@ import { COLORS } from '../theme'
 import type {
   DimensionObject,
   DoorObject,
+  WindowObject,
   FurnitureObject,
   MarkerObject,
   PlanObject,
@@ -120,14 +122,25 @@ function ResizeHandles({
   offset,
   scale,
 }: Omit<SelectionBoxProps, 'object'> & {
-  object: FurnitureObject | TextBoxObject | WalkwayObject
+  object: FurnitureObject | TextBoxObject | WalkwayObject | WindowObject | DoorObject
 }) {
   const gap = SELECTION_GAP / scale
   const size = HANDLE_SIZE / scale
   // 보행로는 점과 겹치지 않게 띠의 바깥에 두고, 길이가 없는 축은 뺀다.
   const box = object.type === 'walkway' ? reach(object) : object
-  const handles = HANDLES.filter(
-    ({ dx, dy }) => (!dx || object.width > 0) && (!dy || object.height > 0),
+  // 창문과 문은 긴 방향의 두 끝에만 둔다.
+  const lengthAxis =
+    object.type === 'window' || object.type === 'door'
+      ? isVertical(object.rotation)
+        ? 'y'
+        : 'x'
+      : null
+  const handles = HANDLES.filter(({ dx, dy }) =>
+    lengthAxis
+      ? lengthAxis === 'x'
+        ? dx && !dy
+        : dy && !dx
+      : (!dx || object.width > 0) && (!dy || object.height > 0),
   )
   const along = (start: number, length: number, dir: number) =>
     start + length / 2 + dir * (length / 2 + gap)

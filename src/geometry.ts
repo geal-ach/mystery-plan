@@ -148,11 +148,41 @@ export function toMoveDelta(
   }
 }
 
-/** end를 start 기준 수평과 수직 중 더 가까운 쪽으로 붙인다. */
-export const constrainToAxis = (start: Point, end: Point): Point =>
-  Math.abs(end.x - start.x) >= Math.abs(end.y - start.y)
-    ? { x: end.x, y: start.y }
-    : { x: start.x, y: end.y }
+/**
+ * from에서 aim을 향한 각도를 45도 단위 중 가장 가까운 것으로 고정한 점.
+ * snapped는 고정하지 않았을 때 찍힐 점이다. 수평·수직은 그 점의 움직이는
+ * 좌표를 쓰고, 대각선은 x를 스냅 간격에 맞춘다. area를 벗어나지 않는다.
+ */
+export function constrainAngle(
+  from: Point,
+  aim: Point,
+  snapped: Point,
+  step: number | null,
+  area: Box,
+): Point {
+  const dx = aim.x - from.x
+  const dy = aim.y - from.y
+  const angle = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI) / 4
+  const sx = Math.round(Math.cos(angle))
+  const sy = Math.round(Math.sin(angle))
+  if (!sy) return { x: snapped.x, y: from.y }
+  if (!sx) return { x: from.x, y: snapped.y }
+  let length = (dx * sx + dy * sy) / 2
+  if (step !== null) {
+    length = (snapTo(from.x + sx * length, step) - from.x) * sx
+  }
+  const room = (start: number, low: number, size: number, dir: number) =>
+    dir > 0 ? low + size - start : start - low
+  length = clamp(
+    length,
+    0,
+    Math.min(
+      room(from.x, area.x, area.width, sx),
+      room(from.y, area.y, area.height, sy),
+    ),
+  )
+  return { x: from.x + sx * length, y: from.y + sy * length }
+}
 
 export function boundingBox(points: Point[]): Box {
   const xs = points.map((p) => p.x)

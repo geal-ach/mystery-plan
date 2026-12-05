@@ -276,10 +276,12 @@ export interface WallObject extends BaseObject<'wall'> {
   points: Point[]
   thickness: number
   material: WallMaterial
+  /** 직각 끝이면 'square'. 둥근 끝이면 두지 않는다. */
+  cap?: 'square'
 }
 
 export type DoorKind = 'swing' | 'double' | 'sliding' | 'folding'
-export type WindowKind = 'sliding' | 'casement'
+export type WindowKind = 'sliding' | 'casement' | 'small' | 'full'
 
 export interface DoorObject extends BaseObject<'door'> {
   kind: DoorKind
@@ -382,11 +384,13 @@ interface NumberedCommon extends MarkerCommon {
   description?: string
 }
 
-/** 시신 마커. rotation은 0~359이고 색은 채우기(외곽선이면 선) 색이다. */
+/** 시신 마커. rotation은 0~359이고 색은 strokeColor(선)와 fillColor(면)다. */
 export interface BodyMarkerObject extends NumberedCommon {
   kind: 'body'
   style: MarkerStyle
   pose: BodyPose
+  /** 번호 표지를 감췄으면 true. 보이면 두지 않는다. */
+  hideNumber?: true
 }
 
 /** 번호를 적은 사각 증거 표지. rotation은 90도 단위이고 색은 바탕색이다. */

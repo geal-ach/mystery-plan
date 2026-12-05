@@ -4,6 +4,7 @@ import {
   attachOffset,
   axisLines,
   boundingBox,
+  distance,
   canClosePolygon,
   clamp,
   MIN_SIZE,
@@ -95,6 +96,7 @@ export const WALL_THICKNESS = 8
 /** 속성 단에서 넣을 수 있는 범위 */
 export const WALL_THICKNESS_RANGE = { min: 4, max: 40 }
 export const DOOR_WIDTH_RANGE = { min: 40, max: 200 }
+export const WINDOW_WIDTH_RANGE = { min: 20, max: 600 }
 
 /** 창문 열림 상태. 첫째가 기본이다. */
 export const WINDOW_OPEN_STATES: { state: WindowOpenState; name: string }[] = [
@@ -141,6 +143,8 @@ export const WINDOW_KINDS: {
 }[] = [
   { kind: 'sliding', name: '미닫이', width: 120, depth: 12 },
   { kind: 'casement', name: '여닫이', width: 120, depth: 12 },
+  { kind: 'small', name: '작은 창', width: 60, depth: 12 },
+  { kind: 'full', name: '통창', width: 240, depth: 12 },
 ]
 
 export const TYPE_LABELS: Record<ObjectType, string> = {
@@ -406,11 +410,19 @@ export const removeVertex = <T extends VertexObject>(object: T, index: number) =
 export const isFreeText = (object: PlanObject): object is FreeTextObject =>
   object.type === 'text' && object.form === 'free'
 
-/** 크기 손잡이로 바꿀 수 있는 객체: 라이브러리 물건, 글자 상자, 마커 */
+/** 크기 손잡이로 바꿀 수 있는 객체: 라이브러리 물건, 글자 상자, 마커, 창문 */
 export const isResizable = (
   object: PlanObject,
-): object is FurnitureObject | TextBoxObject | MarkerObject | WalkwayObject =>
+): object is
+  | FurnitureObject
+  | TextBoxObject
+  | MarkerObject
+  | WalkwayObject
+  | WindowObject
+  | DoorObject =>
   object.type === 'furniture' ||
+  object.type === 'door' ||
+  object.type === 'window' ||
   object.type === 'walkway' ||
   object.type === 'marker' ||
   (object.type === 'text' && object.form === 'box')
@@ -972,6 +984,11 @@ export function positionObject(
 export const canSetSize = (object: PlanObject, side: 'width' | 'height') =>
   // 문의 상자는 폭에서, 자유 글자의 영역은 글자 크기에서 정해진다.
   // 경로와 치수선의 크기는 점으로만 바꾼다. 폭이 0인 축은 늘릴 비율이 없다.
+  // 창문의 긴 방향은 폭 칸이 맡는다.
+  !(
+    object.type === 'window' &&
+    side === (isVertical(object.rotation) ? 'height' : 'width')
+  ) &&
   object.type !== 'door' &&
   object.type !== 'dimension' &&
   !isPath(object) &&
@@ -1009,6 +1026,37 @@ export function sizeObject(
     ...p,
     [axis]: trimError(start + (p[axis] - start) * ratio),
   }))
+  return { ...object, points, ...boundingBox(points) }
+}
+
+export const wallLength = (wall: WallObject) =>
+  distance(wall.points[0], wall.points[1])
+
+/**
+ * 벽 길이를 바꾼다. 첫 점(그리기 시작한 점)을 두고 끝 점을 벽 방향으로
+ * 옮긴다. 점을 둘 수 있는 틀은 벗어나지 않는다.
+ */
+export function setWallLength(
+  object: PlanObject,
+  value: number,
+): PlanObject | null {
+  if (object.type !== 'wall') return null
+  const [start, end] = object.points
+  const length = wallLength(object)
+  const ux = (end.x - start.x) / length
+  const uy = (end.y - start.y) / length
+  const room = (from: number, dir: number) =>
+    dir
+      ? ((dir > 0 ? OUTSIDE_SPAN : 0) - OUTSIDE_REACH - from) / dir
+      : Infinity
+  const next = clamp(value, 1, Math.min(room(start.x, ux), room(start.y, uy)))
+  const points = [
+    start,
+    {
+      x: trimError(start.x + ux * next),
+      y: trimError(start.y + uy * next),
+    },
+  ]
   return { ...object, points, ...boundingBox(points) }
 }
 
@@ -1052,6 +1100,47 @@ export function setDoorWidth(
     height,
     x: x + pushInside(x, width, canvas.width),
     y: y + pushInside(y, height, canvas.height),
+  }
+}
+
+/** 창문의 긴 방향 길이 */
+export const windowLength = (pane: WindowObject) =>
+  isVertical(pane.rotation) ? pane.height : pane.width
+
+/** 손잡이로 문 폭을 바꾼다. 끌지 않은 쪽 끝은 제자리다. */
+export function dragDoorWidth(
+  door: DoorObject,
+  box: Box,
+  dir: { dx: number; dy: number },
+  canvas: Size,
+) {
+  const axis = isVertical(door.rotation) ? 'y' : 'x'
+  const side = axis === 'y' ? 'height' : 'width'
+  const { min, max } = DOOR_WIDTH_RANGE
+  const length = clamp(box[side], min, max)
+  const back = (axis === 'y' ? dir.dy : dir.dx) < 0
+  const from = back
+    ? { ...door, [axis]: door[axis] + door[side] - length }
+    : door
+  return setDoorWidth(from, length, canvas) as DoorObject
+}
+
+/** 창문 폭을 바꾼다. 시작 변을 두고, 도면 끝을 넘으면 밀어 넣는다. */
+export function setWindowWidth(
+  object: PlanObject,
+  value: number,
+  canvas: Size,
+): PlanObject | null {
+  if (object.type !== 'window') return null
+  const { min, max } = WINDOW_WIDTH_RANGE
+  const axis = isVertical(object.rotation) ? 'y' : 'x'
+  const side = axis === 'y' ? 'height' : 'width'
+  const length = clamp(value, min, Math.min(max, canvas[side]))
+  if (length === object[side]) return object
+  return {
+    ...object,
+    [side]: length,
+    [axis]: object[axis] + pushInside(object[axis], length, canvas[side]),
   }
 }
 
@@ -1119,12 +1208,13 @@ export function isFillable(object: PlanObject): boolean {
       return true
     case 'wall':
     case 'text':
-    case 'marker':
     case 'footpath':
     case 'route':
     case 'sight':
     case 'dimension':
       return false
+    case 'marker':
+      return object.kind === 'body'
     case 'door':
       return object.kind === 'sliding'
     case 'furniture':
@@ -1513,6 +1603,33 @@ export function distributeObjects(
     next += item.size + gap
   }
   return shiftAlong(objects, axis, shifts, canvas)
+}
+
+/**
+ * 고른 객체들을 함께 delta만큼 옮긴 목록. 서로의 자리는 지키며, 도면 안에
+ * 있어야 하는 객체가 하나라도 끝에 닿으면 거기서 멈춘다. 움직이지 못하면
+ * null이다.
+ */
+export function nudgeObjects(
+  objects: PlanObject[],
+  ids: string[],
+  delta: Point,
+  canvas: Size,
+): PlanObject[] | null {
+  let { x, y } = delta
+  // 이미 밖에 걸친 객체는 더 나가지 않는 쪽으로만 움직인다.
+  const within = (v: number, start: number, size: number, limit: number) =>
+    clamp(v, Math.min(0, -start), Math.max(0, limit - start - size))
+  for (const object of objects) {
+    if (!ids.includes(object.id) || goesOutside(object.type)) continue
+    const box = moveBounds(object)
+    x = within(x, box.x, box.width, canvas.width)
+    y = within(y, box.y, box.height, canvas.height)
+  }
+  if (!x && !y) return null
+  return objects.map((object) =>
+    ids.includes(object.id) ? translateObject(object, { x, y }) : object,
+  )
 }
 
 export type OrderMove = 'front' | 'forward' | 'backward' | 'back'

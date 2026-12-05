@@ -67,6 +67,7 @@ import {
 } from './text'
 import { LINE_WIDTH_RANGE, OUTLINE_WIDTH } from './theme'
 import type {
+  BodyMarkerObject,
   DocumentSnapshot,
   BloodMarkerObject,
   FootpathObject,
@@ -361,6 +362,10 @@ function readLineWidth(value: unknown) {
 
 /** 글자가 아닌 객체의 투명도와 선 두께만 다듬는다. 값이 없으면 그대로다. */
 function readShape(data: PlanObject): PlanObject {
+  // 모르는 벽 끝 모양은 둥근 끝이다.
+  if (data.type === 'wall' && data.cap !== undefined && data.cap !== 'square') {
+    return readShape({ ...data, cap: undefined })
+  }
   const extra = ['strokeOpacity', 'fillOpacity', 'strokeWidth']
   if (!extra.some((key) => key in data)) return data
   return {
@@ -541,6 +546,29 @@ function readTrace(
 }
 
 /**
+ * 시신의 선 색과 면 색. 전에 저장한 한 가지 색(color)은 그때 칠하던 자리,
+ * 실루엣이면 면, 외곽선이면 선으로 옮긴다.
+ */
+function bodyPaint(
+  marker: PlanObject,
+  color: string | undefined,
+  opacity: number | undefined,
+) {
+  const solid = (marker as BodyMarkerObject).style !== 'outline'
+  const old = color !== undefined || opacity !== undefined
+  return {
+    color: undefined,
+    colorOpacity: undefined,
+    strokeColor: marker.strokeColor ?? (old && !solid ? color : undefined),
+    strokeOpacity:
+      readOpacity(marker.strokeOpacity) ?? (solid ? undefined : opacity),
+    fillColor: marker.fillColor ?? (old && solid ? color : undefined),
+    fillOpacity:
+      readOpacity(marker.fillOpacity) ?? (solid ? opacity : undefined),
+  }
+}
+
+/**
  * 파일의 마커. 빠지거나 잘못된 값은 기본값으로 채운다. 번호가 없으면
  * others의 같은 종류가 쓰지 않는 가장 작은 번호를 준다.
  */
@@ -588,6 +616,9 @@ function readMarker(data: PlanObject, others: PlanObject[]): MarkerObject {
       ? marker.pose
       : DEFAULT_BODY_POSE,
     ...common,
+    ...bodyPaint(marker, common.color, common.colorOpacity),
+    hideNumber:
+      (marker as BodyMarkerObject).hideNumber === true ? true : undefined,
   }
 }
 

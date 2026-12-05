@@ -3,8 +3,8 @@
  * 값만 도구·물건별로 남긴다. 세션 동안만 두며 저장하지 않는다.
  */
 import { libraryItem, type LibraryItemId } from './library'
-import { restyleFootprint } from './markers'
-import type { FootprintStyle } from './traceShapes'
+import { restyleBlood, restyleFootprint } from './markers'
+import type { BloodPattern, FootprintStyle } from './traceShapes'
 import {
   createBlood,
   createDimension,
@@ -26,6 +26,9 @@ import {
   createWindow,
   DOOR_KINDS,
   setDoorWidth,
+  setWindowWidth,
+  WINDOW_KINDS,
+  windowLength,
 } from './objects'
 import type {
   Placement,
@@ -48,6 +51,8 @@ const KEYS = [
   'colorOpacity',
   'roof',
   'thickness',
+  'cap',
+  'windowWidth',
   'bandWidth',
   'startEnd',
   'finishEnd',
@@ -154,10 +159,16 @@ export function withPreset<T extends PlanObject>(
   const key = presetKey(state)
   const preset = key ? state.presets[key] : undefined
   if (!preset) return object
-  const { doorWidth, ...values } = preset
+  const { doorWidth, windowWidth, ...values } = preset
   let next: PlanObject = object
   if (next.type === 'door' && typeof doorWidth === 'number') {
     next = setDoorWidth(next, doorWidth, canvas) ?? next
+  }
+  if (next.type === 'window' && typeof windowWidth === 'number') {
+    next = setWindowWidth(next, windowWidth, canvas) ?? next
+  }
+  if (next.type === 'marker' && next.kind === 'blood' && values.pattern) {
+    next = restyleBlood(next, values.pattern as BloodPattern)
   }
   if (next.type === 'marker' && next.kind === 'footprint' && values.style) {
     next = restyleFootprint(next, values.style as FootprintStyle)
@@ -201,6 +212,13 @@ export function pickPreset(object: PlanObject): Preset {
     )
   ) {
     delete preset.doorWidth
+  }
+  // 창문 폭도 종류의 기본 폭이 아닐 때만 남긴다.
+  if (object.type === 'window') {
+    const length = windowLength(object)
+    if (!WINDOW_KINDS.some((k) => k.width === length)) {
+      preset.windowWidth = length
+    }
   }
   return preset
 }
