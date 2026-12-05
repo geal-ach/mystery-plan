@@ -32,7 +32,7 @@ function MarkerItem({
     <li ref={ref}>
       <Button
         size="custom"
-        className="w-full justify-start gap-2! px-2 py-1.5 text-left"
+        className="group w-full justify-start gap-2! px-2 py-1.5 text-left"
         aria-pressed={selected}
         onClick={onSelect}
       >
@@ -48,7 +48,7 @@ function MarkerItem({
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">{objectLabel(marker)}</span>
           {firstLine && (
-            <span className="truncate text-title font-normal opacity-70">
+            <span className="truncate text-title font-normal opacity-70 group-aria-pressed:opacity-100">
               {firstLine}
             </span>
           )}

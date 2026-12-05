@@ -8,9 +8,9 @@ export const COLORS = {
   gridMajor: '#D2D2D2',
   fill: '#F5F5F5',
   /** 편집 표시(선택 상자·손잡이·범위 상자·붙임 안내선). 도면 선에는 쓰지 않는다. */
-  selection: '#3978D6',
+  selection: '#3575D5',
   /** 마우스를 올린 객체의 상자 */
-  hover: 'rgba(57, 120, 214, 0.45)',
+  hover: 'rgba(53, 117, 213, 0.45)',
 } as const
 
 /** 속성 단에서 물건에 줄 수 있는 강조 색 */

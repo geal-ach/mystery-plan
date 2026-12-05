@@ -141,7 +141,8 @@ const useTimed = () => useEditorStore((s) => selectSheet(s).scenes.length > 1)
 /** 속성 묶음. 묶음 사이는 선 하나로 나눈다. */
 function Section({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2 border-t border-edge pt-2.5 first:border-t-0 first:pt-0">
+    // 담긴 칸이 없는 묶음은 감추고, 그 다음 묶음의 구분선도 지운다.
+    <div className="flex flex-col gap-2 border-t border-edge pt-2.5 empty:hidden first:border-t-0 first:pt-0 [:empty+&]:border-t-0 [:empty+&]:pt-0">
       {children}
     </div>
   )

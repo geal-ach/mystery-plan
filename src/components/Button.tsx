@@ -16,7 +16,7 @@ const VARIANTS = {
   /** 화면의 주요 동작 */
   primary:
     'border-accent bg-accent font-semibold text-on-accent enabled:hover:border-accent-hover enabled:hover:bg-accent-hover disabled:opacity-50',
-  danger: 'border-danger text-danger enabled:hover:bg-danger/15',
+  danger: 'border-danger text-danger enabled:hover:bg-input',
 }
 
 const SIZES = {

@@ -20,15 +20,15 @@
   --text: #e3e8f0;
   --text-secondary: #929cab;
   --text-muted: #6f7988;
-  --accent: #3978d6;
+  --accent: #3575d5;
   --accent-hover: #2f68ba;
-  --accent-soft: rgba(57, 120, 214, 0.14);
-  --danger: #d64545;
+  --accent-soft: rgba(53, 117, 213, 0.14);
+  --danger: #e17777;
   /* 도면 색. Konva에서 쓰는 theme.ts의 값과 같게 유지한다. */
   --canvas-bg: #ffffff;
   --canvas-grid: #e5e5e5;
   --canvas-line: #000000;
-  --selection: #3978d6;
+  --selection: #3575d5;
   --radius: 6px;
   --radius-lg: 8px;
   --toolbar-height: 52px;

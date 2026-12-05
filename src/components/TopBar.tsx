@@ -185,24 +185,27 @@ export function TopBar() {
         <div className="flex gap-1">
           <Button
             variant="ghost"
+            title="새 도면"
             disabled={interacting}
             onClick={() => {
               setCreating(true)
             }}
           >
-            <FilePlus aria-hidden="true" />새 도면
+            <FilePlus aria-hidden="true" />
+            <span className="max-[85rem]:sr-only">새 도면</span>
           </Button>
           <Button
             variant="ghost"
+            title="열기"
             disabled={interacting}
             onClick={() => fileRef.current?.click()}
           >
             <FolderOpen aria-hidden="true" />
-            열기
+            <span className="max-[85rem]:sr-only">열기</span>
           </Button>
           <Button variant="ghost" title="저장 · Ctrl+S" onClick={save}>
             <Save aria-hidden="true" />
-            저장
+            <span className="max-[85rem]:sr-only">저장</span>
           </Button>
           <input
             ref={fileRef}
@@ -221,7 +224,7 @@ export function TopBar() {
             onClick={undo}
           >
             <Undo2 aria-hidden="true" />
-            실행 취소
+            <span className="max-[85rem]:sr-only">실행 취소</span>
           </Button>
           <Button
             variant="ghost"
@@ -230,7 +233,7 @@ export function TopBar() {
             onClick={redo}
           >
             <Redo2 aria-hidden="true" />
-            다시 실행
+            <span className="max-[85rem]:sr-only">다시 실행</span>
           </Button>
         </div>
         <Divider />

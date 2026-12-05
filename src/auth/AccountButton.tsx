@@ -10,7 +10,7 @@ export function AccountButton() {
     <>
       <Button variant="ghost" title="계정" onClick={() => setOpen(true)}>
         <CircleUser aria-hidden="true" />
-        계정
+        <span className="max-[85rem]:sr-only">계정</span>
       </Button>
       {open && <AccountDialog onClose={() => setOpen(false)} />}
     </>
@@ -24,7 +24,11 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
-    if (!ref.current?.open) ref.current?.showModal()
+    const dialog = ref.current
+    if (!dialog || dialog.open) return
+    dialog.showModal()
+    // 처음 포커스가 로그아웃에 가면 Enter로 바로 로그아웃되므로 닫기에 둔다.
+    dialog.querySelector<HTMLButtonElement>('[data-close]')?.focus()
   }, [])
 
   useEffect(() => {
@@ -54,7 +58,9 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
           devices={devices}
           onChange={() => setVersion((v) => v + 1)}
         />
-        <Button onClick={() => ref.current?.close()}>닫기</Button>
+        <Button data-close onClick={() => ref.current?.close()}>
+          닫기
+        </Button>
       </div>
     </dialog>
   )
