@@ -366,14 +366,29 @@ const rail = (y: number, half: number): SymbolPart[] => [
   }),
 ]
 
+/** 점선으로 그리는 문 개폐 반경 */
+const swing = (d: string): SymbolPart => ({
+  shape: 'path',
+  d,
+  dashed: true,
+  ...detail,
+})
+
+/** 폭 70인 몸체의 왼쪽 경첩 문 */
+const LEFT_SWING_70 = 'M 0 70 L 0 140 C 38.7 140 70 108.7 70 70'
+
+/** 도면 기호의 글자. x, y는 중심 */
+const label = (x: number, y: number, text: string): SymbolPart => ({
+  shape: 'text',
+  x,
+  y,
+  text,
+  size: 13,
+  strokeWidth: 0,
+})
+
 /** 120×60 옷장. 문짝이 아래이고, 앞의 점선은 여닫이문 두 짝의 개폐 반경이다. */
 function swingWardrobe(label: string, inside: SymbolPart[]): SymbolPart[] {
-  const swing = (d: string): SymbolPart => ({
-    shape: 'path',
-    d,
-    dashed: true,
-    ...detail,
-  })
   return [
     swing('M 0 60 L 0 120 C 33.1 120 60 93.1 60 60'),
     swing('M 120 60 L 120 120 C 86.9 120 60 93.1 60 60'),
@@ -762,20 +777,6 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     pillow(18),
     line(0, 144, 100, 144), // 이불
   ],
-  // 문짝이 아래
-  wardrobe: [
-    outline(120, 60),
-    line(60, 0, 60, 60), // 문짝 나눔
-    dot(55, 30, 1.5), // 손잡이
-    dot(65, 30, 1.5),
-  ],
-  // 문짝이 아래
-  wardrobe_single: [
-    outline(60, 100),
-    inner(6, 6, 48, 82), // 문짝
-    line(46, 40, 46, 56), // 세로 손잡이
-    line(0, 94, 60, 94), // 받침
-  ],
   // 옷걸이 봉이 가로, 걸린 옷이 비스듬히
   hanger: [
     outline(100, 40),
@@ -879,12 +880,32 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   carpet_s: carpet(120, 80),
   carpet: carpet(160, 120),
   carpet_l: carpet(240, 160),
-  // 위가 냉동실 문, 아래가 냉장실 문. 손잡이는 오른쪽
-  fridge: [
+  // 냉장고는 문이 아래이고, 앞의 점선은 문 개폐 반경이다.
+  fridge_basic: [
+    swing(LEFT_SWING_70),
     outline(70, 70),
-    line(0, 24, 70, 24), // 문짝 나눔
-    line(58, 7, 58, 17), // 냉동실 손잡이
-    line(58, 31, 58, 51), // 냉장실 손잡이
+    line(0, 0, 70, 70),
+    line(70, 0, 0, 70),
+    { shape: 'rect', x: 19, y: 26.5, width: 32, height: 17, ...white },
+    label(35, 35, 'REF'),
+  ],
+  // 가운데에서 갈라진 문짝마다 X
+  fridge_side: [
+    swing('M 0 70 L 0 120 C 27.6 120 50 97.6 50 70'),
+    swing('M 100 70 L 100 120 C 72.4 120 50 97.6 50 70'),
+    outline(100, 70),
+    line(50, 0, 50, 70),
+    ...[0, 50].flatMap((x) => [
+      line(x, 0, x + 50, 70),
+      line(x + 50, 0, x, 70),
+    ]),
+  ],
+  fridge_builtin: [outline(70, 70), label(35, 35, 'REF')],
+  fridge_kimchi: [
+    swing(LEFT_SWING_70),
+    outline(70, 70),
+    label(35, 27, 'KIMCHI'),
+    label(35, 44, 'REF'),
   ],
   // 개수대가 가운데, 수도꼭지가 위
   kitchen_sink: [

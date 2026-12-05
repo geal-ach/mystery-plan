@@ -821,19 +821,89 @@ const isLink = (l: unknown): l is Link =>
   typeof l.b === 'string' &&
   LINK_KINDS.some(({ kind }) => kind === l.kind)
 
-/** 라이브러리에서 뺀 물건과 대신 읽을 물건. 크기는 서로 같다. */
+/** 라이브러리에서 뺀 물건과 대신 읽을 물건 */
 const REPLACED_SYMBOLS: Record<string, string> = {
   sofa_3: 'sofa_square',
   plant: 'pot_small',
   plant_small: 'pot_small',
   plant_big: 'pot_large',
   sink: 'washbasin_square',
+  fridge: 'fridge_basic',
+  wardrobe: 'wardrobe_rail_1',
+  wardrobe_single: 'wardrobe_rail_1',
+}
+
+/** 새 물건에 문 개폐 반경이 더해진 옛 물건 */
+const WITHOUT_SWING = new Set(['fridge', 'wardrobe'])
+
+/**
+ * 옛 냉장고와 옷장에는 문 앞의 개폐 반경이 없었다. 몸체는 제자리에 두고 문 쪽으로
+ * 깊이를 두 배로 늘린다. 값이 숫자가 아니면 두어 검사에서 걸리게 한다.
+ */
+function addSwingDepth(box: unknown) {
+  if (!isData(box)) return
+  const { x, y, width, height, rotation } = box
+  if (
+    typeof x !== 'number' ||
+    typeof y !== 'number' ||
+    typeof width !== 'number' ||
+    typeof height !== 'number'
+  ) {
+    return
+  }
+  // 방향 0은 문이 아래, 90은 왼쪽, 180은 위, 270은 오른쪽이다.
+  if (rotation === 90 || rotation === 270) box.width = width * 2
+  else box.height = height * 2
+  if (rotation === 90) box.x = x - width
+  if (rotation === 180) box.y = y - height
+}
+
+/**
+ * 외짝 옷장은 좁고 깊어 늘리면 모양이 찌그러지므로 옷장 1단의 기본 크기(문
+ * 개폐 반경까지 120×120)로 읽는다. 뒷면은 제자리에 두고 가운데를 맞춘다.
+ */
+function toDefaultWardrobe(box: unknown) {
+  if (!isData(box)) return
+  const { x, y, width, height, rotation } = box
+  if (
+    typeof x !== 'number' ||
+    typeof y !== 'number' ||
+    typeof width !== 'number' ||
+    typeof height !== 'number'
+  ) {
+    return
+  }
+  const size = 120
+  // 방향 0은 뒷면이 위, 90은 오른쪽, 180은 아래, 270은 왼쪽이다.
+  const alongX = rotation === 90 || rotation === 270
+  box.x = alongX
+    ? rotation === 90
+      ? x + width - size
+      : x
+    : x + (width - size) / 2
+  box.y = alongX
+    ? y + (height - size) / 2
+    : rotation === 180
+      ? y + height - size
+      : y
+  box.width = size
+  box.height = size
 }
 
 /** 옛 물건을 새 물건으로 바꾼다. 검사와 시간대 읽기보다 먼저 한다. */
 function replaceSymbol(data: unknown) {
   if (!isData(data) || data.type !== 'furniture') return
-  const { symbol } = data
+  const { symbol, states } = data
+  const reshape =
+    symbol === 'wardrobe_single'
+      ? toDefaultWardrobe
+      : typeof symbol === 'string' && WITHOUT_SWING.has(symbol)
+        ? addSwingDepth
+        : null
+  if (reshape) {
+    reshape(data)
+    if (isData(states)) Object.values(states).forEach(reshape)
+  }
   if (typeof symbol === 'string' && Object.hasOwn(REPLACED_SYMBOLS, symbol)) {
     data.symbol = REPLACED_SYMBOLS[symbol]
   }

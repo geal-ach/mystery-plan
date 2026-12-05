@@ -9,7 +9,13 @@ import { Button } from "./Button";
 /** 썸네일의 선 굵기는 도면 선 굵기에 이 비율을 곱한 화면 px이다. */
 const THUMBNAIL_STROKE_SCALE = 0.5;
 
-function ThumbnailPart({ part }: { part: SymbolPart }) {
+function ThumbnailPart({
+  part,
+  width,
+}: {
+  part: SymbolPart;
+  width: number;
+}) {
   const style = {
     stroke: COLORS.line,
     strokeWidth: part.strokeWidth * THUMBNAIL_STROKE_SCALE,
@@ -25,8 +31,11 @@ function ThumbnailPart({ part }: { part: SymbolPart }) {
         <text
           x={part.x}
           y={part.y}
-          // 썸네일에서도 읽히게 도면보다 크게 쓴다.
-          fontSize={part.size * 2.5}
+          // 썸네일에서도 읽히게 폭이 허락하는 만큼 크게 쓴다.
+          fontSize={Math.min(
+            part.size * 2.5,
+            (width * 1.3) / part.text.length,
+          )}
           textAnchor="middle"
           dominantBaseline="central"
           fill={COLORS.line}
@@ -80,7 +89,7 @@ function Thumbnail({ item }: { item: LibraryItem }) {
       aria-hidden="true"
     >
       {SYMBOLS[item.id].map((part, index) => (
-        <ThumbnailPart key={index} part={part} />
+        <ThumbnailPart key={index} part={part} width={item.width} />
       ))}
     </svg>
   );
