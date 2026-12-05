@@ -869,9 +869,12 @@ export const downloadDocument = (doc: DocumentSnapshot) =>
     fileName(doc.project.name, 'json'),
   )
 
-const STORAGE_KEY = 'mystery-plan:document'
+/** 계정별로 나누기 전의 보관 키. 처음 로그인한 계정으로 옮기고 비운다. */
+const LEGACY_KEY = 'mystery-plan:document'
 
-/** 읽지 못한 보관 내용을 옮겨 두는 키의 앞부분. 뒤에 시각이 붙는다. */
+const storageKey = (userId: string) => `${LEGACY_KEY}:${userId}`
+
+/** 읽지 못한 보관 내용을 옮겨 두는 키의 앞부분. 뒤에 계정과 시각이 붙는다. */
 const BACKUP_PREFIX = 'mystery-plan:backup:'
 
 export type Autosave =
@@ -881,18 +884,36 @@ export type Autosave =
   | { status: 'broken'; backupKey: string | null }
 
 /**
- * 브라우저에 보관한 마지막 작업. 읽을 수 없는 내용은 백업 키로 옮긴다.
- * 자동 보관은 백업 키를 쓰지 않으므로 백업은 덮어써지지 않는다.
+ * 이전 보관본을 이 계정의 키로 옮긴다. 계정에 이미 보관본이 있으면 두 쪽 다
+ * 그대로 둔다. 저장 공간이 두 벌을 담지 못할 수 있어 먼저 지우고 쓰며,
+ * 쓰지 못하면 되돌려 놓는다.
  */
-export function loadAutosave(): Autosave {
+function adoptLegacy(userId: string) {
+  const text = localStorage.getItem(LEGACY_KEY)
+  if (text === null || localStorage.getItem(storageKey(userId)) !== null) return
+  localStorage.removeItem(LEGACY_KEY)
   try {
-    const text = localStorage.getItem(STORAGE_KEY)
+    localStorage.setItem(storageKey(userId), text)
+  } catch (error) {
+    localStorage.setItem(LEGACY_KEY, text)
+    throw error
+  }
+}
+
+/**
+ * 이 계정으로 브라우저에 보관한 마지막 작업. 읽을 수 없는 내용은 백업 키로
+ * 옮긴다. 자동 보관은 백업 키를 쓰지 않으므로 백업은 덮어써지지 않는다.
+ */
+export function loadAutosave(userId: string): Autosave {
+  try {
+    adoptLegacy(userId)
+    const text = localStorage.getItem(storageKey(userId))
     if (text === null) return { status: 'none' }
     const doc = parseDocument(text)
     if (doc) return { status: 'ok', doc }
-    const backupKey = BACKUP_PREFIX + new Date().toISOString()
+    const backupKey = `${BACKUP_PREFIX}${userId}:${new Date().toISOString()}`
     localStorage.setItem(backupKey, text)
-    localStorage.removeItem(STORAGE_KEY)
+    localStorage.removeItem(storageKey(userId))
     return { status: 'broken', backupKey }
   } catch {
     return { status: 'broken', backupKey: null }
@@ -900,9 +921,9 @@ export function loadAutosave(): Autosave {
 }
 
 /** 보관에 실패하면(저장 공간 부족, 저장소 차단) false다. */
-export function writeAutosave(doc: DocumentSnapshot): boolean {
+export function writeAutosave(userId: string, doc: DocumentSnapshot): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, serialize(doc))
+    localStorage.setItem(storageKey(userId), serialize(doc))
     return true
   } catch {
     return false

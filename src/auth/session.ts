@@ -20,7 +20,7 @@ export type State =
   | { status: 'guest' }
   /** 로그인했지만 기기 자리가 없다. */
   | { status: 'limit'; session: Session }
-  | { status: 'ready'; session: Session }
+  | { status: 'ready'; session: Session; userId: string }
 
 export function useSession() {
   const [state, setState] = useState<State>({ status: 'checking' })
@@ -35,11 +35,15 @@ export function useSession() {
         setState({ status: 'guest' })
       } else {
         if (tokenIsOld()) await pb.collection('users').authRefresh()
+        const userId = pb.authStore.record!.id
         const session = await fetchSession()
-        setState({
-          status: session.registered ? 'ready' : 'limit',
-          session,
-        })
+        // 묻는 동안 계정이 바뀌었으면 버린다. 바뀐 계정으로 다시 확인한다.
+        if (pb.authStore.record?.id !== userId) return
+        setState(
+          session.registered
+            ? { status: 'ready', session, userId }
+            : { status: 'limit', session },
+        )
       }
       setOnline(true)
     } catch (error) {
@@ -68,6 +72,8 @@ export function useSession() {
       const next = pb.authStore.record?.id
       if (next === user) return
       user = next
+      // 다른 계정의 편집 화면이 남지 않게 바로 내린다.
+      setState({ status: 'checking' })
       setTimeout(run)
     })
     return () => {

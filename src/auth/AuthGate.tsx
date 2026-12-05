@@ -3,6 +3,7 @@ import { DeviceList } from './DeviceList'
 import { LoginScreen } from './LoginScreen'
 import { OfflineScreen } from './OfflineScreen'
 import { useSession } from './session'
+import { Workspace } from './Workspace'
 
 /** 로그인하고 기기를 등록한 상태에서만 편집 화면(children)을 그린다. */
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -13,7 +14,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state.status === 'ready') {
     return (
       <>
-        {children}
+        {/* 계정이 바뀌면 편집 화면을 새로 만든다. */}
+        <Workspace key={state.userId} userId={state.userId}>
+          {children}
+        </Workspace>
         {offline}
       </>
     )
