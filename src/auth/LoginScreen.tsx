@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import googleG from '../assets/google-g.svg'
 import { Button } from '../components/Button'
 import { errorText, pb, statusOf } from './client'
 
@@ -147,7 +148,10 @@ export function LoginScreen() {
             {signingUp ? '가입' : '로그인'}
           </Button>
         </form>
-        <Button onClick={withGoogle}>구글로 로그인</Button>
+        <Button onClick={withGoogle}>
+          <img src={googleG} alt="" className="size-(--icon-size)" />
+          구글로 로그인
+        </Button>
         <Button
           variant="ghost"
           onClick={() => {
