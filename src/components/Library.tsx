@@ -37,6 +37,8 @@ function ThumbnailPart({ part }: { part: SymbolPart }) {
     }
     case "polygon":
       return <polygon points={part.points.join(" ")} {...style} />;
+    case "path":
+      return <path d={part.d} strokeLinejoin="round" {...style} />;
     case "circle":
       return <circle cx={part.x} cy={part.y} r={part.radius} {...style} />;
     case "ellipse":

@@ -821,6 +821,22 @@ const isLink = (l: unknown): l is Link =>
   typeof l.b === 'string' &&
   LINK_KINDS.some(({ kind }) => kind === l.kind)
 
+/** 라이브러리에서 뺀 물건과 대신 읽을 물건. 크기는 서로 같다. */
+const REPLACED_SYMBOLS: Record<string, string> = {
+  sofa_3: 'sofa_square',
+  plant: 'plant_small',
+  sink: 'washbasin_square',
+}
+
+/** 옛 물건을 새 물건으로 바꾼다. 검사와 시간대 읽기보다 먼저 한다. */
+function replaceSymbol(data: unknown) {
+  if (!isData(data) || data.type !== 'furniture') return
+  const { symbol } = data
+  if (typeof symbol === 'string' && Object.hasOwn(REPLACED_SYMBOLS, symbol)) {
+    data.symbol = REPLACED_SYMBOLS[symbol]
+  }
+}
+
 /**
  * 파일 내용을 도면으로 읽는다. 형식에 맞지 않으면 null이다. 사용자에게 알릴
  * 이유가 있으면 explain으로 넘긴다.
@@ -840,6 +856,7 @@ export function parseDocument(
   const raw = sheetsData(data)
   if (!isProject(project) || !raw) return null
   const all = raw.flatMap((sheet) => sheet.objects)
+  all.forEach(replaceSymbol)
   if (all.length > MAX_OBJECTS || !all.every(isValid)) return null
   // 글자의 id가 다른 객체와 겹치면 글자 쪽에 새 id를 붙인다.
   const used = new Set<unknown>(

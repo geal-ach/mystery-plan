@@ -426,6 +426,8 @@ function SymbolShape({
       return <Line points={part.points} lineCap={part.cap} {...style} />
     case 'polygon':
       return <Line points={part.points} closed {...style} />
+    case 'path':
+      return <Path data={part.d} lineJoin="round" {...style} />
     case 'circle':
       return <Circle x={part.x} y={part.y} radius={part.radius} {...style} />
     case 'ellipse':
@@ -467,6 +469,16 @@ function scalePart(part: SymbolPart, sx: number, sy: number): SymbolPart {
         ...part,
         points: part.points.map((v, i) => v * (i % 2 ? sy : sx)),
       }
+    case 'path': {
+      // 숫자는 모두 x, y 차례의 좌표다.
+      let index = 0
+      return {
+        ...part,
+        d: part.d.replace(/-?\d+(\.\d+)?/g, (v) =>
+          String(Number(v) * (index++ % 2 ? sy : sx)),
+        ),
+      }
+    }
     case 'circle': {
       const { radius, ...rest } = part
       return {
