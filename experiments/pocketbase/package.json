@@ -1,0 +1,15 @@
+{
+  "name": "mystery-plan-pocketbase-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "server": "bin\\pocketbase.exe serve --http=127.0.0.1:8090 --origins=http://localhost:5180 --dir=pb_data --migrationsDir=pb_migrations --hooksDir=pb_hooks",
+    "setup": "node setup.mjs",
+    "screen": "vite --config vite.config.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node test/api.mjs"
+  },
+  "dependencies": {
+    "pocketbase": "^0.29.0"
+  }
+}
