@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { useState, type WheelEvent } from "react";
 import { LIBRARY, LIBRARY_CATEGORIES, type LibraryItem } from "../library";
 import { useEditorStore } from "../store";
 import { SYMBOLS, type SymbolPart } from "../symbols";
@@ -81,7 +81,7 @@ function Chip({
   return (
     <button
       type="button"
-      className="h-8 cursor-pointer whitespace-nowrap rounded-full px-3 text-title bg-elevated text-ink not-aria-pressed:hover:bg-hover aria-pressed:bg-accent aria-pressed:text-on-accent"
+      className="h-8 shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 text-title bg-elevated text-ink not-aria-pressed:hover:bg-hover aria-pressed:bg-accent aria-pressed:text-on-accent"
       aria-pressed={selected}
       // 클릭 후 포커스가 남으면 스페이스·Enter가 버튼을 누르게 된다.
       onMouseDown={(e) => e.preventDefault()}
@@ -92,7 +92,16 @@ function Chip({
   );
 }
 
-/** 분류를 골라 보는 물건 목록. 물건을 고르면 object 도구가 된다. */
+/** 가로로만 넘치는 줄을 세로 휠로도 넘긴다. */
+function scrollSideways(e: WheelEvent<HTMLDivElement>) {
+  // deltaMode 1은 줄 단위다.
+  e.currentTarget.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+}
+
+/**
+ * 화면 아래의 가로 띠. 분류를 골라 보는 물건 목록이며, 물건을 고르면 object
+ * 도구가 된다.
+ */
 export function Library() {
   const selectedId = useEditorStore((s) => s.libraryItemId);
   const selectLibraryItem = useEditorStore((s) => s.selectLibraryItem);
@@ -112,33 +121,45 @@ export function Library() {
   );
 
   return (
-    <>
-      <label className="mt-1 flex h-(--input-height) shrink-0 items-center gap-1.5 rounded-(--radius) border border-edge bg-input pl-2 pr-1 focus-within:border-secondary">
-        <Search className="text-secondary" aria-hidden="true" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="이름으로 검색"
-          aria-label="라이브러리 검색"
-          className="min-w-0 flex-1 bg-transparent text-title text-ink outline-none placeholder:text-muted"
-        />
-      </label>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="분류">
-        {[null, ...LIBRARY_CATEGORIES].map((name) => (
-          <Chip
-            key={name ?? "전체"}
-            label={name ?? "전체"}
-            selected={category === name}
-            onClick={() => showCategory(name)}
+    <section
+      aria-label="오브젝트 라이브러리"
+      className="flex shrink-0 flex-col gap-2 border-t border-edge bg-panel pt-2 pb-1"
+    >
+      <div className="flex items-center gap-2 px-3">
+        <label className="flex h-(--input-height) w-56 shrink-0 items-center gap-1.5 rounded-(--radius) border border-edge bg-input pl-2 pr-1 focus-within:border-secondary">
+          <Search className="text-secondary" aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="이름으로 검색"
+            aria-label="라이브러리 검색"
+            className="min-w-0 flex-1 bg-transparent text-title text-ink outline-none placeholder:text-muted"
           />
-        ))}
+        </label>
+        <div
+          className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto p-0.5 [scrollbar-width:none]"
+          role="group"
+          aria-label="분류"
+          onWheel={scrollSideways}
+        >
+          {[null, ...LIBRARY_CATEGORIES].map((name) => (
+            <Chip
+              key={name ?? "전체"}
+              label={name ?? "전체"}
+              selected={category === name}
+              onClick={() => showCategory(name)}
+            />
+          ))}
+        </div>
       </div>
-      {items.length === 0 ? (
-        <p className="py-2 text-center">검색 결과 없음</p>
-      ) : (
-        <div className="grid grid-cols-[repeat(2,100px)] justify-between gap-y-3">
-          {items.map((item) => (
+      <div className="strip-scroll flex gap-2 px-3" onWheel={scrollSideways}>
+        {items.length === 0 ? (
+          <p className="flex h-27 flex-1 items-center justify-center">
+            검색 결과 없음
+          </p>
+        ) : (
+          items.map((item) => (
             <Button
               key={item.id}
               size="custom"
@@ -151,9 +172,9 @@ export function Library() {
               <Thumbnail item={item} />
               <span className="flex flex-1 items-center">{item.name}</span>
             </Button>
-          ))}
-        </div>
-      )}
-    </>
+          ))
+        )}
+      </div>
+    </section>
   );
 }

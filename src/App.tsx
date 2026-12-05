@@ -1,4 +1,5 @@
 import { CanvasArea } from './components/CanvasArea'
+import { LibraryDock } from './components/LibraryDock'
 import { PropertiesPanel } from './components/PropertiesPanel'
 import { SceneBar } from './components/SceneBar'
 import { StatusBar } from './components/StatusBar'
@@ -11,12 +12,16 @@ function App() {
       <TopBar />
       <div className="flex min-h-0 flex-1">
         <ToolPanel />
-        <div className="flex min-w-0 flex-1" data-workspace>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <SceneBar />
-            <CanvasArea />
+        {/* 라이브러리 띠는 도면과 속성 단 아래에만 두어 왼쪽 단은 끝까지 간다. */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1" data-workspace>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <SceneBar />
+              <CanvasArea />
+            </div>
+            <PropertiesPanel />
           </div>
-          <PropertiesPanel />
+          <LibraryDock />
         </div>
       </div>
       <StatusBar />

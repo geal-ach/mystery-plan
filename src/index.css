@@ -161,7 +161,29 @@
   border-radius: 4px;
 }
 
+/*
+ * 가로로 넘기는 줄. 스크롤바 자리를 늘 두어, 목록이 줄어도 높이가 바뀌지 않는다.
+ */
+.strip-scroll {
+  overflow-x: scroll;
+  overflow-y: hidden;
+}
+
+.strip-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+
+.strip-scroll::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+
 @supports not selector(::-webkit-scrollbar) {
+  .strip-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
   .panel-scroll {
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;

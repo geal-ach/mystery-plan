@@ -6,21 +6,19 @@ import {
   MousePointer2,
   Pentagon,
   Ruler,
-  Shapes,
   Spline,
   Square,
   SquareText,
   TrendingUp,
   Type,
 } from 'lucide-react'
-import { useState, type ComponentType } from 'react'
+import type { ComponentType } from 'react'
 import { MARKER_KINDS } from '../markers'
 import { useEditorStore } from '../store'
 import type { Tool } from '../types'
 import { Button } from './Button'
 import { DuctIcon, PipeIcon } from './ConduitIcons'
 import { DimensionIcon } from './DimensionIcon'
-import { Library } from './Library'
 import { MARKER_ICONS } from './MarkerIcons'
 import { SightIcon } from './SightIcon'
 import { Panel } from './Panel'
@@ -70,7 +68,6 @@ const PATH_TOOLS = [
 export function ToolPanel() {
   const current = useEditorStore((s) => s.tool)
   const setTool = useEditorStore((s) => s.setTool)
-  const [libraryOpen, setLibraryOpen] = useState(false)
 
   return (
     <Panel title="도구" className="w-(--panel-left-width) border-r">
@@ -133,19 +130,6 @@ export function ToolPanel() {
             시야 범위
           </Button>
         </div>
-      </div>
-      <div className="flex flex-col gap-2 border-t border-edge pt-2">
-        {/* 접어 두어도 물건을 놓는 중이면 눌린 상태로 보인다. */}
-        <Button
-          size="tool"
-          aria-expanded={libraryOpen}
-          aria-pressed={current === 'object'}
-          onClick={() => setLibraryOpen((open) => !open)}
-        >
-          <Shapes aria-hidden="true" />
-          오브젝트 라이브러리
-        </Button>
-        {libraryOpen && <Library />}
       </div>
     </Panel>
   )
