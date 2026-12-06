@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import googleG from '../assets/google-g.svg'
+import loginPlan from '../assets/login-plan.png'
 import logo from '../assets/logo-horizontal.svg'
 import { Button } from '../components/Button'
 import { errorText, pb, statusOf } from './client'
-import { SceneBackdrop } from './SceneBackdrop'
 
 const INPUT =
   'h-(--input-height) w-full rounded-(--radius) border border-edge bg-input px-2'
@@ -125,24 +125,14 @@ export function LoginScreen() {
     // 넓은 창은 브랜드 영역과 폼의 두 단, 좁은 창은 로고 아래 폼의 한 단이다.
     <main className="flex h-full flex-col overflow-y-auto md:flex-row md:overflow-hidden">
       <section className="relative mt-auto flex shrink-0 flex-col items-center px-8 pt-8 md:mt-0 md:min-h-0 md:flex-1 md:items-start md:pb-8">
-        <svg
-          className="absolute inset-0 hidden size-full md:block"
-          aria-hidden="true"
-        >
-          <pattern
-            id="login-grid"
-            width="32"
-            height="32"
-            patternUnits="userSpaceOnUse"
-          >
-            <path className="stroke-panel" d="M32 0H0V32" fill="none" />
-          </pattern>
-          <rect width="100%" height="100%" fill="url(#login-grid)" />
-        </svg>
+        <img
+          src={loginPlan}
+          alt=""
+          className="absolute inset-0 hidden size-full object-cover object-center md:block"
+        />
         <h1 className="relative">
           <img src={logo} alt="MYSTERY PLAN" className="h-10" />
         </h1>
-        <SceneBackdrop className="relative mt-8 hidden min-h-0 w-full flex-1 md:block" />
       </section>
       <div className="mb-auto flex shrink-0 justify-center p-8 md:mb-0 md:w-104 md:overflow-y-auto md:border-l md:border-edge md:bg-panel">
         <div className="my-auto flex w-72 flex-col gap-3">
