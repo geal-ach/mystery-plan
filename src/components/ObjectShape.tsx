@@ -27,7 +27,7 @@ import {
   Text,
 } from 'react-konva'
 import { paintColor, readableOn } from '../colors'
-import { footsteps } from '../footpath'
+import { footSize, footsteps } from '../footpath'
 import {
   arrowHeads,
   ROUTE_DASH,
@@ -1080,8 +1080,8 @@ function MarkerShape({ marker }: { marker: MarkerObject }) {
  * 발 사이는 눌리지 않는다.
  */
 function FootpathShape({ path }: { path: FootpathObject }) {
-  const { path: data, size } = footprintStyle(path.style)
-  const { width, height } = size
+  const { path: data } = footprintStyle(path.style)
+  const { width, height, scale } = footSize(path)
   const color = paintColor(path.color ?? COLORS.line, path.colorOpacity)
 
   return footsteps(path).map(({ x, y, angle, mirrored }, index) => (
@@ -1099,7 +1099,8 @@ function FootpathShape({ path }: { path: FootpathObject }) {
         data={data}
         fill={color}
         x={mirrored ? width : 0}
-        scaleX={mirrored ? -1 : 1}
+        scaleX={mirrored ? -scale : scale}
+        scaleY={scale}
         listening={false}
       />
     </Group>

@@ -51,6 +51,8 @@ import {
   DEFAULT_ARROW_LENGTH,
   MARKER_NUMBER_RANGE,
   normalizeAngle,
+  footprintScale,
+  rescaleFootprint,
   restyleFootprint,
   turnsFreely,
   restyleBlood,
@@ -61,7 +63,12 @@ import {
   FOOTPRINT_STYLES,
   type FootprintStyle,
 } from '../traceShapes'
-import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from '../footpath'
+import {
+  DEFAULT_FOOT_SCALE,
+  DEFAULT_STEP_GAP,
+  FOOT_SCALE_RANGE,
+  STEP_GAP_RANGE,
+} from '../footpath'
 import { clamp } from '../geometry'
 import { hasPaintedFace } from '../symbols'
 import { PRESET_ID, presetDraft, presetKey } from '../preset'
@@ -721,6 +728,13 @@ function FootprintFields({
           </Button>
         ))}
       </div>
+      <RangeFields
+        label="발자국 크기"
+        object={marker}
+        value={footprintScale(marker)}
+        range={FOOT_SCALE_RANGE}
+        withValue={withMarkerFootScale}
+      />
     </div>
   )
 }
@@ -901,6 +915,14 @@ const withStepGap = (path: FootpathObject, gap: number): FootpathObject => ({
   ...path,
   stepGap: gap === DEFAULT_STEP_GAP ? undefined : gap,
 })
+const withFootScale = (path: FootpathObject, scale: number): FootpathObject => ({
+  ...path,
+  footScale: scale === DEFAULT_FOOT_SCALE ? undefined : scale,
+})
+const withMarkerFootScale = (
+  marker: FootprintMarkerObject,
+  scale: number,
+): FootprintMarkerObject => rescaleFootprint(marker, scale)
 const withSightAngle = (sight: SightObject, angle: number): SightObject => ({
   ...sight,
   angle: angle === DEFAULT_SIGHT_ANGLE ? undefined : angle,
@@ -1170,6 +1192,13 @@ function FootpathFields({ path }: { path: FootpathObject }) {
           value={path.stepGap ?? DEFAULT_STEP_GAP}
           range={STEP_GAP_RANGE}
           withValue={withStepGap}
+        />
+        <RangeFields
+          label="발자국 크기"
+          object={path}
+          value={path.footScale ?? DEFAULT_FOOT_SCALE}
+          range={FOOT_SCALE_RANGE}
+          withValue={withFootScale}
         />
         <div className="grid grid-cols-2 gap-1" role="group" aria-label="시작 발">
           {START_FEET.map(({ foot, name }) => (

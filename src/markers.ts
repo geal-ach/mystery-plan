@@ -47,6 +47,28 @@ export function restyleFootprint(
   return { ...marker, style, x, width }
 }
 
+/** 발자국 마커의 크기 배율(%). 그 종류의 기본 높이에 대한 비율이다. */
+export const footprintScale = (marker: FootprintMarkerObject) =>
+  Math.round((marker.height / footprintStyle(marker.style).size.height) * 100)
+
+/** 발자국 마커를 중심을 두고 배율(%)에 맞는 크기로 바꾼다. */
+export function rescaleFootprint(
+  marker: FootprintMarkerObject,
+  percent: number,
+): FootprintMarkerObject {
+  const { size } = footprintStyle(marker.style)
+  const height = Math.round(size.height * percent) / 100
+  const width = Math.round((height * size.width * 50) / size.height) / 50
+  if (width === marker.width && height === marker.height) return marker
+  return {
+    ...marker,
+    width,
+    height,
+    x: Math.round((marker.x + (marker.width - width) / 2) * 100) / 100,
+    y: Math.round((marker.y + (marker.height - height) / 2) * 100) / 100,
+  }
+}
+
 /**
  * 혈흔의 패턴을 바꾼다. 손대지 않은 크기면 새 패턴의 크기로 중심을 두고
  * 바꾸고, 크기를 고친 혈흔은 그대로 둔다.

@@ -188,6 +188,8 @@ export interface FootpathObject extends PointsObject<'footpath'> {
   style: FootprintStyle
   /** 진행 방향으로 다음 발까지의 거리(도면 px). 기본값이면 두지 않는다. */
   stepGap?: number
+  /** 발 크기 배율(%). 100이면 두지 않는다. */
+  footScale?: number
   /** 첫 발. 왼발이면 두지 않는다. */
   startFoot?: 'right'
   color?: string

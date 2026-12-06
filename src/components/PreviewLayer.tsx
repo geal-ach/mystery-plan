@@ -12,7 +12,7 @@ import {
   createRoute,
   createWalkway,
 } from '../objects'
-import { withPreset } from '../preset'
+import { PRESET_ID, pickPreset, withPreset } from '../preset'
 import { selectObjects, useEditorStore } from '../store'
 import { COLORS } from '../theme'
 import type { CalloutObject, PlanObject } from '../types'
@@ -54,6 +54,7 @@ export function PreviewLayer({
   const scale = useEditorStore((s) => s.view.scale)
   const canvas = useEditorStore((s) => s.project.canvas)
   const presets = useEditorStore((s) => s.presets)
+  const objectPreview = useEditorStore((s) => s.objectPreview)
   const objects = useEditorStore(selectObjects)
   const guideStyle = {
     name: 'snap-guide',
@@ -74,8 +75,13 @@ export function PreviewLayer({
             : tool === 'walkway'
               ? createWalkway
               : createFootpath)(line, 'draft')
+    // 속성 단의 슬라이더를 끄는 중이면 놓기 전의 값으로도 그린다.
+    const live =
+      objectPreview?.id === PRESET_ID
+        ? { ...presets, [tool]: pickPreset(objectPreview) }
+        : presets
     const draftPath =
-      made && withPreset(made, { tool, libraryItemId: null, presets })
+      made && withPreset(made, { tool, libraryItemId: null, presets: live })
 
     pathShapes = (
       <>

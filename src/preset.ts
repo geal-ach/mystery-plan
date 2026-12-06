@@ -3,7 +3,12 @@
  * 값만 도구·물건별로 남긴다. 세션 동안만 두며 저장하지 않는다.
  */
 import { libraryItem, type LibraryItemId } from './library'
-import { restyleBlood, restyleFootprint } from './markers'
+import {
+  footprintScale,
+  rescaleFootprint,
+  restyleBlood,
+  restyleFootprint,
+} from './markers'
 import type { BloodPattern, FootprintStyle } from './traceShapes'
 import {
   createBlood,
@@ -62,6 +67,7 @@ const KEYS = [
   'finishEnd',
   'style',
   'stepGap',
+  'footScale',
   'startFoot',
   'lineStyle',
   'arrows',
@@ -175,7 +181,8 @@ export function withPreset<T extends PlanObject>(
   const key = presetKey(state)
   const preset = key ? state.presets[key] : undefined
   if (!preset) return object
-  const { doorWidth, windowWidth, leader, fontSize, ...values } = preset
+  const { doorWidth, windowWidth, leader, fontSize, footScale, ...values } =
+    preset
   let next: PlanObject = object
   if (next.type === 'door' && typeof doorWidth === 'number') {
     next = setDoorWidth(next, doorWidth, canvas) ?? next
@@ -188,6 +195,12 @@ export function withPreset<T extends PlanObject>(
   }
   if (next.type === 'marker' && next.kind === 'footprint' && values.style) {
     next = restyleFootprint(next, values.style as FootprintStyle)
+  }
+  // 발자국 마커는 배율을 크기로 입히고, 경로는 값으로 둔다.
+  if (next.type === 'marker' && next.kind === 'footprint') {
+    if (typeof footScale === 'number') next = rescaleFootprint(next, footScale)
+  } else if (footScale !== undefined) {
+    next = { ...next, footScale } as PlanObject
   }
   // 번호형 라벨은 글자 크기에 맞춰 커지고, 꺾은선은 경유점이 있어야 꺾인다.
   if (next.type === 'callout') {
@@ -230,6 +243,11 @@ export function pickPreset(object: PlanObject): Preset {
       values[key],
     ]),
   )
+  // 발자국 마커의 배율은 크기에서 구한다. 기본 크기면 남기지 않는다.
+  if (object.type === 'marker' && object.kind === 'footprint') {
+    const percent = footprintScale(object)
+    if (percent !== 100) preset.footScale = percent
+  }
   // 종류의 기본 폭은 남기지 않는다. 남기면 다른 종류에도 그 폭이 씌워진다.
   if (
     object.type === 'door' &&

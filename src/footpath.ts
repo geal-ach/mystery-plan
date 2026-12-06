@@ -8,6 +8,19 @@ import type { FootpathObject, Point } from './types'
 
 export const STEP_GAP_RANGE = { min: 30, max: 200 }
 export const DEFAULT_STEP_GAP = 70
+/** 발자국 크기 배율(%) */
+export const FOOT_SCALE_RANGE = { min: 50, max: 200 }
+export const DEFAULT_FOOT_SCALE = 100
+
+/** 경로의 발 상자 크기. 종류의 크기에 배율을 곱한다. */
+export function footSize({
+  style,
+  footScale = DEFAULT_FOOT_SCALE,
+}: Pick<FootpathObject, 'style' | 'footScale'>) {
+  const { width, height } = footprintStyle(style).size
+  const k = footScale / 100
+  return { width: width * k, height: height * k, scale: k }
+}
 /** 발 중심이 경로선에서 좌우로 벌어지는 거리(발 너비에 대한 배수) */
 const SPREAD = 0.6
 /** 경로 하나에 찍는 발의 상한. 아주 긴 경로가 화면을 멈추지 않게 한다. */
@@ -54,16 +67,17 @@ function segmentsOf(points: Point[]) {
 export function footsteps({
   points,
   style,
+  footScale,
   stepGap = DEFAULT_STEP_GAP,
   startFoot,
 }: Pick<
   FootpathObject,
-  'points' | 'style' | 'stepGap' | 'startFoot'
+  'points' | 'style' | 'stepGap' | 'startFoot' | 'footScale'
 >): Footstep[] {
   const segments = segmentsOf(points)
   const last = segments.at(-1)
   if (!last) return []
-  const spread = footprintStyle(style).size.width * SPREAD
+  const spread = footSize({ style, footScale }).width * SPREAD
   const count = Math.min(
     MAX_FEET,
     Math.floor((last.to + EPSILON) / stepGap) + 1,
@@ -90,7 +104,7 @@ export function footsteps({
 
 /** 경로의 점과 모든 발 상자를 감싸는 영역. 선택 상자와 정렬의 기준이다. */
 export function footpathReach(path: FootpathObject): Box {
-  const { width, height } = footprintStyle(path.style).size
+  const { width, height } = footSize(path)
   const corners = footsteps(path).flatMap(({ x, y, angle }) => {
     const radian = (angle * Math.PI) / 180
     const cos = Math.abs(Math.cos(radian))

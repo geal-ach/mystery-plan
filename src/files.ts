@@ -15,7 +15,12 @@ import { CELL_CM_RANGE } from './units'
  * 도면 파일. 저장·열기와 자동 보관이 같은 JSON 형식을 쓴다.
  * 형식에 맞지 않는 내용은 받아들이지 않는다.
  */
-import { DEFAULT_STEP_GAP, STEP_GAP_RANGE } from './footpath'
+import {
+  DEFAULT_FOOT_SCALE,
+  DEFAULT_STEP_GAP,
+  FOOT_SCALE_RANGE,
+  STEP_GAP_RANGE,
+} from './footpath'
 import {
   DEFAULT_DIMENSION_FONT,
   DEFAULT_OFFSET,
@@ -408,6 +413,12 @@ function readFootpath(path: FootpathObject): FootpathObject {
   const gap = isNumber(path.stepGap)
     ? Math.min(max, Math.max(min, Math.round(path.stepGap)))
     : DEFAULT_STEP_GAP
+  const scale = isNumber(path.footScale)
+    ? Math.min(
+        FOOT_SCALE_RANGE.max,
+        Math.max(FOOT_SCALE_RANGE.min, Math.round(path.footScale)),
+      )
+    : DEFAULT_FOOT_SCALE
   return {
     ...path,
     ...boundingBox(path.points),
@@ -415,6 +426,7 @@ function readFootpath(path: FootpathObject): FootpathObject {
     rotation: 0,
     style: footprintStyle(path.style).style,
     stepGap: gap === DEFAULT_STEP_GAP ? undefined : gap,
+    footScale: scale === DEFAULT_FOOT_SCALE ? undefined : scale,
     startFoot: path.startFoot === 'right' ? 'right' : undefined,
     color: /^#[0-9a-f]{6}$/i.test(String(path.color)) ? path.color : undefined,
     colorOpacity: readOpacity(path.colorOpacity),
