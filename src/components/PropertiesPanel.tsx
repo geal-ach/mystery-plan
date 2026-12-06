@@ -36,6 +36,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CALLOUT_NUMBER_RANGE } from '../callout'
 import { BODY_POSES } from '../markerShapes'
 import {
   ARROW_LENGTH_RANGE,
@@ -114,6 +115,7 @@ import { COLORS, EVIDENCE_COLOR, OUTLINE_WIDTH } from '../theme'
 import type {
   BloodMarkerObject,
   BodyMarkerObject,
+  CalloutObject,
   FootpathObject,
   RouteObject,
   WalkwayObject,
@@ -1384,6 +1386,39 @@ function DimensionFields({ dimension }: { dimension: DimensionObject }) {
   )
 }
 
+/** 콜아웃의 속성. 번호형은 번호, 설명형은 내용만 고친다. */
+function CalloutFields({ callout }: { callout: CalloutObject }) {
+  const editObject = useEditorStore((s) => s.editObject)
+  const edit = (change: (target: CalloutObject) => CalloutObject) =>
+    editObject(callout.id, (o) => (o.type === 'callout' ? change(o) : null))
+
+  return (
+    <>
+      <Section>
+        {callout.form === 'number' ? (
+          <NumberField
+            label="번호"
+            value={callout.number}
+            onCommit={(value) => {
+              const { min, max } = CALLOUT_NUMBER_RANGE
+              const number = clamp(Math.round(value), min, max)
+              edit((o) => (o.form === 'number' ? { ...o, number } : o))
+            }}
+          />
+        ) : (
+          <ContentField
+            value={callout.content}
+            onCommit={(content) =>
+              edit((o) => (o.form === 'note' ? { ...o, content } : o))
+            }
+          />
+        )}
+      </Section>
+      <ObjectActions id={callout.id} />
+    </>
+  )
+}
+
 /** 고른 객체의 속성. 기본 정보, 위치·크기, 회전, 색, 순서, 삭제 순이다. */
 function ObjectFields({ object }: { object: PlanObject }) {
   const editObject = useEditorStore((s) => s.editObject)
@@ -1402,6 +1437,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
   if (object.type === 'dimension') {
     return <DimensionFields dimension={object} />
   }
+  if (object.type === 'callout') return <CalloutFields callout={object} />
 
   return (
     <>

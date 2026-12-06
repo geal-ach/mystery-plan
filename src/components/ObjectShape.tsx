@@ -1,4 +1,11 @@
 import { numberFontSize } from '../markers'
+import {
+  CALLOUT_LINE_WIDTH,
+  calloutFont,
+  DOT_RADIUS,
+  leaderLine,
+  noteText,
+} from '../callout'
 import { conduitSides, conduitWidth } from '../conduit'
 import { useEditorStore } from '../store'
 import type Konva from 'konva'
@@ -88,6 +95,7 @@ import type {
   RouteObject,
   WalkwayObject,
   ConduitObject,
+  CalloutObject,
   DimensionObject,
   SightObject,
   FootprintMarkerObject,
@@ -1436,8 +1444,96 @@ function DimensionShape({ dimension }: { dimension: DimensionObject }) {
   )
 }
 
+/**
+ * 콜아웃: 연결선, 기준점의 점, 라벨. 선에서 화면상 6px 안과 점, 라벨이 눌린다.
+ * editing이면 입력 칸이 글을 보여 주므로 라벨의 글만 비운다.
+ */
+function CalloutShape({
+  callout,
+  editing,
+}: {
+  callout: CalloutObject
+  editing: boolean
+}) {
+  const fontVersion = useFontVersion()
+  const leader = leaderLine(callout)
+  const { anchor } = callout
+  const font = calloutFont(callout)
+
+  useEffect(() => {
+    void loadTextFont(calloutFont(callout))
+  }, [callout])
+
+  const radius = callout.width / 2
+  const hit = {
+    stroke: 'transparent',
+    strokeWidth: 1,
+    ref: screenHit(PATH_HIT_WIDTH),
+  }
+
+  return (
+    <>
+      {leader && (
+        <>
+          <Line
+            name="callout-leader"
+            points={flatten(leader)}
+            lineCap="round"
+            {...hit}
+          />
+          <Line
+            points={flatten(leader)}
+            stroke={COLORS.line}
+            strokeWidth={CALLOUT_LINE_WIDTH}
+            listening={false}
+          />
+        </>
+      )}
+      <Circle
+        name="callout-dot"
+        x={anchor.x}
+        y={anchor.y}
+        radius={DOT_RADIUS}
+        fill={COLORS.line}
+        {...hit}
+      />
+      {callout.form === 'number' ? (
+        <Group x={callout.x + radius} y={callout.y + radius}>
+          <Circle
+            name="callout-label"
+            radius={radius}
+            fill={COLORS.background}
+            stroke={COLORS.line}
+            strokeWidth={CALLOUT_LINE_WIDTH}
+          />
+          {/* Konva는 속성이 바뀔 때만 글자 폭을 다시 재므로 새로 만든다. */}
+          <Text
+            key={fontVersion}
+            x={-radius}
+            y={-radius}
+            width={radius * 2}
+            height={radius * 2}
+            text={font.content}
+            fontFamily={fontFamily(font.font)}
+            fontSize={font.fontSize}
+            fontStyle="bold"
+            align="center"
+            verticalAlign="middle"
+            fill={COLORS.line}
+            listening={false}
+          />
+        </Group>
+      ) : (
+        <TextShape text={noteText(callout, editing ? '' : callout.content)} />
+      )}
+    </>
+  )
+}
+
 interface ObjectShapeProps {
   object: PlanObject
+  /** 입력 칸이 열려 있는 콜아웃. 라벨의 글을 그리지 않는다. */
+  editing?: boolean
   /** 벽을 뚫는 문. 벽에만 쓰며, 좌표는 이 벽과 같은 기준이다. */
   doors?: DoorObject[]
   /** 시야를 가리는 벽. 시야에만 준다. */
@@ -1448,6 +1544,7 @@ export function ObjectShape({
   object,
   doors = [],
   walls = [],
+  editing = false,
 }: ObjectShapeProps) {
   switch (object.type) {
     case 'rect':
@@ -1496,5 +1593,7 @@ export function ObjectShape({
       return <SightShape sight={object} walls={walls} />
     case 'dimension':
       return <DimensionShape dimension={object} />
+    case 'callout':
+      return <CalloutShape callout={object} editing={editing} />
   }
 }

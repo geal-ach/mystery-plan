@@ -18,6 +18,7 @@ import { useEditorStore } from '../store'
 import type { Tool } from '../types'
 import { Button } from './Button'
 import { DuctIcon, PipeIcon } from './ConduitIcons'
+import { CalloutNoteIcon, CalloutNumberIcon } from './CalloutIcons'
 import { DimensionIcon } from './DimensionIcon'
 import { MARKER_ICONS } from './MarkerIcons'
 import { SightIcon } from './SightIcon'
@@ -43,6 +44,8 @@ const TOOLS: {
   { id: 'text', label: '텍스트', icon: Type, tooltip: '텍스트 · Enter 완료 · Shift+Enter 줄바꿈 · Esc 취소' },
   { id: 'textbox', label: '텍스트 상자', icon: SquareText, tooltip: '텍스트 상자 · Enter 완료 · Shift+Enter 줄바꿈 · Esc 취소' },
   { id: 'dimension', label: '치수선', icon: DimensionIcon, tooltip: '치수선 · Esc 한 단계 뒤로' },
+  { id: 'callout', label: '번호 콜아웃', icon: CalloutNumberIcon, tooltip: '번호 콜아웃' },
+  { id: 'calloutNote', label: '설명 콜아웃', icon: CalloutNoteIcon, tooltip: '설명 콜아웃' },
   { id: 'ruler', label: '거리 측정', icon: Ruler, tooltip: '거리 측정 · Enter 완료 · Backspace 점 되돌리기 · Esc 지우기' },
 ]
 

@@ -1,4 +1,5 @@
 import { inVersion } from './versions'
+import { isNumberCallout, nextCalloutNumber } from './callout'
 /**
  * 사건 현장 마커의 계산. 증거 표지만 90도 단위로 돌고 나머지는 0~359도로
  * 자유롭게 돈다. 크기는 혈흔만 비율 없이, 나머지는 비율을 지키며 바꾼다.
@@ -186,7 +187,7 @@ export function nextMarkerNumber(
   return number
 }
 
-/** 복제하거나 붙인 마커에 빈 번호를 차례로 준다. */
+/** 복제하거나 붙인 마커와 번호형 콜아웃에 빈 번호를 차례로 준다. */
 export function numberCopies(
   copies: PlanObject[],
   objects: PlanObject[],
@@ -195,7 +196,9 @@ export function numberCopies(
   return copies.map((copy) => {
     const next = isNumbered(copy)
       ? { ...copy, number: nextMarkerNumber(all, copy.kind) }
-      : copy
+      : isNumberCallout(copy)
+        ? { ...copy, number: nextCalloutNumber(all) }
+        : copy
     all.push(next)
     return next
   })

@@ -1,6 +1,7 @@
 import { Circle, Group, Layer, Line, Rect } from 'react-konva'
 import type { Box, SnapLines } from '../geometry'
 import type {
+  CalloutDraft,
   DimensionDraft,
   PathDraft,
   RulerDraft,
@@ -14,7 +15,7 @@ import {
 import { withPreset } from '../preset'
 import { selectObjects, useEditorStore } from '../store'
 import { COLORS } from '../theme'
-import type { PlanObject } from '../types'
+import type { CalloutObject, PlanObject } from '../types'
 import { ObjectShape, PathGuide } from './ObjectShape'
 import { RulerShape } from './RulerShape'
 
@@ -24,6 +25,10 @@ interface PreviewLayerProps {
   path: PathDraft | null
   /** 그리는 중인 치수선 */
   dimension: DimensionDraft | null
+  /** 기준점을 찍고 라벨을 놓을 자리를 고르는 콜아웃 */
+  callout: CalloutDraft | null
+  /** 입력 칸에서 글을 쓰는 중인, 아직 도면에 없는 설명 콜아웃 */
+  pending: CalloutObject | null
   /** 임시 거리 측정 */
   ruler: RulerDraft | null
   /** 커서 위치에 놓일 객체 */
@@ -39,6 +44,8 @@ export function PreviewLayer({
   draft,
   path: pathDraft,
   dimension,
+  callout,
+  pending,
   ruler,
   ghost,
   selectionBox,
@@ -153,6 +160,29 @@ export function PreviewLayer({
             />
           ))}
         </>
+      )}
+      {callout && (
+        <>
+          {callout.preview && (
+            <Group name="callout-draft" opacity={0.6}>
+              <ObjectShape object={callout.preview} />
+            </Group>
+          )}
+          <Circle
+            name="callout-draft-point"
+            x={callout.anchor.x}
+            y={callout.anchor.y}
+            radius={3 / scale}
+            fill={COLORS.background}
+            stroke={COLORS.selection}
+            strokeWidth={1 / scale}
+          />
+        </>
+      )}
+      {pending && (
+        <Group name="callout-pending">
+          <ObjectShape object={pending} editing />
+        </Group>
       )}
       {ruler && <RulerShape ruler={ruler} scale={scale} />}
       {ghost && (

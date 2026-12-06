@@ -4,6 +4,7 @@
  * 아래에 마커 설명 표를 붙인다.
  */
 import Konva from 'konva'
+import { calloutFont } from './callout'
 import { dimensionFont } from './dimension'
 import {
   descriptionRows,
@@ -127,6 +128,7 @@ async function fontsReady(project: Project, objects: PlanObject[]) {
   const texts = objects.flatMap<Parameters<typeof loadTextFont>[0]>((object) => {
     if (object.type === 'text') return [object]
     if (object.type === 'dimension') return [dimensionFont(object, project)]
+    if (object.type === 'callout') return [calloutFont(object)]
     // 이동 경로와 시야 범위의 이름표, 치수선의 숫자도 글자다.
     return (object.type === 'route' || object.type === 'sight') && object.name
       ? [routeLabelFont(object.name)]

@@ -482,7 +482,9 @@ export function ObjectsLayer({
             key={object.id}
             object={object}
             hidden={hidden}
-            visible={object.id !== editingId}
+            // 콜아웃은 연결선이 남도록 감추지 않고 라벨의 글만 비운다.
+            visible={object.id !== editingId || object.type === 'callout'}
+            editing={object.id === editingId}
             x={offsetOf(object.id).x}
             y={offsetOf(object.id).y}
             doors={object.type === 'wall' ? doorsFor(object.id) : undefined}

@@ -33,9 +33,11 @@ import {
   type SnapLines,
   toInputPoint,
 } from '../geometry'
+import { nextCalloutNumber, noteText } from '../callout'
 import {
   attachBox,
   boundsOf,
+  createCallout,
   createDimension,
   createFootpath,
   createWalkway,
@@ -98,8 +100,10 @@ import {
 import { selectObjects, selectSheet, useEditorStore } from '../store'
 import { TEXT_BOX_MIN, turnSize } from '../text'
 import type {
+  CalloutObject,
   DimensionMode,
   DimensionObject,
+  NoteCalloutObject,
   PlanObject,
   Point,
   TextObject,
@@ -196,10 +200,30 @@ type Gesture =
       dragged: boolean
     }
 
-/** 열려 있는 글자 입력 칸. isNew면 아직 도면에 없는 글자다. */
+/**
+ * 열려 있는 글자 입력 칸. isNew면 아직 도면에 없는 글자다. 설명 콜아웃의 글이면
+ * text는 그 상자를 글자 상자로 본 모습이고 callout이 원래 객체다.
+ */
 export interface TextEditing {
   text: TextObject
   isNew: boolean
+  callout?: NoteCalloutObject
+}
+
+/** 기준점과 라벨 자리를 차례로 찍어 놓는 번호형·설명형 콜아웃 도구 */
+const isCalloutTool = (tool: Tool) => tool === 'callout' || tool === 'calloutNote'
+
+/** 기준점 anchor에 연결해 라벨을 at에 놓은 콜아웃. 번호는 시트의 빈 번호다. */
+function calloutAt(anchor: Point, at: Point, id?: string): CalloutObject {
+  const state = useEditorStore.getState()
+  return createCallout(
+    state.tool === 'calloutNote' ? 'note' : 'number',
+    anchor,
+    at,
+    nextCalloutNumber(selectSheet(state).objects),
+    state.project.canvas,
+    id,
+  )
 }
 
 /** 점을 찍어 그리는 도구 */
@@ -225,6 +249,12 @@ export interface PathDraft {
 export interface DimensionDraft {
   points: Point[]
   preview: DimensionObject | null
+}
+
+/** 기준점을 찍은 콜아웃. preview는 커서에 라벨을 놓았을 때의 모습이다. */
+export interface CalloutDraft {
+  anchor: Point
+  preview: CalloutObject | null
 }
 
 /** 재는 중이거나 다 잰 거리. cursor는 재는 중에만 있다. */
@@ -773,8 +803,8 @@ export function useCanvasInteraction(
   /** 그리던 점으로 객체를 만든다. 점이 모자라면 그대로 둔다. */
   const finishPath = useCallback(() => {
     const state = useEditorStore.getState()
-    // 치수선은 세 번째 클릭으로만 확정한다.
-    if (state.tool === 'dimension') return
+    // 치수선과 콜아웃은 마지막 클릭으로만 확정한다.
+    if (state.tool === 'dimension' || isCalloutTool(state.tool)) return
     // 거리 측정은 객체를 만들지 않고 잰 모습만 남긴다.
     if (state.tool === 'ruler') {
       if (pathRef.current.length < 2) return
@@ -812,6 +842,27 @@ export function useCanvasInteraction(
       const current = editingRef.current
       if (!current) return
       setEditing(null)
+      const { callout } = current
+      if (callout) {
+        const written = content?.trimEnd() ?? ''
+        if (current.isNew) {
+          // 텍스트 도구처럼 빈 내용이나 취소는 만들지 않고 버린다.
+          if (written.trim()) {
+            useEditorStore
+              .getState()
+              .addObject({ ...callout, content: written })
+          }
+        } else if (written.trim() && written !== callout.content) {
+          useEditorStore
+            .getState()
+            .editObject(callout.id, (object) =>
+              object.type === 'callout' && object.form === 'note'
+                ? { ...object, content: written }
+                : null,
+            )
+        }
+        return
+      }
       const next = content?.trimEnd()
       if (!next?.trim()) return
       const state = useEditorStore.getState()
@@ -875,6 +926,33 @@ export function useCanvasInteraction(
       return
     }
     setPath([...points, point])
+  }
+
+  /** 콜아웃의 두 단계: 기준점, 라벨을 놓을 자리 */
+  const addCalloutPoint = (screen: Point) => {
+    const [anchor] = pathRef.current
+    const state = useEditorStore.getState()
+    const point = pathPointAt(screen)
+    if (!anchor) {
+      setPath([point])
+      return
+    }
+    // 기준점을 다시 누른 것은 라벨을 놓는 클릭이 아니다.
+    if (
+      samePoint(point, anchor) ||
+      distance(screen, drawingToScreen(anchor, state.view)) <= CLICK_SLOP
+    ) {
+      return
+    }
+    const callout = calloutAt(anchor, point)
+    if (callout.form === 'note') {
+      // 설명 상자는 놓는 자리에서 바로 글을 넣는다.
+      setPath([])
+      state.select(null)
+      setEditing({ text: noteText(callout), isNew: true, callout })
+    } else if (state.addObject(callout)) {
+      setPath([])
+    }
   }
 
   const addVertex = (screen: Point, shift: boolean) => {
@@ -1092,6 +1170,7 @@ export function useCanvasInteraction(
       addPathPoint(hoverRef.current ?? screen, e.shiftKey)
     }
     if (tool === 'dimension') addDimensionPoint(screen)
+    if (isCalloutTool(tool)) addCalloutPoint(screen)
     if (tool === 'ruler') {
       // 다 잰 뒤에 찍으면 새로 잰다.
       setMeasured([])
@@ -1161,6 +1240,11 @@ export function useCanvasInteraction(
         (o) => o.id === pressedIdRef.current,
       )
       pressedIdRef.current = null
+      if (target?.type === 'callout' && target.form === 'note') {
+        state.select(target.id)
+        setEditing({ text: noteText(target), isNew: false, callout: target })
+        return
+      }
       if (target?.type !== 'text') return
       state.select(target.id)
       setEditing({ text: target, isNew: false })
@@ -1694,6 +1778,17 @@ export function useCanvasInteraction(
     }
   }
 
+  // 콜아웃: 기준점을 찍은 뒤에는 커서 자리에 놓일 모습을 보인다.
+  let calloutDraft: CalloutDraft | null = null
+  let calloutCursor: Point | null = null
+  if (isCalloutTool(tool) && path.length > 0) {
+    calloutCursor = pointer && pathPointAt(pointer)
+    calloutDraft = {
+      anchor: path[0],
+      preview: calloutCursor && calloutAt(path[0], calloutCursor, 'draft'),
+    }
+  }
+
   let ruler: RulerDraft | null = null
   if (tool === 'ruler' && path.length > 0) {
     ruler = { points: path, cursor: pointer && pathPointAt(pointer) }
@@ -1773,6 +1868,8 @@ export function useCanvasInteraction(
     guides = guidesFor({ x: [moved.x], y: [moved.y] }, [resizePreview.id])
   } else if (dimensionCursor && !panning) {
     guides = guidesFor({ x: [dimensionCursor.x], y: [dimensionCursor.y] }, [])
+  } else if (calloutCursor && !panning) {
+    guides = guidesFor({ x: [calloutCursor.x], y: [calloutCursor.y] }, [])
   } else if (ruler?.cursor && !panning) {
     guides = guidesFor({ x: [ruler.cursor.x], y: [ruler.cursor.y] }, [])
   } else if (ghost) {
@@ -1839,6 +1936,7 @@ export function useCanvasInteraction(
     draft,
     pathDraft,
     dimensionDraft,
+    calloutDraft,
     ruler,
     ghost,
     movePreview,

@@ -1,4 +1,11 @@
 import { readHiddenIn } from './versions'
+import {
+  CALLOUT_NUMBER_RANGE,
+  NOTE_FONT_SIZE,
+  NOTE_MIN,
+  nextCalloutNumber,
+  NUMBER_DIAMETER,
+} from './callout'
 import { CONDUIT_KINDS } from './conduit'
 import { CELL_CM_RANGE } from './units'
 /**
@@ -74,6 +81,7 @@ import type {
   RouteObject,
   WalkwayObject,
   ConduitObject,
+  CalloutObject,
   DimensionObject,
   Point,
   SightObject,
@@ -201,6 +209,9 @@ const EXTRA: Record<
     isPoints(o.points, 2, MAX_POLYGON_POINTS),
   // 두 점 말고는 readDimension이 기본값으로 채운다.
   dimension: (o) => isPoints([o.start, o.end], 2, 2),
+  // 번호와 글은 readCallout이 기본값으로 채운다.
+  callout: (o) =>
+    isOneOf(o.form, ['number', 'note']) && isPoints([o.anchor], 1, 1),
   // 마커의 나머지 값은 readMarker가 기본값으로 채운다.
   marker: (o) =>
     o.kind === undefined || isOneOf(o.kind, Object.keys(MARKER_KINDS)),
@@ -491,6 +502,52 @@ function readDimension(dimension: DimensionObject): DimensionObject {
   }
 }
 
+/**
+ * 파일의 콜아웃. 번호형 라벨은 늘 정해진 지름이라 가운데를 두고 맞추고, 번호가
+ * 없거나 범위 밖이면 others의 번호형이 쓰지 않는 가장 작은 번호를 준다.
+ */
+function readCallout(
+  callout: CalloutObject,
+  others: PlanObject[],
+): CalloutObject {
+  const common = {
+    ...callout,
+    name: callout.name?.trim() || undefined,
+    rotation: 0,
+    anchor: { x: callout.anchor.x, y: callout.anchor.y },
+  }
+  if (callout.form === 'number') {
+    const { min, max } = CALLOUT_NUMBER_RANGE
+    const numbered =
+      Number.isInteger(callout.number) &&
+      callout.number >= min &&
+      callout.number <= max
+    return {
+      ...common,
+      form: 'number',
+      x: callout.x + (callout.width - NUMBER_DIAMETER) / 2,
+      y: callout.y + (callout.height - NUMBER_DIAMETER) / 2,
+      width: NUMBER_DIAMETER,
+      height: NUMBER_DIAMETER,
+      number: numbered ? callout.number : nextCalloutNumber(others),
+    }
+  }
+  const { min, max } = FONT_SIZE_RANGE
+  return {
+    ...common,
+    form: 'note',
+    width: Math.max(NOTE_MIN.width, callout.width),
+    height: Math.max(NOTE_MIN.height, callout.height),
+    content:
+      typeof callout.content === 'string'
+        ? callout.content.replace(/\r\n?/g, '\n').slice(0, MAX_TEXT_LENGTH)
+        : '',
+    fontSize: isNumber(callout.fontSize)
+      ? Math.min(max, Math.max(min, callout.fontSize))
+      : NOTE_FONT_SIZE,
+  }
+}
+
 /** 설명. 줄바꿈을 맞추고 길이를 자르며, 비어 있으면 두지 않는다. */
 function readDescription(value: unknown) {
   if (typeof value !== 'string') return undefined
@@ -651,6 +708,7 @@ function readSettings(o: PlanObject, others: PlanObject[]): PlanObject {
   if (o.type === 'conduit') return readConduit(o)
   if (o.type === 'sight') return readSight(o)
   if (o.type === 'dimension') return readDimension(o)
+  if (o.type === 'callout') return readCallout(o, others)
   return o
 }
 

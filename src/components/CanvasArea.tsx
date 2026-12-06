@@ -29,6 +29,7 @@ export function CanvasArea() {
     draft,
     pathDraft,
     dimensionDraft,
+    calloutDraft,
     ruler,
     ghost,
     movePreview,
@@ -102,6 +103,8 @@ export function CanvasArea() {
           draft={draft}
           path={pathDraft}
           dimension={dimensionDraft}
+          callout={calloutDraft}
+          pending={editing?.isNew ? (editing.callout ?? null) : null}
           ruler={ruler}
           ghost={ghost}
           selectionBox={selectionBox}

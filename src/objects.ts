@@ -1,3 +1,10 @@
+import {
+  calloutBounds,
+  calloutReach,
+  NOTE_FONT_SIZE,
+  NOTE_SIZE,
+  NUMBER_DIAMETER,
+} from './callout'
 import { CONDUIT_KINDS, conduitReach } from './conduit'
 /** 도면 객체의 생성과 변형. 모양이 성립하지 않으면 null을 돌려준다. */
 import {
@@ -44,6 +51,8 @@ import {
   sizeMarker,
 } from './markers'
 import type {
+  CalloutForm,
+  CalloutObject,
   DoorKind,
   DoorObject,
   FootpathObject,
@@ -162,6 +171,7 @@ export const TYPE_LABELS: Record<ObjectType, string> = {
   dimension: '치수선',
   walkway: '곡선 보행로',
   conduit: '배관',
+  callout: '콜아웃',
 }
 
 /** 이름을 바꾸지 않은 객체의 이름. 라이브러리 물건은 물건 이름을 쓴다. */
@@ -173,6 +183,9 @@ const defaultLabel = (object: PlanObject) => {
     return isNumbered(object) ? `${label} ${object.number}` : label
   }
   if (object.type === 'conduit') return CONDUIT_KINDS[object.kind].name
+  if (object.type === 'callout') {
+    return object.form === 'number' ? `콜아웃 ${object.number}` : '설명 콜아웃'
+  }
   return TYPE_LABELS[object.type]
 }
 
@@ -312,6 +325,43 @@ export function setDimensionMode(
     // -0은 0으로 둔다.
     dimensionOffset(dimension) * side(dimension.mode) * side(mode) + 0,
   )
+}
+
+/**
+ * 라벨의 가운데를 at에 둔 콜아웃. 라벨이 도면 밖으로 나가면 안으로 밀어 넣는다.
+ * number는 번호형일 때만 쓴다.
+ */
+export function createCallout(
+  form: CalloutForm,
+  anchor: Point,
+  at: Point,
+  number: number,
+  canvas: Size,
+  id: string = newId(),
+): CalloutObject {
+  const size =
+    form === 'number'
+      ? { width: NUMBER_DIAMETER, height: NUMBER_DIAMETER }
+      : NOTE_SIZE
+  const corner = storedPoint({
+    x: clamp(at.x - size.width / 2, 0, Math.max(0, canvas.width - size.width)),
+    y: clamp(
+      at.y - size.height / 2,
+      0,
+      Math.max(0, canvas.height - size.height),
+    ),
+  })
+  const base = {
+    id,
+    type: 'callout' as const,
+    ...corner,
+    ...size,
+    rotation: 0,
+    anchor: storedPoint(anchor),
+  }
+  return form === 'number'
+    ? { ...base, form, number }
+    : { ...base, form, content: '', fontSize: NOTE_FONT_SIZE }
 }
 
 export function createWall(
@@ -476,6 +526,7 @@ export function createTextBox(
 export function boundsOf(object: PlanObject): Box {
   if (object.type === 'marker') return markerBounds(object)
   if (object.type === 'sight') return sightBounds(object)
+  if (object.type === 'callout') return calloutBounds(object)
   if (!isFreeText(object)) return object
   return {
     x: object.x,
@@ -827,6 +878,10 @@ export function translateObject(object: PlanObject, delta: Point): PlanObject {
     const end = move(object.end)
     return { ...object, start, end, ...boundingBox([start, end]) }
   }
+  // 콜아웃은 라벨과 기준점이 함께 움직인다.
+  if (object.type === 'callout') {
+    return { ...object, ...move(object), anchor: move(object.anchor) }
+  }
   return { ...object, ...move(object) }
 }
 
@@ -991,6 +1046,7 @@ export const canSetSize = (object: PlanObject, side: 'width' | 'height') =>
   ) &&
   object.type !== 'door' &&
   object.type !== 'dimension' &&
+  object.type !== 'callout' &&
   !isPath(object) &&
   object.type !== 'sight' &&
   !isFreeText(object) &&
@@ -1185,7 +1241,8 @@ export const hasLineWidth = (object: PlanObject) =>
   object.type !== 'marker' &&
   object.type !== 'footpath' &&
   object.type !== 'sight' &&
-  object.type !== 'dimension'
+  object.type !== 'dimension' &&
+  object.type !== 'callout'
 
 export function setLineWidth(
   object: PlanObject,
@@ -1212,6 +1269,7 @@ export function isFillable(object: PlanObject): boolean {
     case 'route':
     case 'sight':
     case 'dimension':
+    case 'callout':
       return false
     case 'marker':
       return object.kind === 'body'
@@ -1252,6 +1310,7 @@ export function reach(object: PlanObject): Box {
   if (object.type === 'walkway') return walkwayReach(object)
   if (object.type === 'conduit') return conduitReach(object)
   if (object.type === 'dimension') return dimensionReach(object)
+  if (object.type === 'callout') return calloutReach(object)
   const half = object.type === 'wall' ? object.thickness / 2 : 0
   const box = boundsOf(object)
   return {
@@ -1385,7 +1444,7 @@ export function groupMoveDelta(
     gridSize,
     anchor.type === 'furniture' ? anchor.symbol : snapItemOf(anchor.type),
   )
-  const box = moveBounds(anchor)
+  const box = snapBox(anchor)
   const target = { ...box, x: box.x + raw.x, y: box.y + raw.y }
   let delta: Point
   if (goesOutside(anchor.type) && !isInside(target, canvas)) {
@@ -1675,6 +1734,10 @@ export const snapLines = (boxes: Box[]): SnapLines => ({
  * 가운데 선, 문은 문틀 변만 맞추고 나머지는 상자 전체를 맞춘다.
  */
 export function attachBox(object: PlanObject): Box {
+  // 콜아웃은 가리키는 기준점이 맞는다.
+  if (object.type === 'callout') {
+    return { ...object.anchor, width: 0, height: 0 }
+  }
   if (object.type !== 'door') return moveBounds(object)
   // 문틀은 회전 0에서 위, 90에서 오른쪽, 180에서 아래, 270에서 왼쪽 변이다.
   const { x, y, width, height, rotation } = object
@@ -1726,6 +1789,10 @@ export function wallGaps(
   }
   return merged
 }
+
+/** 옮길 때 격자에 맞추는 영역. 콜아웃은 가리키는 기준점이 격자에 놓인다. */
+const snapBox = (object: PlanObject): Box =>
+  object.type === 'callout' ? attachBox(object) : moveBounds(object)
 
 /** 한 축의 붙임 계산에 쓰는 값 */
 interface Side {
@@ -1793,7 +1860,7 @@ function attachedDelta(
   step: number | null,
   { targets, threshold }: Attach,
 ): Point {
-  const bounds = moveBounds(object)
+  const bounds = snapBox(object)
   const loose = toMoveDelta(bounds, raw, canvas, null)
   const onGrid = toMoveDelta(bounds, raw, canvas, step)
   const side = sides(object, canvas)

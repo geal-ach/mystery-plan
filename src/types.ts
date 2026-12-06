@@ -17,6 +17,7 @@ export type ObjectType =
   | 'dimension'
   | 'walkway'
   | 'conduit'
+  | 'callout'
 
 /** 'object'는 라이브러리에서 고른 물건을 놓는 도구다. */
 export type Tool =
@@ -52,6 +53,10 @@ export type Tool =
   | 'ruler'
   /** 치수선 */
   | 'dimension'
+  /** 번호형 콜아웃 */
+  | 'callout'
+  /** 설명형 콜아웃 */
+  | 'calloutNote'
   | 'object'
 
 /** 객체를 놓을 방향(도, 시계 방향) */
@@ -128,6 +133,7 @@ export interface SceneState {
   points?: Point[]
   start?: Point
   end?: Point
+  anchor?: Point
   offset?: number
   doorWidth?: number
   hidden?: true
@@ -426,6 +432,37 @@ export type MarkerObject =
 export type MarkerKind = MarkerObject['kind']
 export type NumberedMarkerKind = NumberedMarkerObject['kind']
 
+/** 번호를 적은 원형 라벨과 여러 줄 글을 담은 설명 상자 */
+export type CalloutForm = 'number' | 'note'
+
+/**
+ * 기준점에서 라벨까지 직선을 긋고 기준점 쪽 끝을 점으로 맺는 객체. x, y, width,
+ * height는 라벨(번호형은 원을 감싼 정사각형, 설명형은 상자)의 영역이고 기준점은
+ * 그 밖에 따로 둔다. 돌지 않는다.
+ */
+interface CalloutCommon extends BaseObject<'callout'> {
+  /** 연결선이 가리키는 기준점 */
+  anchor: Point
+}
+
+/** 번호는 시트 안에서 겹치지 않게 채우지만, 손으로 고치면 겹칠 수 있다. */
+export interface NumberCalloutObject extends CalloutCommon {
+  form: 'number'
+  number: number
+}
+
+/** 상자 크기를 바꿔도 글자 크기는 그대로이고 줄바꿈만 다시 정해진다. */
+export interface NoteCalloutObject extends CalloutCommon {
+  form: 'note'
+  /** 줄바꿈은 
+이다. 비어 있을 수 있다. */
+  content: string
+  /** 도면 px */
+  fontSize: number
+}
+
+export type CalloutObject = NumberCalloutObject | NoteCalloutObject
+
 export type PlanObject =
   | RectObject
   | PolygonObject
@@ -441,6 +478,7 @@ export type PlanObject =
   | ConduitObject
   | SightObject
   | DimensionObject
+  | CalloutObject
 
 export interface Size {
   width: number
