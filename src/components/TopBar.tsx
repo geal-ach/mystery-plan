@@ -22,6 +22,7 @@ import { ExportDialog } from './ExportDialog'
 import { NewDocumentDialog } from './NewDocumentDialog'
 import { selectSheet, useEditorStore } from '../store'
 import { Button } from './Button'
+import logo from '../assets/logo-horizontal.svg'
 
 /** 도면 이름. Enter나 칸을 벗어나면 확정하고 Esc는 원래 이름으로 돌린다. */
 function ProjectName() {
@@ -69,7 +70,7 @@ function SheetSelect() {
   return (
     <select
       aria-label="현재 시트"
-      className="h-(--input-height) w-40 shrink-0 truncate rounded-(--radius) border border-edge bg-input px-2 text-ink disabled:text-muted"
+      className="h-(--input-height) w-40 min-w-28 shrink truncate rounded-(--radius) border border-edge bg-input px-2 text-ink disabled:text-muted"
       value={current}
       disabled={interacting}
       onChange={(e) => {
@@ -99,7 +100,7 @@ function VersionSelect() {
   return (
     <select
       aria-label="편집 버전"
-      className="h-(--input-height) w-24 shrink-0 rounded-(--radius) border border-edge bg-input px-2 text-ink disabled:text-muted"
+      className="h-(--input-height) w-24 min-w-20 shrink rounded-(--radius) border border-edge bg-input px-2 text-ink disabled:text-muted"
       value={version}
       disabled={interacting}
       onChange={(e) => {
@@ -167,7 +168,7 @@ export function TopBar() {
   }, [])
 
   return (
-    <header className="flex h-(--toolbar-height) shrink-0 items-center gap-4 overflow-x-auto border-b border-edge bg-app px-3">
+    <header className="flex h-(--toolbar-height) shrink-0 items-center gap-3 overflow-x-hidden border-b border-edge bg-app px-3">
       <Button
         variant="ghost"
         title="홈"
@@ -179,13 +180,13 @@ export function TopBar() {
         }}
       >
         <House aria-hidden="true" />
-        <span className="max-[85rem]:sr-only">홈</span>
+        <span className="max-[1850px]:sr-only">홈</span>
       </Button>
-      <h1 className="whitespace-nowrap font-bold tracking-wide">
-        MYSTERY PLAN
+      <h1 className="shrink-0">
+        <img src={logo} alt="MYSTERY PLAN" className="h-6" />
       </h1>
       {/* 창이 좁으면 단추가 잘리지 않게 이름 칸부터 줄인다. */}
-      <div className="min-w-24 border-l border-edge pl-2">
+      <div className="min-w-12 border-l border-edge pl-2">
         <ProjectName />
       </div>
       <SheetSelect />
@@ -201,7 +202,7 @@ export function TopBar() {
             }}
           >
             <FilePlus aria-hidden="true" />
-            <span className="max-[85rem]:sr-only">새 도면</span>
+            <span className="max-[1850px]:sr-only">새 도면</span>
           </Button>
           <Button
             variant="ghost"
@@ -210,13 +211,18 @@ export function TopBar() {
             onClick={() => fileRef.current?.click()}
           >
             <FolderOpen aria-hidden="true" />
-            <span className="max-[85rem]:sr-only">열기</span>
+            <span className="max-[1850px]:sr-only">열기</span>
           </Button>
-          <Button variant="ghost" title="저장 · Ctrl+S" onClick={save}>
+          <Button
+            variant="ghost"
+            title="저장 · Ctrl+S"
+            className="max-[1470px]:hidden"
+            onClick={save}
+          >
             <Save aria-hidden="true" />
-            <span className="max-[85rem]:sr-only">저장</span>
+            <span className="max-[1850px]:sr-only">저장</span>
           </Button>
-          <CloudButtons />
+          <CloudButtons onSaveFile={save} />
           <input
             ref={fileRef}
             type="file"
@@ -234,7 +240,7 @@ export function TopBar() {
             onClick={undo}
           >
             <Undo2 aria-hidden="true" />
-            <span className="max-[85rem]:sr-only">실행 취소</span>
+            <span className="max-[1970px]:sr-only">실행 취소</span>
           </Button>
           <Button
             variant="ghost"
@@ -243,7 +249,7 @@ export function TopBar() {
             onClick={redo}
           >
             <Redo2 aria-hidden="true" />
-            <span className="max-[85rem]:sr-only">다시 실행</span>
+            <span className="max-[1970px]:sr-only">다시 실행</span>
           </Button>
         </div>
         <Divider />

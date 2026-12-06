@@ -10,7 +10,7 @@ export function SettingsButton() {
     <>
       <Button variant="ghost" title="설정" onClick={() => setOpen(true)}>
         <Settings aria-hidden="true" />
-        <span className="max-[85rem]:sr-only">설정</span>
+        설정
       </Button>
       {open && <SettingsDialog onClose={() => setOpen(false)} />}
     </>

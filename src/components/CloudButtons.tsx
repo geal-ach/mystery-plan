@@ -1,4 +1,10 @@
-import { CloudCheck, CloudDownload, CloudUpload } from 'lucide-react'
+import {
+  ChevronDown,
+  CloudCheck,
+  CloudDownload,
+  CloudUpload,
+  Save,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   checkNewer,
@@ -20,8 +26,7 @@ import { Button } from './Button'
 const DONE_MS = 2000
 
 /** 지금 도면을 서버에 올린다. 올리고 나면 잠시 확인 표시가 뜬다. */
-function SaveButton() {
-  const interacting = useEditorStore((s) => s.interacting)
+function useCloudSave() {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -39,30 +44,114 @@ function SaveButton() {
       timer.current = setTimeout(() => setDone(false), DONE_MS)
     }
   }
+  return { busy, done, save: () => void save() }
+}
 
+type CloudSave = ReturnType<typeof useCloudSave>
+
+/** 좁은 창에서 저장 단추를 한곳에 모은 메뉴 */
+function SaveMenu({
+  cloud,
+  onSaveFile,
+  onOpenCloud,
+}: {
+  cloud: CloudSave
+  onSaveFile: () => void
+  onOpenCloud: () => void
+}) {
+  const interacting = useEditorStore((s) => s.interacting)
   const savedAt = useEditorStore((s) => s.cloud?.updated)
-  const Icon = done ? CloudCheck : CloudUpload
+  const [rect, setRect] = useState<DOMRect | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const open = rect !== null
+
+  useEffect(() => {
+    if (!open) return
+    const close = () => setRect(null)
+    const onPointerDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) close()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', close)
+    }
+  }, [open])
+
+  const run = (action: () => void) => {
+    setRect(null)
+    action()
+  }
+  const Icon = cloud.done ? CloudCheck : Save
+
   return (
-    <>
+    <div ref={root} className="hidden max-[1470px]:block">
       <Button
         variant="ghost"
-        title="클라우드 저장"
-        disabled={busy || interacting}
-        onClick={() => void save()}
+        title="저장"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() =>
+          setRect(open ? null : (root.current?.getBoundingClientRect() ?? null))
+        }
       >
         <Icon aria-hidden="true" />
-        <span className="max-[85rem]:sr-only">클라우드 저장</span>
+        <ChevronDown size={12} aria-hidden="true" />
       </Button>
-      {savedAt && (
-        <time
-          title={`마지막 클라우드 저장 ${formatTime(savedAt)}`}
-          dateTime={savedAt}
-          className="self-center whitespace-nowrap text-secondary"
+      {rect && (
+        <div
+          role="menu"
+          aria-label="저장"
+          className="fixed z-50 flex min-w-44 flex-col gap-1 rounded-(--radius) border border-edge bg-elevated p-1 shadow-lg"
+          style={{ left: rect.left, top: rect.bottom + 4 }}
         >
-          {formatShort(savedAt)}
-        </time>
+          <Button
+            role="menuitem"
+            variant="ghost"
+            size="tool"
+            title="저장 · Ctrl+S"
+            onClick={() => run(onSaveFile)}
+          >
+            <Save aria-hidden="true" />
+            저장
+          </Button>
+          <Button
+            role="menuitem"
+            variant="ghost"
+            size="tool"
+            disabled={cloud.busy || interacting}
+            onClick={() => run(cloud.save)}
+          >
+            <CloudUpload aria-hidden="true" />
+            클라우드 저장
+            {savedAt && (
+              <time
+                dateTime={savedAt}
+                className="ml-auto whitespace-nowrap pl-3 text-secondary"
+              >
+                {formatShort(savedAt)}
+              </time>
+            )}
+          </Button>
+          <Button
+            role="menuitem"
+            variant="ghost"
+            size="tool"
+            disabled={interacting}
+            onClick={() => run(onOpenCloud)}
+          >
+            <CloudDownload aria-hidden="true" />
+            클라우드 열기
+          </Button>
+        </div>
       )}
-    </>
+    </div>
   )
 }
 
@@ -379,25 +468,52 @@ function useRestoreNotice() {
   )
 }
 
-export function CloudButtons() {
+export function CloudButtons({ onSaveFile }: { onSaveFile: () => void }) {
   const interacting = useEditorStore((s) => s.interacting)
+  const savedAt = useEditorStore((s) => s.cloud?.updated)
   const [opening, setOpening] = useState(false)
   const conflict = useConflictAsker()
   const notice = useRestoreNotice()
+  const cloud = useCloudSave()
+  const Icon = cloud.done ? CloudCheck : CloudUpload
   return (
     <>
       {conflict}
       {notice}
-      <SaveButton />
+      <Button
+        variant="ghost"
+        title="클라우드 저장"
+        className="max-[1470px]:hidden"
+        disabled={cloud.busy || interacting}
+        onClick={cloud.save}
+      >
+        <Icon aria-hidden="true" />
+        <span className="max-[1850px]:sr-only">클라우드 저장</span>
+      </Button>
+      {savedAt && (
+        <time
+          title={`마지막 클라우드 저장 ${formatTime(savedAt)}`}
+          dateTime={savedAt}
+          className="self-center whitespace-nowrap text-secondary max-[1470px]:hidden"
+        >
+          {formatShort(savedAt)}
+        </time>
+      )}
       <Button
         variant="ghost"
         title="클라우드 열기"
+        className="max-[1470px]:hidden"
         disabled={interacting}
         onClick={() => setOpening(true)}
       >
         <CloudDownload aria-hidden="true" />
-        <span className="max-[85rem]:sr-only">클라우드 열기</span>
+        <span className="max-[1850px]:sr-only">클라우드 열기</span>
       </Button>
+      <SaveMenu
+        cloud={cloud}
+        onSaveFile={onSaveFile}
+        onOpenCloud={() => setOpening(true)}
+      />
       {opening && <CloudOpenDialog onClose={() => setOpening(false)} />}
     </>
   )

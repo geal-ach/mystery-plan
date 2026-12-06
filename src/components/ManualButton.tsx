@@ -11,7 +11,7 @@ export function ManualButton() {
       onClick={openManual}
     >
       <BookOpen aria-hidden="true" />
-      <span className="max-[85rem]:sr-only">사용 설명서</span>
+      <span className="max-[1850px]:sr-only">사용 설명서</span>
     </Button>
   )
 }

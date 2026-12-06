@@ -10,7 +10,7 @@ export function AccountButton() {
     <>
       <Button variant="ghost" title="계정" onClick={() => setOpen('account')}>
         <CircleUser aria-hidden="true" />
-        <span className="max-[85rem]:sr-only">계정</span>
+        계정
       </Button>
       {open === 'account' && (
         <AccountDialog
