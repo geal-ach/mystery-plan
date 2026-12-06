@@ -35,8 +35,13 @@ routerUse((e) => {
   const devices = require(`${__hooks}/devices.js`)
   const session = devices.sessionOf(e.app, e.auth.id, e.request.header.get('Authorization'))
   if (!session) throw new UnauthorizedError('Session ended.')
-  // 자리가 없어 등록하지 못한 기기는 기기 관리와 로그아웃만 할 수 있다.
-  if (!session.getBool('active') && !path.startsWith('/api/app/')) {
+  // 자리가 없어 등록하지 못한 기기는 세션 확인, 기기 해제(자리를 비워 복구하는 길),
+  // 로그아웃만 할 수 있다. /api/app/ 아래라도 그 밖의 경로(후원 코드 등록 등)는 막는다.
+  const method = e.request.method
+  const recovery =
+    (method === 'POST' && (path === '/api/app/session' || path === '/api/app/logout')) ||
+    (method === 'DELETE' && /^\/api\/app\/devices\/[^/]+$/.test(path))
+  if (!session.getBool('active') && !recovery) {
     throw new ForbiddenError('Device is not registered.')
   }
   e.set('session', session)

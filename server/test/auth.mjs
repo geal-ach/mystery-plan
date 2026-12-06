@@ -63,6 +63,8 @@ try {
   check('네 번째 기기는 등록되지 않음', !blocked.registered && blocked.devices.length === 3)
   check('미등록 기기는 데이터에 접근 불가', (await projects(d)) === 403)
   check('등록 기기는 접근 가능', (await projects(a)) === 200)
+  check('미등록 기기는 후원 코드를 등록할 수 없음', (await status(d.send('/api/app/redeem', { method: 'POST', body: { code: 'NOPE-NOPE' } }))) === 403)
+  check('등록 기기는 후원 코드 요청이 통함(없는 코드는 404)', (await status(a.send('/api/app/redeem', { method: 'POST', body: { code: 'NOPE-NOPE' } }))) === 404)
   check('devices 컬렉션 직접 접근 불가', (await status(a.collection('devices').getList())) === 403)
 
   const target = blocked.devices.find((x) => x.name === 'device-bbbb')
