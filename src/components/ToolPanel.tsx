@@ -79,6 +79,7 @@ export function ToolPanel() {
         {TOOLS.map(({ id, label, icon: Icon, tooltip }) => (
           <Button
             key={id}
+            variant="quiet"
             size="tool"
             title={tooltip}
             aria-pressed={current === id}
@@ -101,6 +102,7 @@ export function ToolPanel() {
             return (
               <Button
                 key={id}
+                variant="quiet"
                 size="tool"
                 title={tooltip}
                 aria-pressed={current === id}
@@ -114,6 +116,7 @@ export function ToolPanel() {
           {PATH_TOOLS.map(({ id, label, icon: Icon }) => (
             <Button
               key={id}
+              variant="quiet"
               size="tool"
               title={`${label} · Enter 완성 · Backspace 점 되돌리기 · Esc 취소`}
               aria-pressed={current === id}
@@ -124,6 +127,7 @@ export function ToolPanel() {
             </Button>
           ))}
           <Button
+            variant="quiet"
             size="tool"
             title="시야 범위 · R 방향 전환"
             aria-pressed={current === 'sight'}

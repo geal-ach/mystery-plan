@@ -114,7 +114,6 @@ import {
   setWallLength,
   wallLength,
   sizeObject,
-  SNAP_NAMES,
   turnMarker,
   type TextPatch,
   WINDOW_OPEN_STATES,
@@ -2002,25 +2001,9 @@ function DocumentFields() {
   const project = useEditorStore((s) => s.project)
   const setCanvasSize = useEditorStore((s) => s.setCanvasSize)
   const setCellCm = useEditorStore((s) => s.setCellCm)
-  const snapMode = useEditorStore((s) => s.snapMode)
-  const attachSnap = useEditorStore((s) => s.attachSnap)
-  const rows = [
-    ['도면 이름', project.name],
-    ['격자 크기', `${project.gridSize}px`],
-    ['격자 스냅', SNAP_NAMES[snapMode]],
-    ['붙임 스냅', attachSnap ? '켜짐' : '꺼짐'],
-  ]
 
   return (
     <>
-      <dl className="flex flex-col">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex min-h-(--input-height) items-center gap-3">
-            <dt className="w-24 shrink-0 text-secondary">{label}</dt>
-            <dd className="min-w-0 wrap-break-word tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
       <Section>
         <CanvasSize size={project.canvas} onChange={setCanvasSize} />
         <Field

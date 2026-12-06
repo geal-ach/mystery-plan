@@ -8,6 +8,8 @@ const MUTED = 'disabled:text-muted'
 
 const VARIANTS = {
   default: `border-edge bg-elevated enabled:not-aria-pressed:hover:bg-hover ${MUTED} ${PRESSED}`,
+  /** 도구 패널의 버튼. 평소에는 배경과 테두리가 약해 패널에 묻히고, 올리면 드러난다. */
+  quiet: `border-edge/40 bg-elevated/25 enabled:not-aria-pressed:hover:border-edge enabled:not-aria-pressed:hover:bg-hover ${MUTED} ${PRESSED}`,
   /** 평소에는 바탕이 없는 버튼 */
   ghost: `border-transparent enabled:not-aria-pressed:hover:bg-hover ${MUTED} ${PRESSED}`,
   /** 켜고 끄는 상태바 버튼. 켜지면 옅게 표시한다. */
