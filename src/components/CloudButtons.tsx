@@ -72,7 +72,14 @@ type Listing =
   | { status: 'ready'; items: CloudEntry[]; more: boolean; page: number }
 
 /** 서버의 내 도면 목록. 고르면 내려받아 연다. */
-function OpenDialog({ onClose }: { onClose: () => void }) {
+export function CloudOpenDialog({
+  onClose,
+  onOpened,
+}: {
+  onClose: () => void
+  /** 도면을 열고 나서 부른다. */
+  onOpened?: () => void
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   const [listing, setListing] = useState<Listing>({ status: 'loading' })
   const [loadingMore, setLoadingMore] = useState(false)
@@ -133,6 +140,7 @@ function OpenDialog({ onClose }: { onClose: () => void }) {
       return
     }
     useEditorStore.getState().openCloudDocument(result.doc, result.link)
+    onOpened?.()
     ref.current?.close()
   }
 
@@ -390,7 +398,7 @@ export function CloudButtons() {
         <CloudDownload aria-hidden="true" />
         <span className="max-[85rem]:sr-only">클라우드 열기</span>
       </Button>
-      {opening && <OpenDialog onClose={() => setOpening(false)} />}
+      {opening && <CloudOpenDialog onClose={() => setOpening(false)} />}
     </>
   )
 }

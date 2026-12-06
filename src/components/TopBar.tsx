@@ -3,23 +3,25 @@ import { VERSIONS } from '../versions'
 import {
   FilePlus,
   FolderOpen,
+  House,
   ImageDown,
   Redo2,
   Save,
   Undo2,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { downloadDocument, parseDocument } from '../files'
+import { downloadDocument } from '../files'
+import { openFromInput } from '../openFile'
+import { showHome } from '../screen'
 import { AccountButton } from '../auth/AccountButton'
 import { SettingsButton } from '../auth/SettingsButton'
 import { CloudButtons } from './CloudButtons'
+import { ManualButton } from './ManualButton'
 import { settle } from '../focus'
 import { ExportDialog } from './ExportDialog'
 import { NewDocumentDialog } from './NewDocumentDialog'
 import { selectSheet, useEditorStore } from '../store'
 import { Button } from './Button'
-
-const OPEN_ERROR = '열 수 없는 파일입니다. 지금 도면은 그대로 둡니다.'
 
 /** 도면 이름. Enter나 칸을 벗어나면 확정하고 Esc는 원래 이름으로 돌린다. */
 function ProjectName() {
@@ -148,7 +150,6 @@ export function TopBar() {
   )
   const redo = useEditorStore((s) => s.redo)
   const newDocument = useEditorStore((s) => s.newDocument)
-  const openDocument = useEditorStore((s) => s.openDocument)
   const interacting = useEditorStore((s) => s.interacting)
   const fileRef = useRef<HTMLInputElement>(null)
   const [exporting, setExporting] = useState(false)
@@ -165,22 +166,21 @@ export function TopBar() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const open = async (input: HTMLInputElement) => {
-    const file = input.files?.[0]
-    // 같은 파일을 다시 골라도 열리도록 비운다.
-    input.value = ''
-    if (!file) return
-    let reason = ''
-    const doc = await file
-      .text()
-      .then((text) => parseDocument(text, (found) => (reason = found)))
-      .catch(() => null)
-    if (doc) openDocument(doc)
-    else window.alert(reason ? `${OPEN_ERROR}\n${reason}` : OPEN_ERROR)
-  }
-
   return (
     <header className="flex h-(--toolbar-height) shrink-0 items-center gap-4 overflow-x-auto border-b border-edge bg-app px-3">
+      <Button
+        variant="ghost"
+        title="홈"
+        disabled={interacting}
+        onClick={() => {
+          // 입력 중이던 값은 도면에 넣어 자동 보관본에 남긴다.
+          settle()
+          showHome()
+        }}
+      >
+        <House aria-hidden="true" />
+        <span className="max-[85rem]:sr-only">홈</span>
+      </Button>
       <h1 className="whitespace-nowrap font-bold tracking-wide">
         MYSTERY PLAN
       </h1>
@@ -222,7 +222,7 @@ export function TopBar() {
             type="file"
             accept=".json,application/json"
             className="hidden"
-            onChange={(e) => void open(e.target)}
+            onChange={(e) => void openFromInput(e.target)}
           />
         </div>
         <Divider />
@@ -255,6 +255,7 @@ export function TopBar() {
           <ImageDown aria-hidden="true" />
           PNG 내보내기
         </Button>
+        <ManualButton />
         <SettingsButton />
         <AccountButton />
         {exporting && <ExportDialog onClose={() => setExporting(false)} />}

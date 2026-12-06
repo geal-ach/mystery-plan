@@ -1147,6 +1147,19 @@ export function loadAutosave(userId: string): Autosave {
   }
 }
 
+/**
+ * 이 계정의 보관본에 든 도면의 이름. 보관본을 옮기거나 지우지 않고 들여다만 본다.
+ * 없거나 읽을 수 없으면 null이다.
+ */
+export function peekAutosave(userId: string): string | null {
+  try {
+    const text = localStorage.getItem(storageKey(userId))
+    return text === null ? null : (parseDocument(text)?.project.name ?? null)
+  } catch {
+    return null
+  }
+}
+
 /** 보관에 실패하면(저장 공간 부족, 저장소 차단) false다. */
 export function writeAutosave(userId: string, doc: DocumentSnapshot): boolean {
   try {

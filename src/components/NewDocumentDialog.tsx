@@ -8,9 +8,12 @@ import { CanvasSize } from './CanvasSize'
 export function NewDocumentDialog({
   onCreate,
   onClose,
+  replacing = true,
 }: {
   onCreate: (size: Size) => void
   onClose: () => void
+  /** 지금 도면이 비워지는지. 아니면 그 질문은 빼고 크기만 고른다. */
+  replacing?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [size, setSize] = useState<Size>(DEFAULT_CANVAS)
@@ -29,7 +32,7 @@ export function NewDocumentDialog({
     >
       <div className="flex flex-col gap-3">
         <h2 className="text-title font-semibold">새 도면</h2>
-        <p>지금 도면을 비우고 새로 시작할까요?</p>
+        {replacing && <p>지금 도면을 비우고 새로 시작할까요?</p>}
         <CanvasSize size={size} onChange={setSize} />
         <div className="flex justify-end gap-2">
           <Button onClick={() => ref.current?.close()}>취소</Button>
