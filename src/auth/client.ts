@@ -50,8 +50,19 @@ export interface Device {
   current: boolean
 }
 
+export type Tier = 'free' | 'lifetime' | 'monthly'
+
+/** 이용 등급. canSave는 서버가 지금 시각으로 판정한 값이다. */
+export interface Plan {
+  tier: Tier
+  /** 월 구독의 만료 시각(서버 기준 문자열). 월 구독이 아니면 null */
+  expires: string | null
+  canSave: boolean
+}
+
 export interface Session {
   registered: boolean
+  plan: Plan
   limit: number
   devices: Device[]
 }
@@ -74,6 +85,13 @@ export async function logout() {
     if (statusOf(error) !== 401) throw error
   }
   pb.authStore.clear()
+}
+
+/** 클라우드 저장에 이용권이 없을 때 알릴 말. 구독이 만료된 경우를 따로 알린다. */
+export function licenseText(plan: Plan) {
+  return plan.tier === 'monthly'
+    ? '월 구독이 만료되었습니다. 클라우드 저장에는 이용권이 필요합니다.'
+    : '클라우드 저장에는 이용권이 필요합니다.'
 }
 
 export function errorText(error: unknown, fallback: string) {

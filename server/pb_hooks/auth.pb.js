@@ -62,6 +62,8 @@ routerAdd(
     return e.json(200, {
       registered: e.app.findRecordById('devices', current.id).getBool('active'),
       limit: devices.MAX_DEVICES,
+      // 등급은 요청마다 서버가 판정한다. 클라이언트가 가진 값은 믿지 않는다.
+      plan: require(`${__hooks}/plan.js`).describe(e.app.findRecordById('users', e.auth.id)),
       devices: list.map((d) => ({
         id: d.id,
         name: d.getString('name'),
@@ -101,3 +103,9 @@ routerAdd(
   },
   $apis.requireAuth('users'),
 )
+
+// 새 계정의 이용 등급은 무료다. 등급은 관리자 화면에서만 바꾼다.
+onRecordCreate((e) => {
+  if (!e.record.getString('plan')) e.record.set('plan', 'free')
+  e.next()
+}, 'users')

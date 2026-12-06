@@ -1,7 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/Button'
-import { type Device, errorText, fetchSession, logout, pb } from './client'
+import {
+  type Device,
+  errorText,
+  fetchSession,
+  logout,
+  type Plan,
+  pb,
+} from './client'
 import { DeviceList } from './DeviceList'
+
+/** 서버 시각 문자열의 날짜. 해석할 수 없으면 빈 문자열이다. */
+const formatDate = (stamp: string) => {
+  const date = new Date(stamp.replace(' ', 'T'))
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleDateString('ko-KR', { dateStyle: 'medium' })
+}
+
+const TIER_NAMES = { free: '무료', lifetime: '평생 이용권', monthly: '월 구독' }
+
+/** 내 등급. 월 구독이면 만료 날짜를 함께 보인다. */
+function planText({ tier, expires, canSave }: Plan) {
+  if (tier !== 'monthly') return TIER_NAMES[tier]
+  const date = expires ? formatDate(expires) : ''
+  return date
+    ? `${TIER_NAMES.monthly} (${canSave ? `${date}까지` : `${date} 만료됨`})`
+    : `${TIER_NAMES.monthly} (만료됨)`
+}
 
 const PROVIDER_NAMES: Record<string, string> = { google: '구글' }
 
@@ -17,6 +43,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [devices, setDevices] = useState<Device[]>([])
   const [method, setMethod] = useState('')
+  const [plan, setPlan] = useState<Plan | null>(null)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -32,7 +59,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     fetchSession().then(
-      (session) => setDevices(session.devices),
+      (session) => {
+        setDevices(session.devices)
+        setPlan(session.plan)
+      },
       (cause) => setError(errorText(cause, '기기 목록을 가져오지 못했습니다.')),
     )
   }, [reload])
@@ -69,6 +99,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <dd className="min-w-0 truncate">{user?.email}</dd>
             <dt className="text-secondary">로그인 방식</dt>
             <dd>{method}</dd>
+            <dt className="text-secondary">이용 등급</dt>
+            <dd>{plan && planText(plan)}</dd>
           </dl>
           <h4 className="text-secondary">기기</h4>
           <DeviceList

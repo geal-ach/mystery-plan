@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "server": "server\\bin\\pocketbase.exe serve --http=127.0.0.1:8090 --automigrate=false --origins=http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173 --dir=server/pb_data --migrationsDir=server/pb_migrations --hooksDir=server/pb_hooks",
     "server:admin": "server\\bin\\pocketbase.exe superuser upsert --dir=server/pb_data --migrationsDir=server/pb_migrations --hooksDir=server/pb_hooks",
-    "server:test": "node server/test/auth.mjs"
+    "server:test": "node server/test/auth.mjs",
+    "server:test:license": "node server/test/license.mjs"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-kr": "^5.3.1",

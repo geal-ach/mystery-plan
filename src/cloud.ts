@@ -7,7 +7,13 @@
  * 보고 정한다.
  */
 import { ClientResponseError, type RecordModel } from 'pocketbase'
-import { errorText, pb, statusOf } from './auth/client'
+import {
+  errorText,
+  fetchSession,
+  licenseText,
+  pb,
+  statusOf,
+} from './auth/client'
 import { parseDocument, serialize } from './files'
 import { settle } from './focus'
 import { useEditorStore } from './store'
@@ -197,6 +203,16 @@ export async function saveToCloud(
   if (new Blob([serialize(doc)]).size > MAX_BYTES) {
     return { status: 'error', message: '도면이 너무 커서 서버에 올릴 수 없습니다.' }
   }
+  // 이용권이 없으면 올리지 않는다. 서버도 같은 판정으로 거절한다.
+  try {
+    const { plan } = await fetchSession()
+    if (!plan.canSave) return { status: 'error', message: licenseText(plan) }
+  } catch (error) {
+    return {
+      status: 'error',
+      message: failureText(error, '이용 등급을 확인하지 못했습니다.'),
+    }
+  }
   const records = pb.collection(COLLECTION)
   const owner = () => ({ owner: pb.authStore.record!.id })
   const linkOf = (record: RecordModel) => ({
@@ -253,6 +269,12 @@ export async function saveToCloud(
     return { status: 'saved', doc, link: linkOf(record) }
   } catch (error) {
     // 확인한 뒤 저장하는 사이에 다른 저장이 끼어들면 서버가 거절한다.
+    if (statusOf(error) === 403) {
+      return {
+        status: 'error',
+        message: '클라우드 저장에는 이용권이 필요합니다.',
+      }
+    }
     if (statusOf(error) === 409) {
       return {
         status: 'error',

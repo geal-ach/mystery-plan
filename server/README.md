@@ -19,6 +19,15 @@
 메일을 보내려면 SMTP가 필요하다. 개발 중에는 로컬 SMTP 수신기를 관리자 화면의
 Mail settings에 연결해 확인한다.
 
+## 이용 등급
+
+`users`의 `plan`(free·lifetime·monthly)과 `planExpires`(월 구독 만료 시각)로 정한다.
+비어 있거나 모르는 값은 무료다. 새 계정은 무료로 시작한다. 클라우드 저장(`projects`
+만들기·고치기)은 평생 이용권이거나 만료 전의 월 구독일 때만 서버가 받는다. 열기,
+다운로드, 지우기는 등급과 상관없다. 등급은 결제 수단이 생기기 전까지 관리자 화면 →
+`users` → 해당 계정에서 `plan`과 `planExpires`를 바꿔 준다. 가입·수정 요청으로는 바꿀 수
+없다. `PB_ADMIN_EMAIL=... PB_ADMIN_PASSWORD=... npm run server:test:license`로 확인한다.
+
 ## 구글 로그인
 
 Google에서 Web application 클라이언트를 만들고 리디렉션 URI에
