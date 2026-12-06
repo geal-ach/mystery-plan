@@ -128,7 +128,7 @@ export function LoginScreen() {
         <img
           src={loginPlan}
           alt=""
-          className="absolute inset-0 hidden size-full object-cover object-center md:block"
+          className="absolute inset-12 hidden size-[calc(100%-6rem)] object-contain object-center md:block"
         />
         <h1 className="relative">
           <img src={logo} alt="MYSTERY PLAN" className="h-10" />
