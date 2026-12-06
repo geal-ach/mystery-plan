@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 server/bin
 server/pb_data
+server/backups
 dist
 dist-ssr
 *.local
