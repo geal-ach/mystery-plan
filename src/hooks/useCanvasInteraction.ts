@@ -33,11 +33,23 @@ import {
   type SnapLines,
   toInputPoint,
 } from '../geometry'
-import { nextCalloutNumber, noteText } from '../callout'
+import {
+  bendsOf,
+  leaderPoints,
+  MAX_BENDS,
+  nextCalloutNumber,
+  NOTE_MIN,
+  noteText,
+} from '../callout'
 import {
   attachBox,
   boundsOf,
   createCallout,
+  insertCalloutBend,
+  moveCalloutAnchor,
+  moveCalloutBend,
+  moveCalloutLabel,
+  removeCalloutBend,
   createDimension,
   createFootpath,
   createWalkway,
@@ -123,6 +135,15 @@ const EDGE_MIN_LENGTH = 28
 
 type DragShape = 'rect' | 'wall' | 'textbox'
 
+/**
+ * 콜아웃에서 따로 끄는 부분. 경유점의 insert는 구간 가운데를 눌러 새로 더하는
+ * 점이고, 그때 index는 그 구간이다.
+ */
+type CalloutPart =
+  | { kind: 'anchor' }
+  | { kind: 'label' }
+  | { kind: 'bend'; index: number; insert: boolean }
+
 /** 포인터를 누르고 있는 동안의 동작. origin, last는 화면 좌표다. */
 type Gesture =
   | { kind: 'pan'; last: Point }
@@ -182,6 +203,16 @@ type Gesture =
   | {
       kind: 'offset'
       id: string
+      origin: Point
+      /** 누른 지점의 도면 좌표 */
+      grab: Point
+      dragged: boolean
+    }
+  /** 콜아웃의 기준점·경유점·라벨을 누르고 있는 중 */
+  | {
+      kind: 'callout'
+      id: string
+      part: CalloutPart
       origin: Point
       /** 누른 지점의 도면 좌표 */
       grab: Point
@@ -546,16 +577,18 @@ function resizedAt(
     attach && frame
       ? { ...attach, targets: frame.targets(attach.targets) }
       : attach,
-    object.type === 'text'
-      ? turnSize(TEXT_BOX_MIN, object.rotation)
-      : object.type === 'window'
-        ? {
-            width: WINDOW_WIDTH_RANGE.min,
-            height: WINDOW_WIDTH_RANGE.min,
-          }
-        : object.type === 'door'
-          ? { width: DOOR_WIDTH_RANGE.min, height: DOOR_WIDTH_RANGE.min }
-          : undefined,
+    object.type === 'callout'
+      ? NOTE_MIN
+      : object.type === 'text'
+        ? turnSize(TEXT_BOX_MIN, object.rotation)
+        : object.type === 'window'
+          ? {
+              width: WINDOW_WIDTH_RANGE.min,
+              height: WINDOW_WIDTH_RANGE.min,
+            }
+          : object.type === 'door'
+            ? { width: DOOR_WIDTH_RANGE.min, height: DOOR_WIDTH_RANGE.min }
+            : undefined,
   )
   // 문은 폭이 깊이까지 정하므로 끈 길이만 쓴다.
   if (object.type === 'door') {
@@ -694,6 +727,59 @@ function offsetAt(
   )
 }
 
+/**
+ * 콜아웃의 기준점·경유점·라벨을 끄는 중이거나 새 경유점을 누른 모습. 바뀐 것이
+ * 없거나 더할 수 없으면 null이다.
+ */
+function calloutPartAt(
+  gesture: Extract<Gesture, { kind: 'callout' }>,
+  screen: Point,
+  dragged: boolean,
+): CalloutObject | null {
+  const state = useEditorStore.getState()
+  const { view, project, snapMode } = state
+  const object = selectObjects(state).find((o) => o.id === gesture.id)
+  if (object?.type !== 'callout') return null
+  const { part } = gesture
+  const now = screenToDrawing(screen, view)
+  /** from에서 끈 만큼 옮긴 자리. 격자와 붙임에 맞춘다. */
+  const placed = (from: Point) =>
+    snapPoint(
+      { x: from.x + now.x - gesture.grab.x, y: from.y + now.y - gesture.grab.y },
+      project.canvas,
+      stepFor(snapMode, project.gridSize, null),
+      attachFor([object.id]),
+    )
+
+  if (part.kind === 'bend') {
+    let shaped: CalloutObject | null = object
+    if (part.insert) {
+      const path = leaderPoints(object)
+      if (!path || part.index >= path.length - 1) return null
+      shaped = insertCalloutBend(
+        object,
+        part.index,
+        midpoint(path[part.index], path[part.index + 1]),
+      )
+      // 새 점은 끌지 않고 떼도 더해진다.
+      if (!shaped || !dragged) return shaped
+    }
+    const from = shaped && bendsOf(shaped)[part.index]
+    return shaped && from && dragged
+      ? moveCalloutBend(shaped, part.index, placed(from))
+      : null
+  }
+  if (!dragged) return null
+  if (part.kind === 'anchor') {
+    return moveCalloutAnchor(object, placed(object.anchor))
+  }
+  const center = {
+    x: object.x + object.width / 2,
+    y: object.y + object.height / 2,
+  }
+  return moveCalloutLabel(object, placed(center), project.canvas)
+}
+
 /** 두 점을 찍은 뒤 커서 쪽에 놓일 거리 */
 function placingOffset(start: Point, end: Point, screen: Point) {
   const { view, project, snapMode, presets } = useEditorStore.getState()
@@ -705,22 +791,35 @@ function placingOffset(start: Point, end: Point, screen: Point) {
   )
 }
 
-/** 화면 지점이 올라간, 하나만 고른 다각형이나 경로의 변 번호. 없으면 null이다. */
+/**
+ * 화면 지점이 올라간, 하나만 고른 다각형·경로나 꺾은선 콜아웃의 변(구간) 번호.
+ * 없으면 null이다.
+ */
 function edgeUnder(screen: Point): number | null {
   const state = useEditorStore.getState()
   const { tool, selectedIds, view } = state
   if (tool !== 'select' || selectedIds.length !== 1) return null
   const object = selectObjects(state).find((o) => o.id === selectedIds[0])
-  if (!object || !hasVertices(object)) return null
-  if (object.points.length >= MAX_POLYGON_POINTS) return null
+  if (!object) return null
+  let edges: [Point, Point][]
+  if (object.type === 'callout') {
+    const path = leaderPoints(object)
+    if (!path || object.leader !== 'bent') return null
+    if (bendsOf(object).length >= MAX_BENDS) return null
+    edges = path.slice(1).map((point, i) => [path[i], point])
+  } else if (hasVertices(object)) {
+    if (object.points.length >= MAX_POLYGON_POINTS) return null
+    edges = object.points
+      .slice(0, edgeCount(object))
+      .map((point, i) => [point, object.points[(i + 1) % object.points.length]])
+  } else {
+    return null
+  }
   let best: number | null = null
   let nearest = EDGE_DISTANCE
-  object.points.slice(0, edgeCount(object)).forEach((point, i) => {
-    const a = drawingToScreen(point, view)
-    const b = drawingToScreen(
-      object.points[(i + 1) % object.points.length],
-      view,
-    )
+  edges.forEach(([from, to], i) => {
+    const a = drawingToScreen(from, view)
+    const b = drawingToScreen(to, view)
     const away = distanceToSegment(screen, a, b)
     if (distance(a, b) >= EDGE_MIN_LENGTH && away <= nearest) {
       best = i
@@ -1032,6 +1131,35 @@ export function useCanvasInteraction(
         })
         return
       }
+      // 콜아웃의 기준점·경유점 손잡이와 구간 가운데의 예비 점
+      const bendHandle: 'anchor' | number | undefined =
+        e.target.attrs.calloutHandle
+      const bendMiddle: number | undefined = e.target.attrs.calloutMiddle
+      if (
+        (bendHandle !== undefined || bendMiddle !== undefined) &&
+        selectedIds.length === 1
+      ) {
+        if (typeof bendHandle === 'number') {
+          vertexPressRef.current.now = `${selectedIds[0]}:b${bendHandle}`
+        }
+        useEditorStore.getState().setInteracting(true)
+        setGesture({
+          kind: 'callout',
+          id: selectedIds[0],
+          part:
+            bendHandle === 'anchor'
+              ? { kind: 'anchor' }
+              : {
+                  kind: 'bend',
+                  index: (bendHandle ?? bendMiddle) as number,
+                  insert: bendHandle === undefined,
+                },
+          origin: screen,
+          grab: screenToDrawing(screen, view),
+          dragged: false,
+        })
+        return
+      }
       if (e.target.attrs.rotateHandle && selectedIds.length === 1) {
         useEditorStore.getState().setInteracting(true)
         setGesture({
@@ -1096,6 +1224,23 @@ export function useCanvasInteraction(
         pressedIdRef.current = node.id()
         // 속성 단은 누르고 있는 동안 바뀌지 않으므로 선택보다 먼저 알린다.
         useEditorStore.getState().setInteracting(true)
+        // 하나만 고른 콜아웃의 라벨은 그것만 따로 끈다. 연결선과 그 밖은 전체다.
+        if (
+          pressed?.type === 'callout' &&
+          selectedIds.length === 1 &&
+          selectedIds[0] === pressed.id &&
+          e.target.findAncestor('.callout-label', true)
+        ) {
+          setGesture({
+            kind: 'callout',
+            id: pressed.id,
+            part: { kind: 'label' },
+            origin: screen,
+            grab: screenToDrawing(screen, view),
+            dragged: false,
+          })
+          return
+        }
         // 이미 고른 것을 누르면 고른 것을 모두 함께 끈다.
         if (!selectedIds.includes(node.id())) select(node.id())
         setGesture({
@@ -1198,9 +1343,11 @@ export function useCanvasInteraction(
     setOverRotate(Boolean(e.target.attrs.rotateHandle))
     setOverPoint(
       e.target.attrs.vertexHandle !== undefined ||
-        e.target.attrs.measurePoint !== undefined
+        e.target.attrs.measurePoint !== undefined ||
+        e.target.attrs.calloutHandle !== undefined
         ? 'vertex'
-        : e.target.attrs.middleHandle !== undefined
+        : e.target.attrs.middleHandle !== undefined ||
+            e.target.attrs.calloutMiddle !== undefined
           ? 'middle'
           : null,
     )
@@ -1229,8 +1376,13 @@ export function useCanvasInteraction(
         if (now !== before) return
         vertexPressRef.current = { now: null, before: null }
         const [id, index] = now.split(':')
+        // 콜아웃의 경유점은 번호 앞에 b가 붙는다.
         state.editObject(id, (object) =>
-          hasVertices(object) ? removeVertex(object, Number(index)) : null,
+          object.type === 'callout'
+            ? removeCalloutBend(object, Number(index.slice(1)))
+            : hasVertices(object)
+              ? removeVertex(object, Number(index))
+              : null,
         )
         setOverPoint(null)
         setOverEdge(null)
@@ -1297,6 +1449,16 @@ export function useCanvasInteraction(
         // 새 점은 끌지 않고 떼도 더해진다. 더하기와 끌기를 합쳐 이력 한 건이다.
         if (dragged) vertexPressRef.current.now = null
         const next = reshapedAt(current, screen, dragged)
+        if (next) {
+          useEditorStore.getState().editObject(current.id, () => next)
+          setOverEdge(null)
+        }
+        return
+      }
+      if (current.kind === 'callout') {
+        // 새 경유점은 끌지 않고 떼도 더해진다.
+        if (dragged) vertexPressRef.current.now = null
+        const next = calloutPartAt(current, screen, dragged)
         if (next) {
           useEditorStore.getState().editObject(current.id, () => next)
           setOverEdge(null)
@@ -1434,6 +1596,7 @@ export function useCanvasInteraction(
         current?.kind === 'resize' ||
         current?.kind === 'rotate' ||
         current?.kind === 'vertex' ||
+        current?.kind === 'callout' ||
         current?.kind === 'measure' ||
         current?.kind === 'offset' ||
         current?.kind === 'box'
@@ -1659,6 +1822,7 @@ export function useCanvasInteraction(
     dragCursor = 'grabbing'
   } else if (
     gesture?.kind === 'vertex' ||
+    gesture?.kind === 'callout' ||
     gesture?.kind === 'measure' ||
     gesture?.kind === 'offset'
   ) {
@@ -1742,6 +1906,8 @@ export function useCanvasInteraction(
     resizePreview = rotatedAt(gesture, pointer, shiftDown)
   } else if (gesture?.kind === 'vertex' && pointer) {
     resizePreview = reshapedAt(gesture, pointer, gesture.dragged)
+  } else if (gesture?.kind === 'callout' && pointer) {
+    resizePreview = calloutPartAt(gesture, pointer, gesture.dragged)
   } else if (gesture?.kind === 'measure' && gesture.dragged && pointer) {
     resizePreview = measuredAt(gesture, pointer)
   } else if (gesture?.kind === 'offset' && gesture.dragged && pointer) {
@@ -1861,6 +2027,25 @@ export function useCanvasInteraction(
       resizePreview.points[gesture.index + (gesture.insert ? 1 : 0)]
     guides = guidesFor({ x: [moved.x], y: [moved.y] }, [resizePreview.id])
   } else if (
+    resizePreview?.type === 'callout' &&
+    gesture?.kind === 'callout' &&
+    gesture.dragged
+  ) {
+    // 끄는 점을 지나는 선만 본다. 라벨은 가운데를 본다.
+    const { part } = gesture
+    const moved =
+      part.kind === 'anchor'
+        ? resizePreview.anchor
+        : part.kind === 'bend'
+          ? bendsOf(resizePreview)[part.index]
+          : {
+              x: resizePreview.x + resizePreview.width / 2,
+              y: resizePreview.y + resizePreview.height / 2,
+            }
+    if (moved) {
+      guides = guidesFor({ x: [moved.x], y: [moved.y] }, [resizePreview.id])
+    }
+  } else if (
     resizePreview?.type === 'dimension' &&
     gesture?.kind === 'measure'
   ) {
@@ -1905,6 +2090,7 @@ export function useCanvasInteraction(
   }
   if (
     gesture?.kind === 'vertex' ||
+    gesture?.kind === 'callout' ||
     gesture?.kind === 'measure' ||
     gesture?.kind === 'offset'
   ) {

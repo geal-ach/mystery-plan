@@ -134,6 +134,8 @@ export interface SceneState {
   start?: Point
   end?: Point
   anchor?: Point
+  /** 콜아웃 꺾은선의 경유점 */
+  bends?: Point[]
   offset?: number
   doorWidth?: number
   hidden?: true
@@ -432,30 +434,54 @@ export type MarkerObject =
 export type MarkerKind = MarkerObject['kind']
 export type NumberedMarkerKind = NumberedMarkerObject['kind']
 
-/** 번호를 적은 원형 라벨과 여러 줄 글을 담은 설명 상자 */
+/** 번호를 적은 라벨과 여러 줄 글을 담은 설명 상자 */
 export type CalloutForm = 'number' | 'note'
 
+/** 연결선의 기준점 쪽 끝 모양 */
+export type CalloutEnd = 'none' | 'dot' | 'arrow'
+
 /**
- * 기준점에서 라벨까지 직선을 긋고 기준점 쪽 끝을 점으로 맺는 객체. x, y, width,
- * height는 라벨(번호형은 원을 감싼 정사각형, 설명형은 상자)의 영역이고 기준점은
- * 그 밖에 따로 둔다. 돌지 않는다.
+ * 기준점에서 라벨까지 연결선을 긋는 객체. x, y, width, height는 라벨(번호형은
+ * 라벨을 감싼 정사각형, 설명형은 상자)의 영역이고 기준점은 그 밖에 따로 둔다.
+ * 돌지 않는다. 연결선과 끝 모양의 색·두께는 strokeColor·strokeOpacity·
+ * strokeWidth가 정하고, 값이 없는 설정은 모두 기본 모양이다.
  */
 interface CalloutCommon extends BaseObject<'callout'> {
   /** 연결선이 가리키는 기준점 */
   anchor: Point
+  /** 'bent'면 경유점을 지나는 꺾은선이고, 없으면 직선이다. */
+  leader?: 'bent'
+  /** 꺾은선이 기준점에서 라벨 쪽으로 차례로 지나는 점. 직선이면 두지 않는다. */
+  bends?: Point[]
+  /** 기준점 쪽 끝 모양. 없으면 점이다. */
+  end?: Exclude<CalloutEnd, 'dot'>
+  /** 글자 색과 투명도. 없으면 도면 기본 선 색이다. */
+  color?: string
+  colorOpacity?: number
+  /** 라벨의 배경색과 투명도 0~100. 없으면 도면 배경색이고 불투명하다. */
+  background?: string
+  backgroundOpacity?: number
+  /** 라벨의 테두리. 색이 없으면 연결선의 색을, 두께가 없으면 연결선의 두께를 쓴다. */
+  borderColor?: string
+  borderOpacity?: number
+  /** 0이면 테두리를 긋지 않는다. */
+  borderWidth?: number
 }
 
 /** 번호는 시트 안에서 겹치지 않게 채우지만, 손으로 고치면 겹칠 수 있다. */
 export interface NumberCalloutObject extends CalloutCommon {
   form: 'number'
   number: number
+  /** 라벨 모양. 없으면 원형이다. */
+  shape?: 'square'
+  /** 번호의 글자 크기(도면 px). 라벨은 그에 맞춰 커진다. 없으면 자릿수에 맞춘다. */
+  fontSize?: number
 }
 
 /** 상자 크기를 바꿔도 글자 크기는 그대로이고 줄바꿈만 다시 정해진다. */
 export interface NoteCalloutObject extends CalloutCommon {
   form: 'note'
-  /** 줄바꿈은 
-이다. 비어 있을 수 있다. */
+  /** 줄바꿈은 LF(\n)이다. 비어 있을 수 있다. */
   content: string
   /** 도면 px */
   fontSize: number

@@ -22,6 +22,7 @@ export const STATE_KEYS = [
   'start',
   'end',
   'anchor',
+  'bends',
   'offset',
   'doorWidth',
 ] as const

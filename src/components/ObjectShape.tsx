@@ -1,9 +1,14 @@
 import { numberFontSize } from '../markers'
 import {
-  CALLOUT_LINE_WIDTH,
+  borderPaint,
+  borderStrokeWidth,
   calloutFont,
-  DOT_RADIUS,
-  leaderLine,
+  dotRadius,
+  endOf,
+  isRoundLabel,
+  leaderArrow,
+  leaderStroke,
+  leaderStrokeWidth,
   noteText,
 } from '../callout'
 import { conduitSides, conduitWidth } from '../conduit'
@@ -1445,8 +1450,8 @@ function DimensionShape({ dimension }: { dimension: DimensionObject }) {
 }
 
 /**
- * 콜아웃: 연결선, 기준점의 점, 라벨. 선에서 화면상 6px 안과 점, 라벨이 눌린다.
- * editing이면 입력 칸이 글을 보여 주므로 라벨의 글만 비운다.
+ * 콜아웃: 연결선, 기준점의 끝 모양, 라벨. 선에서 화면상 6px 안과 끝 모양, 라벨이
+ * 눌린다. editing이면 입력 칸이 글을 보여 주므로 라벨의 글만 비운다.
  */
 function CalloutShape({
   callout,
@@ -1456,7 +1461,9 @@ function CalloutShape({
   editing: boolean
 }) {
   const fontVersion = useFontVersion()
-  const leader = leaderLine(callout)
+  const stroke = leaderStroke(callout)
+  const arrow = leaderArrow(callout)
+  const end = endOf(callout)
   const { anchor } = callout
   const font = calloutFont(callout)
 
@@ -1464,68 +1471,92 @@ function CalloutShape({
     void loadTextFont(calloutFont(callout))
   }, [callout])
 
-  const radius = callout.width / 2
+  const line = paintColor(callout.strokeColor ?? COLORS.line, callout.strokeOpacity)
   const hit = {
     stroke: 'transparent',
     strokeWidth: 1,
     ref: screenHit(PATH_HIT_WIDTH),
   }
+  const border = borderPaint(callout)
+  const borderWidth = borderStrokeWidth(callout)
+  const label = {
+    fill: paintColor(
+      callout.background ?? COLORS.background,
+      callout.backgroundOpacity,
+    ),
+    stroke: paintColor(border.color, border.opacity),
+    strokeWidth: borderWidth,
+    strokeEnabled: borderWidth > 0,
+  }
+  const radius = callout.width / 2
 
   return (
     <>
-      {leader && (
+      {stroke && (
         <>
           <Line
             name="callout-leader"
-            points={flatten(leader)}
+            points={flatten(stroke)}
             lineCap="round"
+            lineJoin="round"
             {...hit}
           />
           <Line
-            points={flatten(leader)}
-            stroke={COLORS.line}
-            strokeWidth={CALLOUT_LINE_WIDTH}
+            points={flatten(stroke)}
+            stroke={line}
+            strokeWidth={leaderStrokeWidth(callout)}
+            lineCap="round"
+            lineJoin="round"
             listening={false}
           />
         </>
       )}
-      <Circle
-        name="callout-dot"
-        x={anchor.x}
-        y={anchor.y}
-        radius={DOT_RADIUS}
-        fill={COLORS.line}
-        {...hit}
-      />
-      {callout.form === 'number' ? (
-        <Group x={callout.x + radius} y={callout.y + radius}>
-          <Circle
-            name="callout-label"
-            radius={radius}
-            fill={COLORS.background}
-            stroke={COLORS.line}
-            strokeWidth={CALLOUT_LINE_WIDTH}
-          />
-          {/* Konva는 속성이 바뀔 때만 글자 폭을 다시 재므로 새로 만든다. */}
-          <Text
-            key={fontVersion}
-            x={-radius}
-            y={-radius}
-            width={radius * 2}
-            height={radius * 2}
-            text={font.content}
-            fontFamily={fontFamily(font.font)}
-            fontSize={font.fontSize}
-            fontStyle="bold"
-            align="center"
-            verticalAlign="middle"
-            fill={COLORS.line}
-            listening={false}
-          />
-        </Group>
-      ) : (
-        <TextShape text={noteText(callout, editing ? '' : callout.content)} />
+      {end === 'dot' && (
+        <Circle
+          name="callout-dot"
+          x={anchor.x}
+          y={anchor.y}
+          radius={dotRadius(callout)}
+          fill={line}
+          {...hit}
+        />
       )}
+      {arrow && (
+        <Line
+          name="callout-arrow"
+          points={flatten(arrow)}
+          closed
+          fill={line}
+          {...hit}
+        />
+      )}
+      <Group name="callout-label">
+        {callout.form === 'number' ? (
+          <Group x={callout.x} y={callout.y}>
+            {isRoundLabel(callout) ? (
+              <Circle x={radius} y={radius} radius={radius} {...label} />
+            ) : (
+              <Rect width={callout.width} height={callout.height} {...label} />
+            )}
+            {/* Konva는 속성이 바뀔 때만 글자 폭을 다시 재므로 새로 만든다. */}
+            <Text
+              key={fontVersion}
+              width={callout.width}
+              height={callout.height}
+              text={font.content}
+              fontFamily={fontFamily(font.font)}
+              fontSize={font.fontSize}
+              fontStyle="bold"
+              align="center"
+              verticalAlign="middle"
+              fill={paintColor(callout.color ?? COLORS.line, callout.colorOpacity)}
+              listening={false}
+            />
+          </Group>
+        ) : (
+          <TextShape text={noteText(callout, editing ? '' : callout.content)} />
+        )}
+      </Group>
     </>
   )
 }

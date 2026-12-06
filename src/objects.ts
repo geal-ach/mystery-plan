@@ -1,8 +1,14 @@
 import {
+  bendsOf,
   calloutBounds,
   calloutReach,
+  defaultNumberFontSize,
+  labelBox,
+  labelEdge,
+  MAX_BENDS,
   NOTE_FONT_SIZE,
   NOTE_SIZE,
+  numberDiameter,
   NUMBER_DIAMETER,
 } from './callout'
 import { CONDUIT_KINDS, conduitReach } from './conduit'
@@ -14,6 +20,7 @@ import {
   distance,
   canClosePolygon,
   clamp,
+  midpoint,
   MIN_SIZE,
   samePoint,
   snapStep,
@@ -67,6 +74,7 @@ import type {
   FreeTextObject,
   FurnitureObject,
   MarkerObject,
+  NoteCalloutObject,
   ObjectType,
   Placement,
   PlacementDirection,
@@ -364,6 +372,134 @@ export function createCallout(
     : { ...base, form, content: '', fontSize: NOTE_FONT_SIZE }
 }
 
+/** 기준점만 to로 옮긴다. */
+export const moveCalloutAnchor = (
+  callout: CalloutObject,
+  to: Point,
+): CalloutObject => ({ ...callout, anchor: storedPoint(to) })
+
+/**
+ * 라벨을 가운데가 center가 되게 옮긴다. 기준점과 경유점은 그대로이고, 라벨이
+ * 도면 밖으로 나가면 안으로 밀어 넣는다.
+ */
+export function moveCalloutLabel(
+  callout: CalloutObject,
+  center: Point,
+  canvas: Size,
+): CalloutObject {
+  const { width, height } = callout
+  return {
+    ...callout,
+    ...storedPoint({
+      x: clamp(center.x - width / 2, 0, Math.max(0, canvas.width - width)),
+      y: clamp(center.y - height / 2, 0, Math.max(0, canvas.height - height)),
+    }),
+  }
+}
+
+/** index번째 경유점을 to로 옮긴다. 그런 경유점이 없으면 null이다. */
+export function moveCalloutBend(
+  callout: CalloutObject,
+  index: number,
+  to: Point,
+): CalloutObject | null {
+  const bends = bendsOf(callout)
+  if (index < 0 || index >= bends.length) return null
+  return {
+    ...callout,
+    bends: bends.map((p, i) => (i === index ? storedPoint(to) : p)),
+  }
+}
+
+/**
+ * segment번째 구간(기준점에서 첫 경유점까지가 0번)에 경유점을 더한다. 직선이거나
+ * 더 둘 수 없으면 null이다.
+ */
+export function insertCalloutBend(
+  callout: CalloutObject,
+  segment: number,
+  at: Point,
+): CalloutObject | null {
+  const bends = bendsOf(callout)
+  if (callout.leader !== 'bent' || bends.length >= MAX_BENDS) return null
+  if (segment < 0 || segment > bends.length) return null
+  return { ...callout, bends: bends.toSpliced(segment, 0, storedPoint(at)) }
+}
+
+/** index번째 경유점을 뺀다. 마지막 경유점을 빼도 꺾은선으로 남는다. */
+export function removeCalloutBend(
+  callout: CalloutObject,
+  index: number,
+): CalloutObject | null {
+  const bends = bendsOf(callout)
+  if (index < 0 || index >= bends.length) return null
+  const next = bends.toSpliced(index, 1)
+  return { ...callout, bends: next.length ? next : undefined }
+}
+
+/**
+ * 글자 크기를 바꾼다. 번호형은 라벨이 그에 맞춰 가운데를 둔 채 커지거나 줄고,
+ * 도면 밖으로 나가면 안으로 밀어 넣는다. 설명형은 상자 크기와 상관없다.
+ */
+export function setCalloutFontSize(
+  callout: CalloutObject,
+  size: number,
+  canvas: Size,
+): CalloutObject {
+  const fontSize = within(Math.round(size), FONT_SIZE_RANGE)
+  if (callout.form === 'note') return { ...callout, fontSize }
+  const own = fontSize === defaultNumberFontSize(callout.number) ? undefined : fontSize
+  const diameter = numberDiameter({ fontSize: own })
+  return moveCalloutLabel(
+    { ...callout, fontSize: own, width: diameter, height: diameter },
+    {
+      x: callout.x + callout.width / 2,
+      y: callout.y + callout.height / 2,
+    },
+    canvas,
+  )
+}
+
+/** 처음 꺾을 때 두는 경유점 간격이 이보다 가까우면 직각 대신 비켜 간다. */
+const BEND_MIN_GAP = 8
+const BEND_DETOUR = 24
+
+/**
+ * 직선을 꺾은선으로 바꿀 때의 첫 경유점. 라벨에 닿는 변 쪽으로 직각을 만들고,
+ * 기준점과 라벨이 한 줄에 있어 직각이 되지 않으면 선 옆으로 비켜 둔다.
+ */
+function firstBend(callout: CalloutObject): Point {
+  const { anchor } = callout
+  const label = labelBox(callout)
+  const center = { x: label.x + label.width / 2, y: label.y + label.height / 2 }
+  const sideways = Math.abs(center.x - anchor.x) >= Math.abs(center.y - anchor.y)
+  const corner = sideways
+    ? { x: anchor.x, y: center.y }
+    : { x: center.x, y: anchor.y }
+  const usable =
+    Math.hypot(corner.x - anchor.x, corner.y - anchor.y) >= BEND_MIN_GAP &&
+    labelEdge(callout, corner) !== null
+  if (usable) return storedPoint(corner)
+  const mid = midpoint(anchor, center)
+  return storedPoint(
+    sideways
+      ? { x: mid.x, y: Math.max(0, mid.y - BEND_DETOUR) }
+      : { x: Math.max(0, mid.x - BEND_DETOUR), y: mid.y },
+  )
+}
+
+/** 연결선 종류를 바꾼다. 꺾은선으로 바꾸면 경유점 하나로 시작한다. */
+export function setCalloutLeader(
+  callout: CalloutObject,
+  leader: 'straight' | 'bent',
+): CalloutObject {
+  if (leader === 'straight') {
+    return { ...callout, leader: undefined, bends: undefined }
+  }
+  if (callout.leader === 'bent') return callout
+  return { ...callout, leader: 'bent', bends: [firstBend(callout)] }
+}
+
 export function createWall(
   start: Point,
   end: Point,
@@ -466,10 +602,12 @@ export const isResizable = (
 ): object is
   | FurnitureObject
   | TextBoxObject
+  | NoteCalloutObject
   | MarkerObject
   | WalkwayObject
   | WindowObject
   | DoorObject =>
+  (object.type === 'callout' && object.form === 'note') ||
   object.type === 'furniture' ||
   object.type === 'door' ||
   object.type === 'window' ||
@@ -880,7 +1018,12 @@ export function translateObject(object: PlanObject, delta: Point): PlanObject {
   }
   // 콜아웃은 라벨과 기준점이 함께 움직인다.
   if (object.type === 'callout') {
-    return { ...object, ...move(object), anchor: move(object.anchor) }
+    return {
+      ...object,
+      ...move(object),
+      anchor: move(object.anchor),
+      ...(object.bends && { bends: object.bends.map(move) }),
+    }
   }
   return { ...object, ...move(object) }
 }
@@ -1241,8 +1384,7 @@ export const hasLineWidth = (object: PlanObject) =>
   object.type !== 'marker' &&
   object.type !== 'footpath' &&
   object.type !== 'sight' &&
-  object.type !== 'dimension' &&
-  object.type !== 'callout'
+  object.type !== 'dimension'
 
 export function setLineWidth(
   object: PlanObject,

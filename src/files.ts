@@ -1,10 +1,13 @@
 import { readHiddenIn } from './versions'
 import {
+  CALLOUT_BORDER_RANGE,
   CALLOUT_NUMBER_RANGE,
+  defaultNumberFontSize,
+  MAX_BENDS,
   NOTE_FONT_SIZE,
   NOTE_MIN,
   nextCalloutNumber,
-  NUMBER_DIAMETER,
+  numberDiameter,
 } from './callout'
 import { CONDUIT_KINDS } from './conduit'
 import { CELL_CM_RANGE } from './units'
@@ -211,7 +214,9 @@ const EXTRA: Record<
   dimension: (o) => isPoints([o.start, o.end], 2, 2),
   // 번호와 글은 readCallout이 기본값으로 채운다.
   callout: (o) =>
-    isOneOf(o.form, ['number', 'note']) && isPoints([o.anchor], 1, 1),
+    isOneOf(o.form, ['number', 'note']) &&
+    isPoints([o.anchor], 1, 1) &&
+    (o.bends === undefined || isPoints(o.bends, 0, MAX_BENDS)),
   // 마커의 나머지 값은 readMarker가 기본값으로 채운다.
   marker: (o) =>
     o.kind === undefined || isOneOf(o.kind, Object.keys(MARKER_KINDS)),
@@ -503,18 +508,37 @@ function readDimension(dimension: DimensionObject): DimensionObject {
 }
 
 /**
- * 파일의 콜아웃. 번호형 라벨은 늘 정해진 지름이라 가운데를 두고 맞추고, 번호가
- * 없거나 범위 밖이면 others의 번호형이 쓰지 않는 가장 작은 번호를 준다.
+ * 파일의 콜아웃. 번호형 라벨은 늘 정해진 크기라 가운데를 두고 맞추고, 번호가
+ * 없거나 범위 밖이면 others의 번호형이 쓰지 않는 가장 작은 번호를 준다. 모양과
+ * 색 설정은 모르는 값이면 기본으로 둔다.
  */
 function readCallout(
   callout: CalloutObject,
   others: PlanObject[],
 ): CalloutObject {
+  const point = ({ x, y }: Point) => ({ x, y })
+  const bent = callout.leader === 'bent'
+  const bends = bent && Array.isArray(callout.bends) ? callout.bends.map(point) : []
+  const color = (value: unknown) =>
+    typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined
+  const between = (value: unknown, { min, max }: { min: number; max: number }) =>
+    isNumber(value) ? Math.min(max, Math.max(min, value)) : undefined
   const common = {
     ...callout,
     name: callout.name?.trim() || undefined,
     rotation: 0,
-    anchor: { x: callout.anchor.x, y: callout.anchor.y },
+    anchor: point(callout.anchor),
+    leader: bent ? ('bent' as const) : undefined,
+    bends: bends.length ? bends : undefined,
+    end:
+      callout.end === 'none' || callout.end === 'arrow' ? callout.end : undefined,
+    color: color(callout.color),
+    colorOpacity: readOpacity(callout.colorOpacity),
+    background: color(callout.background),
+    backgroundOpacity: between(callout.backgroundOpacity, OPACITY_RANGE),
+    borderColor: color(callout.borderColor),
+    borderOpacity: readOpacity(callout.borderOpacity),
+    borderWidth: between(callout.borderWidth, CALLOUT_BORDER_RANGE),
   }
   if (callout.form === 'number') {
     const { min, max } = CALLOUT_NUMBER_RANGE
@@ -522,14 +546,25 @@ function readCallout(
       Number.isInteger(callout.number) &&
       callout.number >= min &&
       callout.number <= max
+    const number = numbered ? callout.number : nextCalloutNumber(others)
+    // 자릿수에 맞춘 기본 크기와 같은 값은 두지 않는다.
+    const size = between(callout.fontSize, FONT_SIZE_RANGE)
+    const fontSize =
+      size === undefined || Math.round(size) === defaultNumberFontSize(number)
+        ? undefined
+        : Math.round(size)
+    // 라벨은 글자 크기가 정한 크기라 가운데를 두고 맞춘다.
+    const diameter = numberDiameter({ fontSize })
     return {
       ...common,
       form: 'number',
-      x: callout.x + (callout.width - NUMBER_DIAMETER) / 2,
-      y: callout.y + (callout.height - NUMBER_DIAMETER) / 2,
-      width: NUMBER_DIAMETER,
-      height: NUMBER_DIAMETER,
-      number: numbered ? callout.number : nextCalloutNumber(others),
+      x: callout.x + (callout.width - diameter) / 2,
+      y: callout.y + (callout.height - diameter) / 2,
+      width: diameter,
+      height: diameter,
+      number,
+      shape: callout.shape === 'square' ? ('square' as const) : undefined,
+      fontSize,
     }
   }
   const { min, max } = FONT_SIZE_RANGE
@@ -739,12 +774,12 @@ const isStateValue = (key: (typeof STATE_KEYS)[number], value: unknown) =>
 
 /**
  * 한 시간대의 상태가 온전한지. 객체에 있는 위치·크기·모양은 상태에도 모두
- * 있어야 한다. 치수선의 간격(offset)만은 기본값이면 두지 않는다.
+ * 있어야 한다. 치수선의 간격(offset)과 콜아웃의 경유점(bends)만은 없을 수 있다.
  */
 const isWholeState = (raw: Data, state: Data) =>
   STATE_KEYS.every((key) =>
     state[key] === undefined
-      ? key === 'offset' || raw[key] === undefined
+      ? key === 'offset' || key === 'bends' || raw[key] === undefined
       : isStateValue(key, state[key]),
   )
 

@@ -4,6 +4,7 @@ import { memo, useLayoutEffect, useRef, type ComponentProps } from 'react'
 import { Circle, Group, Layer, Line, Rect } from 'react-konva'
 import { withPaint } from '../colors'
 import type { MovePreview } from '../hooks/useCanvasInteraction'
+import { bendsOf, leaderPoints, MAX_BENDS } from '../callout'
 import { midpoint, type ResizeHandle } from '../geometry'
 import {
   drawOrder,
@@ -22,11 +23,13 @@ import { sightDistance } from '../sight'
 import { useFontVersion } from '../text'
 import { COLORS } from '../theme'
 import type {
+  CalloutObject,
   DimensionObject,
   DoorObject,
   WindowObject,
   FurnitureObject,
   MarkerObject,
+  NoteCalloutObject,
   PlanObject,
   Point,
   TextBoxObject,
@@ -122,7 +125,13 @@ function ResizeHandles({
   offset,
   scale,
 }: Omit<SelectionBoxProps, 'object'> & {
-  object: FurnitureObject | TextBoxObject | WalkwayObject | WindowObject | DoorObject
+  object:
+    | FurnitureObject
+    | TextBoxObject
+    | NoteCalloutObject
+    | WalkwayObject
+    | WindowObject
+    | DoorObject
 }) {
   const gap = SELECTION_GAP / scale
   const size = HANDLE_SIZE / scale
@@ -264,6 +273,76 @@ function MeasureHandles({
           hitStrokeWidth={6 / scale}
         />
       ))}
+    </Group>
+  )
+}
+
+/**
+ * 콜아웃의 기준점과 경유점 손잡이. 꺾은선이면 middleEdge번째 구간의 가운데에
+ * 누르면 경유점이 되는 작은 예비 점을 둔다. 라벨은 손잡이 없이 누른다.
+ */
+function CalloutHandles({
+  callout,
+  offset,
+  scale,
+  middleEdge,
+}: Omit<SelectionBoxProps, 'object'> & {
+  callout: CalloutObject
+  middleEdge: number | null
+}) {
+  const size = HANDLE_SIZE / scale
+  const bends = bendsOf(callout)
+  const path = leaderPoints(callout)
+  // 구간 번호는 마우스가 움직일 때 잰 값이라, 점이 줄었으면 버린다.
+  const edge =
+    callout.leader === 'bent' &&
+    path &&
+    middleEdge !== null &&
+    middleEdge < path.length - 1 &&
+    bends.length < MAX_BENDS
+      ? middleEdge
+      : null
+  const middle =
+    edge === null || !path ? null : midpoint(path[edge], path[edge + 1])
+  const square = (point: { x: number; y: number }) => ({
+    x: point.x - size / 2,
+    y: point.y - size / 2,
+    width: size,
+    height: size,
+    fill: COLORS.selection,
+    stroke: COLORS.background,
+    strokeWidth: 1 / scale,
+    hitStrokeWidth: 6 / scale,
+  })
+
+  return (
+    <Group x={offset.x} y={offset.y}>
+      {middle && (
+        <Circle
+          name="middle-handle"
+          calloutMiddle={edge}
+          x={middle.x}
+          y={middle.y}
+          radius={size / 2 - 0.5 / scale}
+          fill={COLORS.background}
+          stroke={COLORS.selection}
+          strokeWidth={1.5 / scale}
+          hitStrokeWidth={6 / scale}
+        />
+      )}
+      {bends.map((point, index) => (
+        <Rect
+          key={index}
+          name="vertex-handle"
+          calloutHandle={index}
+          {...square(point)}
+        />
+      ))}
+      <Rect
+        name="vertex-handle"
+        calloutHandle="anchor"
+        {...square(callout.anchor)}
+      />
     </Group>
   )
 }
@@ -584,6 +663,14 @@ export function ObjectsLayer({
           dimension={only}
           offset={offsetOf(only.id)}
           scale={scale}
+        />
+      )}
+      {tool === 'select' && only?.type === 'callout' && (
+        <CalloutHandles
+          callout={only}
+          offset={offsetOf(only.id)}
+          scale={scale}
+          middleEdge={middleEdge}
         />
       )}
       {tool === 'select' && only && hasVertices(only) && (

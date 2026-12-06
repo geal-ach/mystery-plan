@@ -36,7 +36,15 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CALLOUT_NUMBER_RANGE } from '../callout'
+import {
+  borderPaint,
+  borderWidthOf,
+  CALLOUT_BORDER_RANGE,
+  CALLOUT_NUMBER_RANGE,
+  defaultNumberFontSize,
+  endOf,
+  leaderWidthOf,
+} from '../callout'
 import { BODY_POSES } from '../markerShapes'
 import {
   ARROW_LENGTH_RANGE,
@@ -90,6 +98,8 @@ import {
   setDoorWidth,
   setWindowWidth,
   windowLength,
+  setCalloutFontSize,
+  setCalloutLeader,
   setDimensionMode,
   setLineWidth,
   setText,
@@ -115,6 +125,7 @@ import { COLORS, EVIDENCE_COLOR, OUTLINE_WIDTH } from '../theme'
 import type {
   BloodMarkerObject,
   BodyMarkerObject,
+  CalloutEnd,
   CalloutObject,
   FootpathObject,
   RouteObject,
@@ -1386,11 +1397,70 @@ function DimensionFields({ dimension }: { dimension: DimensionObject }) {
   )
 }
 
-/** 콜아웃의 속성. 번호형은 번호, 설명형은 내용만 고친다. */
+const CALLOUT_LEADERS: { value: 'straight' | 'bent'; name: string }[] = [
+  { value: 'straight', name: '직선' },
+  { value: 'bent', name: '꺾은선' },
+]
+
+const CALLOUT_ENDS: { value: CalloutEnd; name: string }[] = [
+  { value: 'none', name: '없음' },
+  { value: 'dot', name: '점' },
+  { value: 'arrow', name: '화살표' },
+]
+
+const LABEL_SHAPES: { value: 'circle' | 'square'; name: string }[] = [
+  { value: 'circle', name: '원형' },
+  { value: 'square', name: '사각형' },
+]
+
+/** 값 하나를 단추로 고르는 줄. 고른 단추가 눌려 있다. */
+function ChoiceField<T extends string>({
+  label,
+  value,
+  options,
+  onPick,
+}: {
+  label: string
+  value: T
+  options: { value: T; name: string }[]
+  onPick: (value: T) => void
+}) {
+  return (
+    <div className="flex flex-col gap-1" role="group" aria-label={label}>
+      <span className="text-secondary">{label}</span>
+      <div
+        className={`grid gap-1 ${options.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}
+      >
+        {options.map((option) => (
+          <Button
+            key={option.value}
+            className="px-0! text-title"
+            aria-pressed={value === option.value}
+            onClick={() => onPick(option.value)}
+          >
+            {option.name}
+          </Button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 콜아웃의 속성: 번호나 내용, 연결선(종류·끝 모양·색·두께), 라벨(모양·배경·
+ * 테두리), 글자(크기·색).
+ */
 function CalloutFields({ callout }: { callout: CalloutObject }) {
   const editObject = useEditorStore((s) => s.editObject)
-  const edit = (change: (target: CalloutObject) => CalloutObject) =>
-    editObject(callout.id, (o) => (o.type === 'callout' ? change(o) : null))
+  const edit = (
+    change: (target: CalloutObject, canvas: Size) => CalloutObject | null,
+  ) =>
+    editObject(callout.id, (o, canvas) =>
+      o.type === 'callout' ? change(o, canvas) : null,
+    )
+  const change = (patch: Partial<CalloutObject>) =>
+    edit((o) => ({ ...o, ...patch }) as CalloutObject)
+  const border = borderPaint(callout)
 
   return (
     <>
@@ -1413,6 +1483,96 @@ function CalloutFields({ callout }: { callout: CalloutObject }) {
             }
           />
         )}
+      </Section>
+
+      <Section>
+        <ChoiceField
+          label="연결선"
+          value={callout.leader === 'bent' ? 'bent' : 'straight'}
+          options={CALLOUT_LEADERS}
+          onPick={(leader) => edit((o) => setCalloutLeader(o, leader))}
+        />
+        <ChoiceField
+          label="끝 모양"
+          value={endOf(callout)}
+          options={CALLOUT_ENDS}
+          onPick={(end) => change({ end: end === 'dot' ? undefined : end })}
+        />
+        <NumberField
+          label="선 두께"
+          longLabel
+          value={leaderWidthOf(callout)}
+          onCommit={(v) =>
+            edit((o) => setLineWidth(o, v) as CalloutObject | null)
+          }
+        />
+        <ColorPicker
+          label="선 색"
+          object={callout}
+          slot="stroke"
+          onPick={(strokeColor) => change({ strokeColor })}
+        />
+      </Section>
+
+      <Section>
+        {callout.form === 'number' && (
+          <ChoiceField
+            label="라벨 모양"
+            value={callout.shape === 'square' ? 'square' : 'circle'}
+            options={LABEL_SHAPES}
+            onPick={(shape) =>
+              edit((o) =>
+                o.form === 'number'
+                  ? { ...o, shape: shape === 'square' ? 'square' : undefined }
+                  : o,
+              )
+            }
+          />
+        )}
+        <ColorPicker
+          label="배경색"
+          object={callout}
+          slot="background"
+          base={COLORS.background}
+          onPick={(background) => change({ background })}
+        />
+        <ColorPicker
+          label="테두리"
+          object={callout}
+          slot="border"
+          base={border.color}
+          onPick={(borderColor) => change({ borderColor })}
+        />
+        <NumberField
+          label="두께"
+          longLabel
+          value={borderWidthOf(callout)}
+          onCommit={(v) => {
+            const { min, max } = CALLOUT_BORDER_RANGE
+            change({ borderWidth: clamp(Math.round(v * 10) / 10, min, max) })
+          }}
+        />
+      </Section>
+
+      <Section>
+        <NumberField
+          label="글자 크기"
+          longLabel
+          value={
+            callout.form === 'note'
+              ? callout.fontSize
+              : (callout.fontSize ?? defaultNumberFontSize(callout.number))
+          }
+          onCommit={(v) =>
+            edit((o, canvas) => setCalloutFontSize(o, v, canvas))
+          }
+        />
+        <ColorPicker
+          label="글자 색"
+          object={callout}
+          slot="text"
+          onPick={(color) => change({ color })}
+        />
       </Section>
       <ObjectActions id={callout.id} />
     </>
