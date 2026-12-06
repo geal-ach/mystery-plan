@@ -1958,7 +1958,7 @@ const DISTRIBUTE_BUTTONS: {
   { axis: 'y', name: '세로 간격 같게', icon: AlignVerticalSpaceBetween },
 ]
 
-/** 여러 객체의 정렬과 분배. 분배는 셋 이상일 때 켜진다. */
+/** 정렬과 분배. 하나만 골랐으면 도면 기준 정렬이고, 분배는 셋 이상일 때 켜진다. */
 function AlignFields({ count }: { count: number }) {
   const alignSelected = useEditorStore((s) => s.alignSelected)
   const distributeSelected = useEditorStore((s) => s.distributeSelected)
@@ -1979,19 +1979,21 @@ function AlignFields({ count }: { count: number }) {
           ))}
         </div>
       ))}
-      <div className="grid grid-cols-2 gap-1">
-        {DISTRIBUTE_BUTTONS.map(({ axis, name, icon: Icon }) => (
-          <Button
-            key={axis}
-            title={name}
-            aria-label={name}
-            disabled={count < 3}
-            onClick={() => distributeSelected(axis)}
-          >
-            <Icon aria-hidden="true" />
-          </Button>
-        ))}
-      </div>
+      {count > 1 && (
+        <div className="grid grid-cols-2 gap-1">
+          {DISTRIBUTE_BUTTONS.map(({ axis, name, icon: Icon }) => (
+            <Button
+              key={axis}
+              title={name}
+              aria-label={name}
+              disabled={count < 3}
+              onClick={() => distributeSelected(axis)}
+            >
+              <Icon aria-hidden="true" />
+            </Button>
+          ))}
+        </div>
+      )}
     </Section>
   )
 }
@@ -2206,6 +2208,7 @@ export function PropertiesPanel() {
           {selected && <ObjectFields key={selected.id} object={selected} />}
           {selected && <LinkFields key={`link-${selected.id}`} id={selected.id} />}
           {count === 1 && <VersionFields />}
+          {count === 1 && <AlignFields count={count} />}
           {count > 1 && (
             <>
               <span>{count}개 선택</span>

@@ -1743,7 +1743,10 @@ function shiftAlong(
   return moved ? next : null
 }
 
-/** 고른 객체들을 감싸는 영역의 변이나 가운데에 맞춘다. 둘 이상일 때만이다. */
+/**
+ * 고른 객체들을 감싸는 영역의 변이나 가운데에 맞춘다. 하나만 골랐으면 도면
+ * 전체의 변이나 가운데에 맞춘다.
+ */
 export function alignObjects(
   objects: PlanObject[],
   ids: string[],
@@ -1751,12 +1754,15 @@ export function alignObjects(
   canvas: Size,
 ): PlanObject[] | null {
   const targets = objects.filter((o) => ids.includes(o.id))
-  if (targets.length < 2) return null
+  if (targets.length < 1) return null
   const { axis, at } = ALIGNMENTS[kind]
   const side = SIDE[axis]
   const boxes = targets.map(reach)
-  const start = Math.min(...boxes.map((box) => box[axis]))
-  const end = Math.max(...boxes.map((box) => box[axis] + box[side]))
+  const alone = targets.length === 1
+  const start = alone ? 0 : Math.min(...boxes.map((box) => box[axis]))
+  const end = alone
+    ? canvas[side]
+    : Math.max(...boxes.map((box) => box[axis] + box[side]))
   const line = start + (end - start) * at
   return shiftAlong(
     objects,
