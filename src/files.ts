@@ -39,6 +39,7 @@ import {
   MAX_SCENES,
   sceneName,
   STATE_KEYS,
+  stateKeysOf,
   stateOf,
 } from './scenes'
 import { canHaveRoof, ROOF_SHAPES } from './roof'
@@ -777,7 +778,7 @@ const isStateValue = (key: (typeof STATE_KEYS)[number], value: unknown) =>
  * 있어야 한다. 치수선의 간격(offset)과 콜아웃의 경유점(bends)만은 없을 수 있다.
  */
 const isWholeState = (raw: Data, state: Data) =>
-  STATE_KEYS.every((key) =>
+  stateKeysOf(raw.type).every((key) =>
     state[key] === undefined
       ? key === 'offset' || key === 'bends' || raw[key] === undefined
       : isStateValue(key, state[key]),
@@ -809,7 +810,7 @@ function readStates(
     const state = given[id]
     if (!isData(state) || !isWholeState(raw, state)) return broken
     const variant: Data = commonOf(raw)
-    for (const key of STATE_KEYS) {
+    for (const key of stateKeysOf(raw.type)) {
       if (state[key] !== undefined) variant[key] = state[key]
     }
     if (!isValid(variant)) return broken
@@ -859,6 +860,19 @@ function sheetsData(data: Data): SheetData[] | null {
 }
 
 /**
+ * 끝 모양을 시간대마다 두던 때 저장한 콜아웃은 공통 값이 비어 있을 수 있다.
+ * 그럼 상태에 적힌 끝 모양 가운데 첫 번째를 공통 값으로 옮겨 잃지 않게 한다.
+ */
+function withSharedEnd(object: unknown): unknown {
+  if (!isData(object) || object.type !== 'callout') return object
+  if (object.end !== undefined || !isData(object.states)) return object
+  const found = Object.values(object.states).find(
+    (state) => isData(state) && state.end !== undefined,
+  )
+  return isData(found) ? { ...object, end: found.end } : object
+}
+
+/**
  * 객체 검사를 마친 시트 하나를 읽는다. 형식에 맞지 않으면 null이고, 시간대
  * 상태가 손상되었으면 이유를 돌려준다.
  */
@@ -867,7 +881,7 @@ function readSheet(
   index: number,
   used: Set<unknown>,
 ): Sheet | string | null {
-  const { objects } = data
+  const objects = data.objects.map(withSharedEnd)
   const scenes = readScenes(data.scenes)
   if (!scenes) return null
   const name =

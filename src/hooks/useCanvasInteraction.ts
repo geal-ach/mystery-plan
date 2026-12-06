@@ -247,7 +247,7 @@ const isCalloutTool = (tool: Tool) => tool === 'callout' || tool === 'calloutNot
 /** 기준점 anchor에 연결해 라벨을 at에 놓은 콜아웃. 번호는 시트의 빈 번호다. */
 function calloutAt(anchor: Point, at: Point, id?: string): CalloutObject {
   const state = useEditorStore.getState()
-  return createCallout(
+  const callout = createCallout(
     state.tool === 'calloutNote' ? 'note' : 'number',
     anchor,
     at,
@@ -255,6 +255,8 @@ function calloutAt(anchor: Point, at: Point, id?: string): CalloutObject {
     state.project.canvas,
     id,
   )
+  // 도구를 든 채 미리 정한 속성을 입힌다.
+  return withPreset(callout, state, state.project.canvas)
 }
 
 /** 점을 찍어 그리는 도구 */

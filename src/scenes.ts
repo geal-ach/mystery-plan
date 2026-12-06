@@ -27,6 +27,13 @@ export const STATE_KEYS = [
   'doorWidth',
 ] as const
 
+/**
+ * 종류가 type인 객체에서 시간대마다 두는 값의 이름. 콜아웃의 end는 연결선의
+ * 끝 모양이라 모든 시간대가 공유한다.
+ */
+export const stateKeysOf = (type: unknown) =>
+  type === 'callout' ? STATE_KEYS.filter((key) => key !== 'end') : STATE_KEYS
+
 /** 시간대 안에서의 표시 상태. absent는 그 시간대에 없는 것이다. */
 export type SceneStatus = 'shown' | 'hidden' | 'absent'
 
@@ -48,7 +55,7 @@ type Data = Record<string, unknown>
 export function stateOf(object: PlanObject): SceneState {
   const data = object as unknown as Data
   const state: Data = {}
-  for (const key of STATE_KEYS) {
+  for (const key of stateKeysOf(object.type)) {
     if (data[key] !== undefined) state[key] = data[key]
   }
   if (object.hidden) state.hidden = true
@@ -58,7 +65,7 @@ export function stateOf(object: PlanObject): SceneState {
 /** 위치·회전·크기·표시와 states를 뺀, 전 시간대 공통인 값 */
 export function commonOf(object: object): Data {
   const data: Data = { ...(object as Data) }
-  for (const key of STATE_KEYS) delete data[key]
+  for (const key of stateKeysOf(data.type)) delete data[key]
   delete data.hidden
   delete data.states
   return data
@@ -140,7 +147,7 @@ function writeBack(
   }
   const base = stored as unknown as Data
   const kept: Data = {}
-  for (const key of [...STATE_KEYS, 'hidden']) {
+  for (const key of [...stateKeysOf(stored.type), 'hidden']) {
     if (base[key] !== undefined) kept[key] = base[key]
   }
   return { ...common, ...kept, states } as unknown as PlanObject

@@ -1461,11 +1461,13 @@ function CalloutFields({ callout }: { callout: CalloutObject }) {
   const change = (patch: Partial<CalloutObject>) =>
     edit((o) => ({ ...o, ...patch }) as CalloutObject)
   const border = borderPaint(callout)
+  // 놓기 전의 견본에는 번호와 내용이 없다.
+  const placed = callout.id !== PRESET_ID
 
   return (
     <>
       <Section>
-        {callout.form === 'number' ? (
+        {placed && callout.form === 'number' && (
           <NumberField
             label="번호"
             value={callout.number}
@@ -1475,7 +1477,8 @@ function CalloutFields({ callout }: { callout: CalloutObject }) {
               edit((o) => (o.form === 'number' ? { ...o, number } : o))
             }}
           />
-        ) : (
+        )}
+        {placed && callout.form === 'note' && (
           <ContentField
             value={callout.content}
             onCommit={(content) =>

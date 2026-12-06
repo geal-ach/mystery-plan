@@ -7,6 +7,7 @@ import { restyleBlood, restyleFootprint } from './markers'
 import type { BloodPattern, FootprintStyle } from './traceShapes'
 import {
   createBlood,
+  createCallout,
   createDimension,
   createDoor,
   createEvidence,
@@ -25,12 +26,15 @@ import {
   createWall,
   createWindow,
   DOOR_KINDS,
+  setCalloutFontSize,
+  setCalloutLeader,
   setDoorWidth,
   setWindowWidth,
   WINDOW_KINDS,
   windowLength,
 } from './objects'
 import type {
+  CalloutObject,
   Placement,
   PlanObject,
   Size,
@@ -90,6 +94,12 @@ const KEYS = [
   'arrowLength',
 ] as const
 
+/**
+ * 콜아웃에서만 남기는 값. end는 치수선에서 잰 끝 점이라, 콜아웃이 아닌 객체의
+ * 견본에 섞이면 새 객체의 끝 점을 덮는다.
+ */
+const CALLOUT_KEYS = ['leader', 'end', 'shape'] as const
+
 export type Preset = Record<string, unknown>
 export type Presets = Record<string, Preset>
 
@@ -103,6 +113,8 @@ interface Choice {
 const ORIGIN = { x: 0, y: 0 }
 const RIGHT = { x: 100, y: 0 }
 const CORNER = { x: 200, y: 100 }
+/** 견본 콜아웃의 라벨 자리. 기준점에서 비껴 있어 연결선이 보인다. */
+const LABEL = { x: 120, y: 60 }
 
 /** 놓는 방향 0, 첫 번호의 견본 배치 */
 const placement = (canvas: Size, kind = 0): Placement => ({
@@ -138,6 +150,10 @@ const TOOL_DRAFTS: Partial<
   route: () => createRoute([ORIGIN, RIGHT], PRESET_ID),
   sight: (p) => createSight(ORIGIN, p, PRESET_ID),
   dimension: () => createDimension(ORIGIN, RIGHT, 0, PRESET_ID),
+  callout: (p) =>
+    createCallout('number', ORIGIN, LABEL, 1, p.canvas, PRESET_ID),
+  calloutNote: (p) =>
+    createCallout('note', ORIGIN, LABEL, 1, p.canvas, PRESET_ID),
   text: () => createText(ORIGIN, PRESET_ID),
 }
 
@@ -159,7 +175,7 @@ export function withPreset<T extends PlanObject>(
   const key = presetKey(state)
   const preset = key ? state.presets[key] : undefined
   if (!preset) return object
-  const { doorWidth, windowWidth, ...values } = preset
+  const { doorWidth, windowWidth, leader, fontSize, ...values } = preset
   let next: PlanObject = object
   if (next.type === 'door' && typeof doorWidth === 'number') {
     next = setDoorWidth(next, doorWidth, canvas) ?? next
@@ -173,7 +189,16 @@ export function withPreset<T extends PlanObject>(
   if (next.type === 'marker' && next.kind === 'footprint' && values.style) {
     next = restyleFootprint(next, values.style as FootprintStyle)
   }
-  return { ...next, ...values } as T
+  // 번호형 라벨은 글자 크기에 맞춰 커지고, 꺾은선은 경유점이 있어야 꺾인다.
+  if (next.type === 'callout') {
+    next = { ...next, ...values } as PlanObject
+    if (typeof fontSize === 'number') {
+      next = setCalloutFontSize(next as CalloutObject, fontSize, canvas)
+    }
+    if (leader === 'bent') next = setCalloutLeader(next as CalloutObject, 'bent')
+    return next as T
+  }
+  return { ...next, ...(fontSize !== undefined && { fontSize }), ...values } as T
 }
 
 /** 속성 단에 보여 줄 견본 객체 */
@@ -198,8 +223,9 @@ export function presetDraft(
 /** 객체에서 남길 속성만 고른다. */
 export function pickPreset(object: PlanObject): Preset {
   const values = object as unknown as Preset
+  const keys = object.type === 'callout' ? [...KEYS, ...CALLOUT_KEYS] : KEYS
   const preset = Object.fromEntries(
-    KEYS.filter((key) => values[key] !== undefined).map((key) => [
+    keys.filter((key) => values[key] !== undefined).map((key) => [
       key,
       values[key],
     ]),
