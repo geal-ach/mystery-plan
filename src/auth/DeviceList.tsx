@@ -12,9 +12,12 @@ import {
 export function DeviceList({
   devices,
   onChange,
+  withLogout = true,
 }: {
   devices: Device[]
   onChange: () => void
+  /** 목록 아래에 로그아웃 버튼을 둔다. */
+  withLogout?: boolean
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -71,12 +74,14 @@ export function DeviceList({
           {error}
         </p>
       )}
-      <Button
-        disabled={busy}
-        onClick={() => void run(logout, '로그아웃하지 못했습니다.')}
-      >
-        로그아웃
-      </Button>
+      {withLogout && (
+        <Button
+          disabled={busy}
+          onClick={() => void run(logout, '로그아웃하지 못했습니다.')}
+        >
+          로그아웃
+        </Button>
+      )}
     </div>
   )
 }

@@ -1,27 +1,37 @@
 import { CircleUser } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/Button'
-import { type Device, errorText, fetchSession, pb } from './client'
-import { DeviceList } from './DeviceList'
+import { errorText, logout, pb } from './client'
+import { SettingsDialog } from './SettingsDialog'
 
 export function AccountButton() {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<'account' | 'settings' | null>(null)
   return (
     <>
-      <Button variant="ghost" title="계정" onClick={() => setOpen(true)}>
+      <Button variant="ghost" title="계정" onClick={() => setOpen('account')}>
         <CircleUser aria-hidden="true" />
         <span className="max-[85rem]:sr-only">계정</span>
       </Button>
-      {open && <AccountDialog onClose={() => setOpen(false)} />}
+      {open === 'account' && (
+        <AccountDialog
+          onSettings={() => setOpen('settings')}
+          onClose={() => setOpen((now) => (now === 'account' ? null : now))}
+        />
+      )}
+      {open === 'settings' && <SettingsDialog onClose={() => setOpen(null)} />}
     </>
   )
 }
 
-function AccountDialog({ onClose }: { onClose: () => void }) {
+function AccountDialog({
+  onSettings,
+  onClose,
+}: {
+  onSettings: () => void
+  onClose: () => void
+}) {
   const ref = useRef<HTMLDialogElement>(null)
-  const [devices, setDevices] = useState<Device[]>([])
   const [error, setError] = useState('')
-  const [version, setVersion] = useState(0)
 
   useEffect(() => {
     const dialog = ref.current
@@ -30,13 +40,6 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
     // 처음 포커스가 로그아웃에 가면 Enter로 바로 로그아웃되므로 닫기에 둔다.
     dialog.querySelector<HTMLButtonElement>('[data-close]')?.focus()
   }, [])
-
-  useEffect(() => {
-    fetchSession().then(
-      (session) => setDevices(session.devices),
-      (cause) => setError(errorText(cause, '기기 목록을 가져오지 못했습니다.')),
-    )
-  }, [version])
 
   return (
     <dialog
@@ -54,10 +57,16 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
             {error}
           </p>
         )}
-        <DeviceList
-          devices={devices}
-          onChange={() => setVersion((v) => v + 1)}
-        />
+        <Button onClick={onSettings}>설정</Button>
+        <Button
+          onClick={() =>
+            void logout().catch((cause) =>
+              setError(errorText(cause, '로그아웃하지 못했습니다.')),
+            )
+          }
+        >
+          로그아웃
+        </Button>
         <Button data-close onClick={() => ref.current?.close()}>
           닫기
         </Button>

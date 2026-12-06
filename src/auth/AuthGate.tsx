@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { DeviceList } from './DeviceList'
 import { LoginScreen } from './LoginScreen'
 import { OfflineScreen } from './OfflineScreen'
+import { ResetPasswordScreen } from './ResetPasswordScreen'
+import { clearResetToken, resetTokenOf } from './resetToken'
 import { useSession } from './session'
 import { Workspace } from './Workspace'
 
@@ -9,6 +11,29 @@ import { Workspace } from './Workspace'
 export function AuthGate({ children }: { children: ReactNode }) {
   const { state, online, check } = useSession()
   const offline = !online && <OfflineScreen onRetry={() => void check()} />
+  // 메일의 링크(#/reset-password/토큰)로 들어오면 로그인 상태와 상관없이 먼저 보인다.
+  const [resetToken, setResetToken] = useState(() => resetTokenOf(location.hash))
+  useEffect(() => {
+    const onHash = () => setResetToken(resetTokenOf(location.hash))
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  if (resetToken) {
+    return (
+      <>
+        <ResetPasswordScreen
+          token={resetToken}
+          onDone={() => {
+            clearResetToken()
+            setResetToken(null)
+            void check()
+          }}
+        />
+        {offline}
+      </>
+    )
+  }
 
   // 편집 중에 끊기면 화면 상태를 잃지 않게 편집 화면 위를 덮는다.
   if (state.status === 'ready') {

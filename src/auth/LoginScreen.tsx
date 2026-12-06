@@ -20,6 +20,7 @@ const requestMail = (email: string) =>
 
 export function LoginScreen() {
   const [signingUp, setSigningUp] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [google, setGoogle] = useState(false)
@@ -85,10 +86,22 @@ export function LoginScreen() {
     const field = (name: string) => String(data.get(name) ?? '')
     setBusy(true)
     setNotice(null)
-    if (signingUp) {
+    if (resetting) {
+      await sendReset(field('email'))
+    } else if (signingUp) {
       await signUp(field('email'), field('password'), field('confirm'))
     } else await login(field('email'), field('password'))
     setBusy(false)
+  }
+
+  const sendReset = async (email: string) => {
+    try {
+      await pb.collection('users').requestPasswordReset(email)
+      // 서버는 없는 주소여도 같게 답한다.
+      setNotice({ error: false, text: '재설정 메일을 보냈습니다.' })
+    } catch (cause) {
+      fail(cause, '재설정 메일을 보내지 못했습니다.')
+    }
   }
 
   const resend = (email: string) =>
@@ -134,7 +147,7 @@ export function LoginScreen() {
       <div className="mb-auto flex shrink-0 justify-center p-8 md:mb-0 md:w-104 md:overflow-y-auto md:border-l md:border-edge md:bg-panel">
         <div className="my-auto flex w-72 flex-col gap-3">
           <form
-            key={String(signingUp)}
+            key={resetting ? 'reset' : String(signingUp)}
             className="flex flex-col gap-2"
             onSubmit={(e) => {
               e.preventDefault()
@@ -150,16 +163,18 @@ export function LoginScreen() {
               autoComplete="username"
               required
             />
-            <input
-              className={INPUT}
-              name="password"
-              type="password"
-              placeholder="비밀번호"
-              aria-label="비밀번호"
-              autoComplete={signingUp ? 'new-password' : 'current-password'}
-              required
-            />
-            {signingUp && (
+            {!resetting && (
+              <input
+                className={INPUT}
+                name="password"
+                type="password"
+                placeholder="비밀번호"
+                aria-label="비밀번호"
+                autoComplete={signingUp ? 'new-password' : 'current-password'}
+                required
+              />
+            )}
+            {signingUp && !resetting && (
               <input
                 className={INPUT}
                 name="confirm"
@@ -171,21 +186,35 @@ export function LoginScreen() {
               />
             )}
             <Button type="submit" variant="primary" disabled={busy}>
-              {signingUp ? '가입' : '로그인'}
+              {resetting ? '재설정 메일 보내기' : signingUp ? '가입' : '로그인'}
             </Button>
           </form>
-          <Button onClick={withGoogle}>
-            <img src={googleG} alt="" className="size-(--icon-size)" />
-            구글로 로그인
-          </Button>
+          {!resetting && (
+            <Button onClick={withGoogle}>
+              <img src={googleG} alt="" className="size-(--icon-size)" />
+              구글로 로그인
+            </Button>
+          )}
+          {!resetting && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setSigningUp(!signingUp)
+                setNotice(null)
+              }}
+            >
+              {signingUp ? '로그인으로 돌아가기' : '이메일로 가입'}
+            </Button>
+          )}
           <Button
             variant="ghost"
             onClick={() => {
-              setSigningUp(!signingUp)
+              setResetting(!resetting)
+              setSigningUp(false)
               setNotice(null)
             }}
           >
-            {signingUp ? '로그인으로 돌아가기' : '이메일로 가입'}
+            {resetting ? '로그인으로 돌아가기' : '비밀번호 재설정'}
           </Button>
           {notice && (
             <p

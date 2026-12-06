@@ -11,6 +11,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { downloadDocument, parseDocument } from '../files'
 import { AccountButton } from '../auth/AccountButton'
+import { SettingsButton } from '../auth/SettingsButton'
 import { CloudButtons } from './CloudButtons'
 import { settle } from '../focus'
 import { ExportDialog } from './ExportDialog'
@@ -254,6 +255,7 @@ export function TopBar() {
           <ImageDown aria-hidden="true" />
           PNG 내보내기
         </Button>
+        <SettingsButton />
         <AccountButton />
         {exporting && <ExportDialog onClose={() => setExporting(false)} />}
         {creating && (
