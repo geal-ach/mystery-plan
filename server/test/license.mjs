@@ -124,15 +124,51 @@ try {
   check('쓴 코드에 계정과 시각 기록', used.usedBy === a.id && !!used.usedAt)
   check('쓴 코드는 다른 계정도 거절', (await redeem(b, monthlyCode.code)) === '409:used')
   check('쓴 코드는 같은 계정도 거절', (await redeem(a, monthlyCode.code)) === '409:used')
+  // 월 구독 코드는 유효한 구독의 만료일에 달력 기준으로 더해 연장한다.
+  const stampOf = (iso) => `${iso.replace('T', ' ')}`
+  const expiryOf = async (user) => (await plan(user)).expires
+  const extend = async (user, from, months) => {
+    await setPlan(user, { plan: 'monthly', planExpires: stampOf(from) })
+    const code = await makeCode({ tier: 'monthly', months })
+    const result = await redeem(user, code.code)
+    return `${result} ${(await expiryOf(user))?.slice(0, 19)}`
+  }
+  const before = upgraded.expires
   const another = await makeCode({ tier: 'monthly', months: 1 })
-  check('유효한 월 구독이 월 구독 코드: 거절', (await redeem(a, another.code)) === '409:already')
-  check('거절된 코드는 쓰이지 않음', !(await root.collection('codes').getOne(another.id)).usedBy)
+  check('유효한 월 구독이 월 구독 코드: 연장', (await redeem(a, another.code)) === 'ok')
+  const extended = new Date((await expiryOf(a)).replace(' ', 'T'))
+  const was = new Date(before.replace(' ', 'T'))
+  check(
+    '연장은 지금 만료일에 1개월을 더함(오늘부터가 아님)',
+    extended.getUTCMonth() === (was.getUTCMonth() + 1) % 12 && extended.getUTCDate() <= was.getUTCDate(),
+    `${before.slice(0, 10)} → ${extended.toISOString().slice(0, 10)}`,
+  )
+  check('12월 15일 + 1개월 = 1월 15일', (await extend(b, '2027-12-15T09:30:00.000Z', 1)) === 'ok 2028-01-15 09:30:00')
+  check('1월 31일 + 1개월 = 2월 28일', (await extend(b, '2027-01-31T09:30:00.000Z', 1)) === 'ok 2027-02-28 09:30:00')
+  check('윤년 1월 31일 + 1개월 = 2월 29일', (await extend(b, '2028-01-31T09:30:00.000Z', 1)) === 'ok 2028-02-29 09:30:00')
+  check('3월 31일 + 1개월 = 4월 30일', (await extend(b, '2027-03-31T00:00:00.000Z', 1)) === 'ok 2027-04-30 00:00:00')
+  check('10월 31일 + 4개월 = 2월 말', (await extend(b, '2027-10-31T00:00:00.000Z', 4)) === 'ok 2028-02-29 00:00:00')
+  // 한국 시간으로 세므로 UTC 1월 31일 20시(한국 2월 1일 05시)의 한 달 뒤는 3월 1일 05시(UTC 2월 28일 20시)다.
+  check('날짜는 한국 시간 기준', (await extend(b, '2027-01-31T20:00:00.000Z', 1)) === 'ok 2027-02-28 20:00:00')
+  check('한국 시간 1월 31일 00시 + 1개월 = 2월 28일 00시', (await extend(b, '2027-01-30T15:00:00.000Z', 1)) === 'ok 2027-02-27 15:00:00')
+  check('12개월 이상도 달력 기준', (await extend(b, '2027-02-28T00:00:00.000Z', 14)) === 'ok 2028-04-28 00:00:00')
   check('월 구독이 평생 이용권 코드: 올라감', (await redeem(a, lifetimeCode.code)) === 'ok' && (await plan(a)).tier === 'lifetime')
   const third = await makeCode({ tier: 'lifetime' })
+  check('평생 이용권 계정이 월 구독 코드: 거절', (await redeem(a, (await makeCode({ tier: 'monthly', months: 1 })).code)) === '409:already')
   check('평생 이용권이 어떤 코드든: 거절', (await redeem(a, third.code)) === '409:already')
   // 만료된 구독은 무료와 같아 다시 올릴 수 있다.
   await setPlan(b, { plan: 'monthly', planExpires: days(-5) })
-  check('만료된 구독이 월 구독 코드: 올라감', (await redeem(b, another.code)) === 'ok' && (await plan(b)).paid)
+  // 만료됐거나 구독이 없으면 등록한 날부터 더한다.
+  await setPlan(b, { plan: 'monthly', planExpires: days(-5) })
+  const lapsed = await makeCode({ tier: 'monthly', months: 2 })
+  const nowDay = new Date()
+  check('만료된 구독이 월 구독 코드: 오늘부터 더함', (await redeem(b, lapsed.code)) === 'ok' && (await plan(b)).paid)
+  const fromToday = new Date((await expiryOf(b)).replace(' ', 'T'))
+  const monthGap = (fromToday.getUTCFullYear() - nowDay.getUTCFullYear()) * 12 + fromToday.getUTCMonth() - nowDay.getUTCMonth()
+  check('만료 후 등록은 오늘 기준 2개월', monthGap === 2, fromToday.toISOString().slice(0, 10))
+  await setPlan(b, { plan: 'free' })
+  const fresh = await makeCode({ tier: 'monthly', months: 1 })
+  check('무료 계정은 오늘부터 1개월', (await redeem(b, fresh.code)) === 'ok' && (await plan(b)).tier === 'monthly')
 
   // 동시에 들어와도 한도와 코드는 한 번만 통한다.
   const racer = await makeUser('racer')

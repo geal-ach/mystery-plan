@@ -20,7 +20,8 @@ onRecordCreate((e) => {
 }, 'codes')
 
 // 코드를 넣어 이 계정의 등급을 올린다. 이유는 응답의 reason으로 알린다.
-//   404 unknown: 없는 코드, 409 used: 이미 쓴 코드, 409 already: 이미 그 등급 이상
+//   404 unknown: 없는 코드, 409 used: 이미 쓴 코드, 409 already: 평생 이용권 계정
+// 월 구독 코드는 유효한 구독의 만료일에 개월 수를 더해 연장한다.
 routerAdd(
   'POST',
   '/api/app/redeem',
@@ -45,17 +46,19 @@ routerAdd(
       }
       const user = tx.findRecordById('users', e.auth.id)
       const tier = entry.getString('tier')
-      // 이미 평생 이용권이거나, 유효한 월 구독이 월 구독 코드를 넣으면 올라가지 않는다.
-      if (plan.tierOf(user) === 'lifetime' || (tier === 'monthly' && plan.paid(user))) {
+      // 평생 이용권 계정은 어떤 코드로도 올릴 것이 없다.
+      if (plan.tierOf(user) === 'lifetime') {
         result = { status: 409, body: { reason: 'already' } }
         return
       }
-      user.set('plan', tier)
       if (tier === 'monthly') {
-        const until = new Date()
-        until.setUTCMonth(until.getUTCMonth() + entry.getInt('months'))
+        // 유효한 구독이면 지금 만료일에서, 없거나 만료됐으면 오늘부터 이어 붙인다.
+        const current = plan.paid(user) ? new Date(plan.expiresOf(user).replace(' ', 'T')) : new Date()
+        const until = plan.addMonths(current, entry.getInt('months'))
+        user.set('plan', 'monthly')
         user.set('planExpires', until.toISOString().replace('T', ' '))
       } else {
+        user.set('plan', 'lifetime')
         user.set('planExpires', '')
       }
       tx.save(user)

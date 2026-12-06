@@ -29,4 +29,28 @@ function describe(user) {
   return { tier: tierOf(user), expires: expiresOf(user), paid: paid(user), freeLimit: FREE_LIMIT }
 }
 
-module.exports = { FREE_LIMIT, tierOf, paid, describe }
+// 달력 기준으로 months개월을 더한다. 날짜는 한국 시간(Asia/Seoul, UTC+9, 서머타임 없음)으로
+// 세고 시각은 그대로 둔다. 더한 달에 없는 날이면 그 달의 마지막 날로 맞춘다.
+// 예: 1월 31일 + 1개월 = 2월 28일(윤년은 29일).
+const KST_MS = 9 * 60 * 60 * 1000
+
+function addMonths(date, months) {
+  // 한국 시간의 달력 값을 UTC getter로 읽도록 9시간 밀어서 계산하고 되돌린다.
+  const kst = new Date(date.getTime() + KST_MS)
+  const index = kst.getUTCFullYear() * 12 + kst.getUTCMonth() + months
+  const year = Math.floor(index / 12)
+  const month = index % 12
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  const moved = Date.UTC(
+    year,
+    month,
+    Math.min(kst.getUTCDate(), last),
+    kst.getUTCHours(),
+    kst.getUTCMinutes(),
+    kst.getUTCSeconds(),
+    kst.getUTCMilliseconds(),
+  )
+  return new Date(moved - KST_MS)
+}
+
+module.exports = { FREE_LIMIT, tierOf, paid, describe, addMonths, expiresOf }

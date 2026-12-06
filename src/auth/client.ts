@@ -93,7 +93,7 @@ const REDEEM_REASONS: Record<string, string> = {
   empty: '코드를 입력해 주세요.',
   unknown: '없는 코드입니다.',
   used: '이미 사용된 코드입니다.',
-  already: '이미 같거나 더 높은 등급입니다.',
+  already: '이미 평생 이용권 계정입니다.',
 }
 
 /** 후원 코드를 등록한다. 올라간 등급을 돌려주고, 거절되면 이유를 담아 던진다. */
