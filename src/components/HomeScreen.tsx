@@ -1,5 +1,7 @@
 import { CloudDownload, FilePlus, FolderOpen, Play } from 'lucide-react'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { fetchSession } from '../auth/client'
+import { RedeemForm } from '../auth/RedeemForm'
 import { SettingsButton } from '../auth/SettingsButton'
 import logo from '../assets/logo-horizontal.svg'
 import { peekAutosave } from '../files'
@@ -61,6 +63,14 @@ export function HomeScreen({ userId }: { userId: string }) {
   const [creating, setCreating] = useState(false)
   const [cloud, setCloud] = useState(false)
   const newDocument = useEditorStore((s) => s.newDocument)
+  // 유료 이용권이 없는 계정에만 후원 코드 카드를 보인다. 확인되기 전에는 보이지 않는다.
+  const [showCode, setShowCode] = useState(false)
+  useEffect(() => {
+    fetchSession().then(
+      (session) => setShowCode(!session.plan.paid),
+      () => setShowCode(false),
+    )
+  }, [])
 
   return (
     <main className="flex h-full flex-col">
@@ -74,6 +84,14 @@ export function HomeScreen({ userId }: { userId: string }) {
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto p-8">
+        {showCode && (
+          <section
+            aria-label="후원 코드"
+            className="flex w-full max-w-md flex-col gap-2 rounded-(--radius-lg) border border-edge bg-elevated p-3"
+          >
+            <RedeemForm onRedeemed={() => setShowCode(false)} />
+          </section>
+        )}
         <div className="flex flex-wrap justify-center gap-4">
           <BigButton
             primary

@@ -52,12 +52,14 @@ export interface Device {
 
 export type Tier = 'free' | 'lifetime' | 'monthly'
 
-/** 이용 등급. canSave는 서버가 지금 시각으로 판정한 값이다. */
+/** 이용 등급. paid(유료 이용권이 유효한지)는 서버가 지금 시각으로 판정한 값이다. */
 export interface Plan {
   tier: Tier
   /** 월 구독의 만료 시각(서버 기준 문자열). 월 구독이 아니면 null */
   expires: string | null
-  canSave: boolean
+  paid: boolean
+  /** 무료 계정이 클라우드에 새로 저장할 수 있는 도면의 수 */
+  freeLimit: number
 }
 
 export interface Session {
@@ -87,11 +89,29 @@ export async function logout() {
   pb.authStore.clear()
 }
 
-/** 클라우드 저장에 이용권이 없을 때 알릴 말. 구독이 만료된 경우를 따로 알린다. */
-export function licenseText(plan: Plan) {
-  return plan.tier === 'monthly'
-    ? '월 구독이 만료되었습니다. 클라우드 저장에는 이용권이 필요합니다.'
-    : '클라우드 저장에는 이용권이 필요합니다.'
+const REDEEM_REASONS: Record<string, string> = {
+  empty: '코드를 입력해 주세요.',
+  unknown: '없는 코드입니다.',
+  used: '이미 사용된 코드입니다.',
+  already: '이미 같거나 더 높은 등급입니다.',
+}
+
+/** 후원 코드를 등록한다. 올라간 등급을 돌려주고, 거절되면 이유를 담아 던진다. */
+export async function redeemCode(code: string): Promise<Plan> {
+  try {
+    const result = await pb.send<{ plan: Plan }>('/api/app/redeem', {
+      method: 'POST',
+      body: { code },
+    })
+    return result.plan
+  } catch (error) {
+    const reason = error instanceof ClientResponseError ? error.response.reason : null
+    throw new Error(
+      REDEEM_REASONS[String(reason)] ??
+        errorText(error, '코드를 등록하지 못했습니다.'),
+      { cause: error },
+    )
+  }
 }
 
 export function errorText(error: unknown, fallback: string) {

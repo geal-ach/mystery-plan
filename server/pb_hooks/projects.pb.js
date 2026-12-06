@@ -5,28 +5,33 @@
 // 그사이에 다른 저장이 있었으면 409로 거절해 덮어쓰지 않는다.
 // 관리자 화면에서의 수정은 막지 않는다.
 
-// 올리기(만들기·고치기)는 평생 이용권이거나 만료 전의 월 구독일 때만 된다.
-// 읽기와 지우기는 등급과 상관없다. 관리자는 가리지 않는다.
+// 무료 계정(만료된 구독 포함)은 도면을 FREE_LIMIT개까지만 새로 만들 수 있다.
+// 이미 있는 도면을 고치는 것과 읽기·지우기는 등급과 개수에 상관없다. 개수를 센 뒤 만드는
+// 사이에 다른 요청이 끼어들지 못하도록 한 트랜잭션에 묶는다. 관리자는 가리지 않는다.
 // (핸들러는 서로 격리되어 바깥 변수를 쓸 수 없어 판정을 각각 불러온다.)
 
 onRecordCreateRequest((e) => {
-  if (!e.hasSuperuserAuth()) {
-    const user = e.app.findRecordById('users', e.auth.id)
-    if (!require(`${__hooks}/plan.js`).canSave(user)) {
-      throw new ForbiddenError('License required.')
-    }
+  if (e.hasSuperuserAuth()) {
+    e.record.set('version', 1)
+    return e.next()
   }
-  e.record.set('version', 1)
-  e.next()
+  const plan = require(`${__hooks}/plan.js`)
+  const app = e.app
+  app.runInTransaction((txApp) => {
+    const user = txApp.findRecordById('users', e.auth.id)
+    const count = txApp.countRecords('projects', $dbx.hashExp({ owner: e.auth.id }))
+    if (!plan.paid(user) && count >= plan.FREE_LIMIT) {
+      throw new ForbiddenError('Free limit reached.')
+    }
+    e.record.set('version', 1)
+    e.app = txApp
+    e.next()
+  })
+  e.app = app
 }, 'projects')
 
 onRecordUpdateRequest((e) => {
   if (e.hasSuperuserAuth()) return e.next()
-  const user = e.app.findRecordById('users', e.auth.id)
-  if (!require(`${__hooks}/plan.js`).canSave(user)) {
-    throw new ForbiddenError('License required.')
-  }
-
   const base = Number(e.requestInfo().body.baseVersion)
   const app = e.app
   // 확인과 저장을 한 트랜잭션에 묶어, 동시에 온 두 저장이 모두 통과하지 못하게 한다.

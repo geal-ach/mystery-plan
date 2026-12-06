@@ -9,6 +9,7 @@ import {
   pb,
 } from './client'
 import { DeviceList } from './DeviceList'
+import { RedeemForm } from './RedeemForm'
 
 /** 서버 시각 문자열의 날짜. 해석할 수 없으면 빈 문자열이다. */
 const formatDate = (stamp: string) => {
@@ -21,11 +22,11 @@ const formatDate = (stamp: string) => {
 const TIER_NAMES = { free: '무료', lifetime: '평생 이용권', monthly: '월 구독' }
 
 /** 내 등급. 월 구독이면 만료 날짜를 함께 보인다. */
-function planText({ tier, expires, canSave }: Plan) {
+function planText({ tier, expires, paid }: Plan) {
   if (tier !== 'monthly') return TIER_NAMES[tier]
   const date = expires ? formatDate(expires) : ''
   return date
-    ? `${TIER_NAMES.monthly} (${canSave ? `${date}까지` : `${date} 만료됨`})`
+    ? `${TIER_NAMES.monthly} (${paid ? `${date}까지` : `${date} 만료됨`})`
     : `${TIER_NAMES.monthly} (만료됨)`
 }
 
@@ -102,6 +103,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <dt className="text-secondary">이용 등급</dt>
             <dd>{plan && planText(plan)}</dd>
           </dl>
+          <RedeemForm onRedeemed={setPlan} />
           <h4 className="text-secondary">기기</h4>
           <DeviceList
             devices={devices}

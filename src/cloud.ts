@@ -7,13 +7,7 @@
  * 보고 정한다.
  */
 import { ClientResponseError, type RecordModel } from 'pocketbase'
-import {
-  errorText,
-  fetchSession,
-  licenseText,
-  pb,
-  statusOf,
-} from './auth/client'
+import { errorText, fetchSession, pb, statusOf } from './auth/client'
 import { parseDocument, serialize } from './files'
 import { settle } from './focus'
 import { useEditorStore } from './store'
@@ -25,6 +19,8 @@ export const COPY_SUFFIX = ' (충돌 사본)'
 /** 서버가 받는 도면 파일의 크기 상한 */
 const MAX_BYTES = 20 * 1024 * 1024
 export const PAGE_SIZE = 30
+/** 서버의 무료 저장 한도. 서버에 닿지 못해 값을 못 받을 때만 쓴다. */
+const FREE_LIMIT = 2
 
 /** 목록에 보이는 서버의 도면 */
 export interface CloudEntry {
@@ -203,16 +199,6 @@ export async function saveToCloud(
   if (new Blob([serialize(doc)]).size > MAX_BYTES) {
     return { status: 'error', message: '도면이 너무 커서 서버에 올릴 수 없습니다.' }
   }
-  // 이용권이 없으면 올리지 않는다. 서버도 같은 판정으로 거절한다.
-  try {
-    const { plan } = await fetchSession()
-    if (!plan.canSave) return { status: 'error', message: licenseText(plan) }
-  } catch (error) {
-    return {
-      status: 'error',
-      message: failureText(error, '이용 등급을 확인하지 못했습니다.'),
-    }
-  }
   const records = pb.collection(COLLECTION)
   const owner = () => ({ owner: pb.authStore.record!.id })
   const linkOf = (record: RecordModel) => ({
@@ -268,13 +254,18 @@ export async function saveToCloud(
         : await records.create(formOf(doc, owner()))
     return { status: 'saved', doc, link: linkOf(record) }
   } catch (error) {
-    // 확인한 뒤 저장하는 사이에 다른 저장이 끼어들면 서버가 거절한다.
+    // 무료 계정이 한도를 채운 채 새 도면을 올리면 서버가 거절한다.
     if (statusOf(error) === 403) {
+      const limit = await fetchSession().then(
+        (session) => session.plan.freeLimit,
+        () => FREE_LIMIT,
+      )
       return {
         status: 'error',
-        message: '클라우드 저장에는 이용권이 필요합니다.',
+        message: `무료 계정은 도면을 ${limit}개까지 저장할 수 있습니다.`,
       }
     }
+    // 확인한 뒤 저장하는 사이에 다른 저장이 끼어들면 서버가 거절한다.
     if (statusOf(error) === 409) {
       return {
         status: 'error',
