@@ -1,11 +1,16 @@
 import { CloudCheck, CloudDownload, CloudUpload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
+  checkNewer,
+  type Asker,
+  type Choice,
   type CloudEntry,
-  formatTime,
   failureText,
+  formatShort,
+  formatTime,
   listCloud,
   loadFromCloud,
+  registerAsker,
   saveCurrentToCloud,
 } from '../cloud'
 import { isDirty, useEditorStore } from '../store'
@@ -35,17 +40,29 @@ function SaveButton() {
     }
   }
 
+  const savedAt = useEditorStore((s) => s.cloud?.updated)
   const Icon = done ? CloudCheck : CloudUpload
   return (
-    <Button
-      variant="ghost"
-      title="클라우드 저장"
-      disabled={busy || interacting}
-      onClick={() => void save()}
-    >
-      <Icon aria-hidden="true" />
-      <span className="max-[85rem]:sr-only">클라우드 저장</span>
-    </Button>
+    <>
+      <Button
+        variant="ghost"
+        title="클라우드 저장"
+        disabled={busy || interacting}
+        onClick={() => void save()}
+      >
+        <Icon aria-hidden="true" />
+        <span className="max-[85rem]:sr-only">클라우드 저장</span>
+      </Button>
+      {savedAt && (
+        <time
+          title={`마지막 클라우드 저장 ${formatTime(savedAt)}`}
+          dateTime={savedAt}
+          className="self-center whitespace-nowrap text-secondary"
+        >
+          {formatShort(savedAt)}
+        </time>
+      )}
+    </>
   )
 }
 
@@ -229,11 +246,140 @@ function OpenDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** 덮어쓰기 확인. 고른 것을 돌려주고, Esc나 닫기는 취소다. */
+function ConflictDialog({
+  message,
+  options,
+  onChoose,
+}: {
+  message: string
+  options: Parameters<Asker>[1]
+  onChoose: (choice: Choice) => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const chosen = useRef<Choice>('cancel')
+
+  useEffect(() => {
+    const dialog = ref.current
+    if (dialog && !dialog.open) dialog.showModal()
+  }, [])
+
+  const choose = (choice: Choice) => {
+    chosen.current = choice
+    ref.current?.close()
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      aria-label="클라우드 저장 확인"
+      onClose={() => onChoose(chosen.current)}
+      className="m-auto w-96 max-w-[90vw] rounded-(--radius-lg) border border-edge bg-panel p-4 text-ink backdrop:bg-app/60"
+    >
+      <div className="flex flex-col gap-3">
+        <p>{message}</p>
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => choose('cancel')}>취소</Button>
+          {options.map(({ value, label }, i) => (
+            <Button
+              key={value}
+              variant={i === 0 ? 'primary' : 'default'}
+              onClick={() => choose(value)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      </div>
+    </dialog>
+  )
+}
+
+/** 이 창이 열려 있는 동안 saveCurrentToCloud의 충돌 확인을 맡는다. */
+function useConflictAsker() {
+  const [asking, setAsking] = useState<{
+    message: string
+    options: Parameters<Asker>[1]
+    resolve: (choice: Choice) => void
+  } | null>(null)
+
+  useEffect(
+    () =>
+      registerAsker(
+        (message, options) =>
+          new Promise<Choice>((resolve) =>
+            setAsking({ message, options, resolve }),
+          ),
+      ),
+    [],
+  )
+
+  return (
+    asking && (
+      <ConflictDialog
+        message={asking.message}
+        options={asking.options}
+        onChoose={(choice) => {
+          setAsking(null)
+          asking.resolve(choice)
+        }}
+      />
+    )
+  )
+}
+
+/**
+ * 앱을 켜 보관본이 복원됐을 때, 이어진 서버 도면이 마지막으로 연 뒤 다른 곳에서
+ * 저장됐으면 알린다. 서버에 닿지 못하면 조용히 넘어가고, 저장할 때 다시 가린다.
+ */
+function useRestoreNotice() {
+  const [shown, setNotice] = useState<{ id: string; text: string } | null>(null)
+  // 다른 도면으로 바뀌면 그 도면에 대한 알림은 거둔다.
+  const linked = useEditorStore((s) => s.cloud?.id)
+  const notice = shown && shown.id === linked ? shown.text : ''
+
+  useEffect(() => {
+    const link = useEditorStore.getState().cloud
+    if (!link) return
+    let current = true
+    void checkNewer(link).then((found) => {
+      const same = useEditorStore.getState().cloud?.id === link.id
+      if (current && same && found?.newer) {
+        setNotice({
+          id: link.id,
+          text: `서버의 ‘${found.name}’이(가) 마지막으로 연 뒤 다른 곳에서 저장되었습니다(${formatTime(found.updated)}). 저장할 때 덮어쓸지 확인합니다.`,
+        })
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [])
+
+  return (
+    notice && (
+      <div
+        role="status"
+        className="fixed top-(--toolbar-height) right-3 z-50 mt-2 flex w-80 flex-col gap-2 rounded-(--radius-lg) border border-edge bg-panel p-3 text-ink shadow-lg"
+      >
+        <p>{notice}</p>
+        <Button className="self-end" onClick={() => setNotice(null)}>
+          닫기
+        </Button>
+      </div>
+    )
+  )
+}
+
 export function CloudButtons() {
   const interacting = useEditorStore((s) => s.interacting)
   const [opening, setOpening] = useState(false)
+  const conflict = useConflictAsker()
+  const notice = useRestoreNotice()
   return (
     <>
+      {conflict}
+      {notice}
       <SaveButton />
       <Button
         variant="ghost"

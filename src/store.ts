@@ -152,8 +152,15 @@ interface EditorState extends DocumentSnapshot {
   epoch: number
   /** 지금 도면을 저장한 것으로 적는다. */
   markSaved: (doc: DocumentSnapshot) => void
-  /** 서버에 올린 도면 doc을 저장한 것으로 적는다. 그사이 도면이 바뀌었으면 무시한다. */
-  markCloudSaved: (doc: DocumentSnapshot, link: CloudLink, epoch: number) => void
+  /**
+   * 서버에 올렸으니 도면이 link와 이어진 것으로 적고, saved가 있으면 그 내용을 저장한
+   * 것으로 적는다. 올리는 사이 도면이 통째로 바뀌었으면(epoch가 다르면) 무시한다.
+   */
+  markCloudSaved: (
+    link: CloudLink,
+    epoch: number,
+    saved?: DocumentSnapshot,
+  ) => void
   /** 서버에서 받은 도면으로 바꾼다. 실행 취소 이력은 비운다. */
   openCloudDocument: (doc: DocumentSnapshot, link: CloudLink) => void
 
@@ -425,9 +432,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   cloud: null,
   epoch: 0,
   markSaved: (saved) => set({ saved }),
-  markCloudSaved: (doc, cloud, epoch) => {
+  markCloudSaved: (cloud, epoch, saved) => {
     if (get().epoch !== epoch) return
-    set({ saved: doc, cloud })
+    set({ cloud, ...(saved && { saved }) })
   },
   openCloudDocument: (doc, cloud) => {
     set(({ epoch }) => ({

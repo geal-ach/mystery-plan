@@ -523,6 +523,8 @@ export interface Project {
 export interface CloudLink {
   id: string
   version: number
+  /** 서버가 그 번호로 저장한 시각(ISO 문자열). 옛 보관본에는 없다. */
+  updated?: string
 }
 
 /** 실행 취소 대상이 되는 문서 상태. 화면 확대·이동과 선택은 포함하지 않는다. */

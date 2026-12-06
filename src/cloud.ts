@@ -6,7 +6,7 @@
  * 어느 쪽이 실패해도 지금 도면(스토어)은 건드리지 않는다. 호출하는 쪽이 결과를
  * 보고 정한다.
  */
-import { ClientResponseError } from 'pocketbase'
+import { ClientResponseError, type RecordModel } from 'pocketbase'
 import { errorText, pb, statusOf } from './auth/client'
 import { parseDocument, serialize } from './files'
 import { settle } from './focus'
@@ -14,6 +14,8 @@ import { useEditorStore } from './store'
 import type { CloudLink, DocumentSnapshot } from './types'
 
 const COLLECTION = 'projects'
+/** 충돌로 따로 올린 도면의 이름 뒤에 붙는 말 */
+export const COPY_SUFFIX = ' (충돌 사본)'
 /** 서버가 받는 도면 파일의 크기 상한 */
 const MAX_BYTES = 20 * 1024 * 1024
 export const PAGE_SIZE = 30
@@ -33,6 +35,19 @@ const entryOf = (r: Record<string, unknown>): CloudEntry => ({
   updated: String(r.updated),
   version: Number(r.version),
 })
+
+/** 위쪽 바에 보일 짧은 시각. 오늘이면 시각만 보인다. */
+export const formatShort = (updated: string) => {
+  const date = new Date(updated.replace(' ', 'T'))
+  if (Number.isNaN(date.getTime())) return updated
+  const today = date.toDateString() === new Date().toDateString()
+  return date.toLocaleString(
+    'ko-KR',
+    today
+      ? { hour: 'numeric', minute: '2-digit' }
+      : { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+  )
+}
 
 /** 서버 시각 문자열을 화면에 보일 모양으로 */
 export const formatTime = (updated: string) => {
@@ -86,7 +101,15 @@ export async function loadFromCloud(id: string): Promise<LoadResult> {
         message: `서버의 도면을 읽을 수 없습니다.${reason ? `\n${reason}` : ''}`,
       }
     }
-    return { status: 'ok', doc, link: { id, version: Number(record.version) } }
+    return {
+      status: 'ok',
+      doc,
+      link: {
+        id,
+        version: Number(record.version),
+        updated: String(record.updated),
+      },
+    }
   } catch (error) {
     return {
       status: 'error',
@@ -95,72 +118,139 @@ export async function loadFromCloud(id: string): Promise<LoadResult> {
   }
 }
 
+/** 충돌 확인 창에서 고를 수 있는 것 */
+export type Choice = 'overwrite' | 'copy' | 'cancel'
+export interface Option {
+  value: Exclude<Choice, 'cancel'>
+  label: string
+}
+export type Asker = (message: string, options: Option[]) => Promise<Choice>
+
+/** 확인 창을 그리는 쪽이 등록한다. 없으면 브라우저 확인 창으로 첫 선택지만 묻는다. */
+let asker: Asker = async (message, options) =>
+  window.confirm(message) ? options[0].value : 'cancel'
+
+/** 확인 창을 등록한다. 돌려주는 함수를 부르면 등록을 푼다. */
+export function registerAsker(next: Asker) {
+  const before = asker
+  asker = next
+  return () => {
+    if (asker === next) asker = before
+  }
+}
+
 export type SaveResult =
-  | { status: 'saved'; doc: DocumentSnapshot; link: CloudLink }
-  /** 덮어쓰기 확인에서 그만뒀다. */
+  | {
+      status: 'saved'
+      doc: DocumentSnapshot
+      link: CloudLink
+      /** 원래 항목은 두고 이름을 바꿔 새 항목으로 올렸다. */
+      copy?: boolean
+    }
+  /** 확인 창에서 그만뒀다. */
   | { status: 'cancelled' }
   | { status: 'error'; message: string }
 
+/** 서버의 기록이 link보다 새것인지. 서버에 닿지 못하거나 기록이 없으면 null이다. */
+export async function checkNewer(link: CloudLink) {
+  try {
+    const record = await pb
+      .collection(COLLECTION)
+      .getOne(link.id, { fields: 'id,name,updated,version' })
+    return {
+      newer: Number(record.version) > link.version,
+      name: String(record.name),
+      updated: String(record.updated),
+    }
+  } catch {
+    return null
+  }
+}
+
+const copyName = (name: string) =>
+  (name.endsWith(COPY_SUFFIX) ? name : name + COPY_SUFFIX).slice(-200)
+
+/** 도면 하나를 올릴 폼. 파일 이름과 형식은 서버가 정한 대로다. */
+function formOf(doc: DocumentSnapshot, extra: Record<string, string> = {}) {
+  const form = new FormData()
+  form.append('name', doc.project.name)
+  form.append(
+    'document',
+    new File([serialize(doc)], 'document.json', { type: 'application/json' }),
+  )
+  for (const [key, value] of Object.entries(extra)) form.append(key, value)
+  return form
+}
+
 /**
- * doc을 서버에 올린다. link가 있으면 그 기록을 새 내용으로 덮는데, 서버의 번호가
- * link보다 높으면(마지막으로 연 뒤에 다른 곳에서 저장했으면) 덮기 전에 confirm으로
- * 묻는다. 기록이 지워졌으면 새 항목으로 올릴지 묻는다.
+ * doc을 서버에 올린다. link가 있으면 그 기록을 새 내용으로 덮는다. 서버의 번호가
+ * link보다 높으면(마지막으로 연 뒤에 다른 곳에서 저장했으면) 덮기 전에 덮어쓸지,
+ * 이름에 (충돌 사본)을 붙여 새 항목으로 올릴지 묻는다. 사본으로 올리면 원래 항목은
+ * 그대로다. 기록이 지워졌으면 새 항목으로 올릴지 묻는다. 서버에 닿지 못하면
+ * 충돌을 가릴 수 없으므로 올리지 않고 오류로 돌려준다.
  */
 export async function saveToCloud(
   doc: DocumentSnapshot,
   link: CloudLink | null,
-  serialized: string,
-  confirm: (message: string) => boolean = (m) => window.confirm(m),
+  ask: Asker = (message, options) => asker(message, options),
 ): Promise<SaveResult> {
-  const file = new File([serialized], 'document.json', {
-    type: 'application/json',
-  })
-  if (file.size > MAX_BYTES) {
+  if (new Blob([serialize(doc)]).size > MAX_BYTES) {
     return { status: 'error', message: '도면이 너무 커서 서버에 올릴 수 없습니다.' }
   }
-  const form = new FormData()
-  form.append('name', doc.project.name)
-  form.append('document', file)
   const records = pb.collection(COLLECTION)
+  const owner = () => ({ owner: pb.authStore.record!.id })
+  const linkOf = (record: RecordModel) => ({
+    id: record.id,
+    version: Number(record.version),
+    updated: String(record.updated),
+  })
 
   try {
-    let record
-    let target = link
-    if (target) {
+    let base: number | null = null
+    if (link) {
+      let current
       try {
-        const current = await records.getOne(target.id, {
+        current = await records.getOne(link.id, {
           fields: 'id,name,updated,version',
         })
-        const newer = Number(current.version) > target.version
-        if (
-          newer &&
-          !confirm(
-            `서버의 도면이 마지막으로 연 뒤에 바뀌었습니다(${formatTime(String(current.updated))} 저장). 덮어쓸까요?`,
-          )
-        ) {
-          return { status: 'cancelled' }
-        }
-        form.append('baseVersion', String(current.version))
-        record = await records.update(target.id, form)
       } catch (error) {
         if (statusOf(error) !== 404) throw error
-        // 읽을 때와 고칠 때 모두 기록이 없으면 지워진 것이다.
-        if (!confirm('서버에서 지워진 도면입니다. 새 항목으로 저장할까요?')) {
-          return { status: 'cancelled' }
+      }
+      if (!current) {
+        const choice = await ask('서버에서 지워진 도면입니다.', [
+          { value: 'overwrite', label: '새 항목으로 저장' },
+        ])
+        if (choice === 'cancel') return { status: 'cancelled' }
+      } else {
+        if (Number(current.version) > link.version) {
+          const choice = await ask(
+            `서버의 도면이 마지막으로 연 뒤에 다른 곳에서 저장되었습니다(${formatTime(String(current.updated))}).`,
+            [
+              { value: 'overwrite', label: '덮어쓰기' },
+              { value: 'copy', label: '사본으로 저장' },
+            ],
+          )
+          if (choice === 'cancel') return { status: 'cancelled' }
+          if (choice === 'copy') {
+            const named: DocumentSnapshot = {
+              ...doc,
+              project: { ...doc.project, name: copyName(doc.project.name) },
+            }
+            const record = await records.create(formOf(named, owner()))
+            return { status: 'saved', doc: named, link: linkOf(record), copy: true }
+          }
         }
-        target = null
-        form.delete('baseVersion')
+        base = Number(current.version)
       }
     }
-    if (!target) {
-      form.append('owner', pb.authStore.record!.id)
-      record = await records.create(form)
-    }
-    return {
-      status: 'saved',
-      doc,
-      link: { id: record!.id, version: Number(record!.version) },
-    }
+    const record =
+      link && base !== null
+        ? await records.update(
+            link.id,
+            formOf(doc, { baseVersion: String(base) }),
+          )
+        : await records.create(formOf(doc, owner()))
+    return { status: 'saved', doc, link: linkOf(record) }
   } catch (error) {
     // 확인한 뒤 저장하는 사이에 다른 저장이 끼어들면 서버가 거절한다.
     if (statusOf(error) === 409) {
@@ -176,7 +266,10 @@ export async function saveToCloud(
   }
 }
 
-/** 지금 도면을 서버에 올리고, 올렸으면 저장한 것으로 적는다. */
+/**
+ * 지금 도면을 서버에 올리고, 올렸으면 저장한 것으로 적는다. 사본으로 올렸으면 지금
+ * 도면도 사본의 이름과 이어져, 다음 저장은 사본을 고친다.
+ */
 export async function saveCurrentToCloud(): Promise<SaveResult> {
   // 입력 중이던 값을 먼저 도면에 넣는다.
   settle()
@@ -186,11 +279,29 @@ export async function saveCurrentToCloud(): Promise<SaveResult> {
     sheets: state.sheets,
     links: state.links,
   }
-  const result = await saveToCloud(doc, state.cloud, serialize(doc))
-  if (result.status === 'saved') {
-    useEditorStore
-      .getState()
-      .markCloudSaved(result.doc, result.link, state.epoch)
+  const result = await saveToCloud(doc, state.cloud)
+  if (result.status !== 'saved') return result
+
+  const now = useEditorStore.getState()
+  // 올리는 사이 다른 도면으로 바뀌었으면 아무것도 적지 않는다.
+  if (now.epoch !== state.epoch) return result
+  if (!result.copy) {
+    now.markCloudSaved(result.link, state.epoch, result.doc)
+    return result
   }
+  const unchanged =
+    now.project === doc.project &&
+    now.sheets === doc.sheets &&
+    now.links === doc.links
+  now.renameProject(result.doc.project.name)
+  const after = useEditorStore.getState()
+  // 올리는 사이 고친 곳이 있으면 그것은 아직 저장되지 않았다.
+  after.markCloudSaved(
+    result.link,
+    state.epoch,
+    unchanged
+      ? { project: after.project, sheets: after.sheets, links: after.links }
+      : undefined,
+  )
   return result
 }

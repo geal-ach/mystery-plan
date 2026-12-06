@@ -9,7 +9,11 @@ function loadLink(userId: string): CloudLink | null {
   try {
     const link = JSON.parse(localStorage.getItem(linkKey(userId)) ?? 'null')
     return typeof link?.id === 'string' && Number.isInteger(link.version)
-      ? { id: link.id, version: link.version }
+      ? {
+          id: link.id,
+          version: link.version,
+          ...(typeof link.updated === 'string' && { updated: link.updated }),
+        }
       : null
   } catch {
     return null
