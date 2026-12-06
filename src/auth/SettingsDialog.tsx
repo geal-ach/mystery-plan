@@ -1,54 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/Button'
-import {
-  type Device,
-  errorText,
-  fetchSession,
-  logout,
-  type Plan,
-  pb,
-} from './client'
-import { DeviceList } from './DeviceList'
-import { RedeemForm } from './RedeemForm'
+import { AccountPanel } from './settings/AccountPanel'
+import { AppearancePanel } from './settings/AppearancePanel'
+import { EditorPanel } from './settings/EditorPanel'
+import { HelpPanel } from './settings/HelpPanel'
 
-/** 서버 시각 문자열의 날짜. 해석할 수 없으면 빈 문자열이다. */
-const formatDate = (stamp: string) => {
-  const date = new Date(stamp.replace(' ', 'T'))
-  return Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleDateString('ko-KR', { dateStyle: 'medium' })
-}
+const CATEGORIES = [
+  { id: 'account', name: '계정 및 라이선스', Panel: AccountPanel },
+  { id: 'editor', name: '도면 편집 환경', Panel: EditorPanel },
+  { id: 'appearance', name: '화면 및 외관', Panel: AppearancePanel },
+  { id: 'help', name: '도움말 및 정보', Panel: HelpPanel },
+] as const
 
-const TIER_NAMES = { free: '무료', lifetime: '평생 이용권', monthly: '월 구독' }
-
-/** 내 등급. 월 구독이면 만료 날짜를 함께 보인다. */
-function planText({ tier, expires, paid }: Plan) {
-  if (tier !== 'monthly') return TIER_NAMES[tier]
-  const date = expires ? formatDate(expires) : ''
-  return date
-    ? `${TIER_NAMES.monthly} (${paid ? `${date}까지` : `${date} 만료됨`})`
-    : `${TIER_NAMES.monthly} (만료됨)`
-}
-
-const PROVIDER_NAMES: Record<string, string> = { google: '구글' }
-
-/** 이 계정으로 로그인하는 방법들. 연결한 외부 로그인이 없으면 이메일이다. */
-async function loginMethods(userId: string) {
-  const linked = await pb.collection('users').listExternalAuths(userId)
-  const names = linked.map((a) => PROVIDER_NAMES[a.provider] ?? a.provider)
-  return names.length ? names.join(', ') : '이메일'
-}
-
-/** 계정 정보와 기기 관리. 진입점은 위쪽 바와 계정 창이다. */
+/** 설정. 왼쪽에서 카테고리를 고르면 오른쪽에 그 내용이 나온다. */
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const [devices, setDevices] = useState<Device[]>([])
-  const [method, setMethod] = useState('')
-  const [plan, setPlan] = useState<Plan | null>(null)
-  const [error, setError] = useState('')
-  const [reload, setReload] = useState(0)
-  const [busy, setBusy] = useState(false)
-  const user = pb.authStore.record
+  const [id, setId] = useState<(typeof CATEGORIES)[number]['id']>('account')
+  const { name, Panel } = CATEGORIES.find((c) => c.id === id)!
 
   useEffect(() => {
     const dialog = ref.current
@@ -58,71 +26,42 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     dialog.querySelector<HTMLButtonElement>('[data-close]')?.focus()
   }, [])
 
-  useEffect(() => {
-    fetchSession().then(
-      (session) => {
-        setDevices(session.devices)
-        setPlan(session.plan)
-      },
-      (cause) => setError(errorText(cause, '기기 목록을 가져오지 못했습니다.')),
-    )
-  }, [reload])
-
-  useEffect(() => {
-    if (!user) return
-    loginMethods(user.id).then(setMethod, () => setMethod('확인할 수 없음'))
-  }, [user])
-
-  const signOut = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      await logout()
-    } catch (cause) {
-      setError(errorText(cause, '로그아웃하지 못했습니다.'))
-    }
-    setBusy(false)
-  }
-
   return (
     <dialog
       ref={ref}
       aria-label="설정"
       onClose={onClose}
-      className="m-auto max-h-[90vh] w-96 max-w-[90vw] rounded-(--radius-lg) border border-edge bg-panel p-4 text-ink backdrop:bg-app/60"
+      className="m-auto h-[36rem] max-h-[90vh] w-176 max-w-[90vw] overflow-hidden rounded-(--radius-lg) border border-edge bg-panel text-ink backdrop:bg-app/60"
     >
-      <div className="flex flex-col gap-4">
-        <h2 className="text-title font-semibold">설정</h2>
-        <section aria-label="계정" className="flex flex-col gap-3">
-          <h3 className="font-semibold">계정</h3>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-            <dt className="text-secondary">이메일</dt>
-            <dd className="min-w-0 truncate">{user?.email}</dd>
-            <dt className="text-secondary">로그인 방식</dt>
-            <dd>{method}</dd>
-            <dt className="text-secondary">이용 등급</dt>
-            <dd>{plan && planText(plan)}</dd>
-          </dl>
-          <RedeemForm onRedeemed={setPlan} />
-          <h4 className="text-secondary">기기</h4>
-          <DeviceList
-            devices={devices}
-            withLogout={false}
-            onChange={() => setReload((n) => n + 1)}
-          />
-          {error && (
-            <p role="alert" className="text-danger">
-              {error}
-            </p>
-          )}
-          <Button disabled={busy} onClick={() => void signOut()}>
-            로그아웃
-          </Button>
-        </section>
-        <div className="flex justify-end">
-          <Button data-close onClick={() => ref.current?.close()}>
-            닫기
-          </Button>
+      <div className="flex h-full">
+        <nav
+          aria-label="설정 카테고리"
+          className="flex w-48 shrink-0 flex-col gap-1 border-r border-edge bg-app p-3"
+        >
+          <h2 className="px-2 pb-2 text-title font-semibold">설정</h2>
+          {CATEGORIES.map((c) => (
+            <Button
+              key={c.id}
+              variant="ghost"
+              size="custom"
+              className="h-(--button-height) justify-start px-2 text-left"
+              aria-pressed={c.id === id}
+              onClick={() => setId(c.id)}
+            >
+              {c.name}
+            </Button>
+          ))}
+        </nav>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            <h3 className="pb-4 text-title font-semibold">{name}</h3>
+            <Panel />
+          </div>
+          <div className="flex justify-end border-t border-edge p-3">
+            <Button data-close onClick={() => ref.current?.close()}>
+              닫기
+            </Button>
+          </div>
         </div>
       </div>
     </dialog>

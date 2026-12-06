@@ -73,6 +73,7 @@ import type {
 import type { ColorSlot, Paint } from './colors'
 import { CANVAS_RANGE, DEFAULT_PROJECT_NAME, MAX_OBJECTS } from './files'
 import { CELL_CM_RANGE, clampTo, DEFAULT_CANVAS } from './units'
+import { useSettings } from './settings'
 import { fitView, focusView, zoomAt } from './view'
 
 export interface ColorPreview {
@@ -1069,10 +1070,14 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
 
   newDocument: (canvas) => {
+    // 새 도면은 설정의 기본값으로 시작한다. 이미 있는 도면은 건드리지 않는다.
+    const defaults = useSettings.getState()
     set(({ epoch }) => ({
       ...CLEARED,
       ...NEW_PLACEMENT,
-      project: newProject(canvas),
+      gridVisible: defaults.grid,
+      snapMode: defaults.snap,
+      project: newProject(canvas ?? defaults.canvas),
       ...newSheets(),
       links: [],
       sheetPlaces: {},

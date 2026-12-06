@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Size } from '../types'
-import { DEFAULT_CANVAS } from '../units'
+import { useSettings } from '../settings'
 import { Button } from './Button'
 import { CanvasSize } from './CanvasSize'
 
@@ -16,7 +16,7 @@ export function NewDocumentDialog({
   replacing?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const [size, setSize] = useState<Size>(DEFAULT_CANVAS)
+  const [size, setSize] = useState<Size>(() => useSettings.getState().canvas)
 
   useEffect(() => {
     const dialog = ref.current

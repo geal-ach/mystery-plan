@@ -3,6 +3,7 @@ import { downloadImage, type ExportOptions } from '../exportImage'
 import { EXPORT_THEMES, type ExportTheme } from '../exportThemes'
 import type { Box } from '../geometry'
 import { selectObjects, selectSheet, useEditorStore } from '../store'
+import { useSettings } from '../settings'
 import { Button } from './Button'
 import { RegionPicker } from './RegionPicker'
 
@@ -17,7 +18,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const [grid, setGrid] = useState(false)
   const [descriptions, setDescriptions] = useState(false)
   const [scale, setScale] = useState<ExportOptions['scale']>(1)
-  const [theme, setTheme] = useState<ExportTheme>('mono')
+  const [theme, setTheme] = useState<ExportTheme>(
+    () => useSettings.getState().exportTheme,
+  )
 
   /** 고른 출력 영역. null이면 전체 도면이다. */
   const [region, setRegion] = useState<Box | null>(null)
