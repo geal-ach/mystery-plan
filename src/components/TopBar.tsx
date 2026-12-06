@@ -11,6 +11,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { downloadDocument, parseDocument } from '../files'
 import { AccountButton } from '../auth/AccountButton'
+import { CloudButtons } from './CloudButtons'
 import { settle } from '../focus'
 import { ExportDialog } from './ExportDialog'
 import { NewDocumentDialog } from './NewDocumentDialog'
@@ -123,7 +124,14 @@ function save() {
   ) {
     focused.blur()
   }
-  downloadDocument(useEditorStore.getState())
+  const state = useEditorStore.getState()
+  downloadDocument(state)
+  // 파일로 받아 둔 도면은 저장한 것으로 본다.
+  state.markSaved({
+    project: state.project,
+    sheets: state.sheets,
+    links: state.links,
+  })
 }
 
 /** 버튼 묶음 사이의 옅은 구분선 */
@@ -207,6 +215,7 @@ export function TopBar() {
             <Save aria-hidden="true" />
             <span className="max-[85rem]:sr-only">저장</span>
           </Button>
+          <CloudButtons />
           <input
             ref={fileRef}
             type="file"

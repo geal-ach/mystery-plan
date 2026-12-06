@@ -57,6 +57,7 @@ import { resizeWalkway } from './walkway'
 import { numberCopies } from './markers'
 import { SIGHT_TURN } from './sight'
 import type {
+  CloudLink,
   DocumentSnapshot,
   LinkKind,
   PlacementDirection,
@@ -143,6 +144,18 @@ interface EditorState extends DocumentSnapshot {
   sceneId: string | null
   /** 다른 시트에서 보던 시간대와 화면 위치 */
   sheetPlaces: Record<string, SheetPlace>
+  /** 마지막으로 저장하거나 연 도면. 없으면 그런 적이 없다. 저장도 이력도 하지 않는다. */
+  saved: DocumentSnapshot | null
+  /** 지금 도면이 덮어쓸 서버의 도면. 도면을 통째로 바꾸면 사라진다. */
+  cloud: CloudLink | null
+  /** 도면을 통째로 바꿀 때마다 오른다. 오래 걸린 저장이 다른 도면에 붙지 않게 한다. */
+  epoch: number
+  /** 지금 도면을 저장한 것으로 적는다. */
+  markSaved: (doc: DocumentSnapshot) => void
+  /** 서버에 올린 도면 doc을 저장한 것으로 적는다. 그사이 도면이 바뀌었으면 무시한다. */
+  markCloudSaved: (doc: DocumentSnapshot, link: CloudLink, epoch: number) => void
+  /** 서버에서 받은 도면으로 바꾼다. 실행 취소 이력은 비운다. */
+  openCloudDocument: (doc: DocumentSnapshot, link: CloudLink) => void
 
   /** 다른 시트로 간다. 선택은 풀린다. */
   showSheet: (id: string) => void
@@ -285,6 +298,14 @@ const snapshot = ({ project, sheets, links }: EditorState) => ({
   links,
 })
 
+/** 마지막으로 저장하거나 연 뒤로 고친 곳이 있는지. 그런 적이 없으면 내용이 있는지 본다. */
+export const isDirty = (state: EditorState) =>
+  state.saved
+    ? state.project !== state.saved.project ||
+      state.sheets !== state.saved.sheets ||
+      state.links !== state.saved.links
+    : countObjects(state.sheets) > 0 || state.sheets.length > 1
+
 type SheetChoice = Pick<EditorState, 'sheets' | 'sheetId'>
 type SceneChoice = SheetChoice & Pick<EditorState, 'sceneId'>
 
@@ -400,6 +421,29 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   links: [],
   sceneId: null,
   sheetPlaces: {},
+  saved: null,
+  cloud: null,
+  epoch: 0,
+  markSaved: (saved) => set({ saved }),
+  markCloudSaved: (doc, cloud, epoch) => {
+    if (get().epoch !== epoch) return
+    set({ saved: doc, cloud })
+  },
+  openCloudDocument: (doc, cloud) => {
+    set(({ epoch }) => ({
+      ...CLEARED,
+      ...NEW_PLACEMENT,
+      ...doc,
+      sheetId: doc.sheets[0].id,
+      sheetPlaces: {},
+      history: { past: [], future: [] },
+      version: DEFAULT_VERSION,
+      saved: doc,
+      cloud,
+      epoch: epoch + 1,
+    }))
+    get().fitToView()
+  },
   tool: 'select',
   libraryItemId: null,
   libraryCategory: null,
@@ -1003,18 +1047,22 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     // 실행 취소로 돌아올 수 있게 지금 보던 곳을 적어 둔다.
     const { sheetPlaces } = turnTo(get(), sheetId)
     get().commit(() => doc)
-    set({
+    set(({ epoch }) => ({
       ...CLEARED,
       ...NEW_PLACEMENT,
       sheetId,
       sheetPlaces,
       version: DEFAULT_VERSION,
-    })
+      // 파일에서 연 도면은 서버의 어느 도면과도 이어지지 않는다.
+      saved: snapshot(get()),
+      cloud: null,
+      epoch: epoch + 1,
+    }))
     get().fitToView()
   },
 
   newDocument: (canvas) => {
-    set({
+    set(({ epoch }) => ({
       ...CLEARED,
       ...NEW_PLACEMENT,
       project: newProject(canvas),
@@ -1023,7 +1071,10 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       sheetPlaces: {},
       history: { past: [], future: [] },
       version: DEFAULT_VERSION,
-    })
+      saved: null,
+      cloud: null,
+      epoch: epoch + 1,
+    }))
     get().fitToView()
   },
 }))

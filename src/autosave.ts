@@ -1,5 +1,29 @@
 import { loadAutosave, writeAutosave } from './files'
 import { useEditorStore } from './store'
+import type { CloudLink } from './types'
+
+const linkKey = (userId: string) => `mystery-plan:cloud:${userId}`
+
+/** 이 계정으로 보관해 둔, 지금 도면과 이어진 서버의 도면 */
+function loadLink(userId: string): CloudLink | null {
+  try {
+    const link = JSON.parse(localStorage.getItem(linkKey(userId)) ?? 'null')
+    return typeof link?.id === 'string' && Number.isInteger(link.version)
+      ? { id: link.id, version: link.version }
+      : null
+  } catch {
+    return null
+  }
+}
+
+function writeLink(userId: string, link: CloudLink | null) {
+  try {
+    if (link) localStorage.setItem(linkKey(userId), JSON.stringify(link))
+    else localStorage.removeItem(linkKey(userId))
+  } catch {
+    // 보관하지 못하면 다음에 열었을 때 이어진 도면을 모를 뿐이다.
+  }
+}
 
 /**
  * 편집 상태를 비우고 이 계정의 마지막 작업을 되살린 뒤, 도면이 바뀔 때마다
@@ -11,7 +35,11 @@ export function openAutosave(userId: string): () => void {
 
   const saved = loadAutosave(userId)
   if (saved.status === 'ok') {
-    useEditorStore.setState({ ...saved.doc, sheetId: saved.doc.sheets[0].id })
+    useEditorStore.setState({
+      ...saved.doc,
+      sheetId: saved.doc.sheets[0].id,
+      cloud: loadLink(userId),
+    })
   }
 
   if (saved.status === 'broken') {
@@ -24,8 +52,15 @@ export function openAutosave(userId: string): () => void {
     if (!saved.backupKey) return () => {}
   }
 
+  // 이어진 서버 도면은 도면과 따로 바뀌므로 따로 보관한다.
+  const unlink = useEditorStore.subscribe((state, previous) => {
+    if (state.cloud !== previous.cloud) writeLink(userId, state.cloud)
+  })
+  // 보관본이 없는 채로 시작하면 이어진 도면도 없다.
+  if (saved.status !== 'ok') writeLink(userId, null)
+
   let warned = false
-  return useEditorStore.subscribe((state, previous) => {
+  const stop = useEditorStore.subscribe((state, previous) => {
     const same =
       state.project === previous.project &&
       state.sheets === previous.sheets &&
@@ -37,4 +72,8 @@ export function openAutosave(userId: string): () => void {
       '브라우저에 자동 보관하지 못했습니다. 저장 단추로 파일을 받아 두세요.',
     )
   })
+  return () => {
+    unlink()
+    stop()
+  }
 }

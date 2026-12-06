@@ -519,6 +519,12 @@ export interface Project {
   cellCm?: number
 }
 
+/** 지금 도면과 이어진 서버의 도면. version은 마지막으로 받거나 올린 때의 번호다. */
+export interface CloudLink {
+  id: string
+  version: number
+}
+
 /** 실행 취소 대상이 되는 문서 상태. 화면 확대·이동과 선택은 포함하지 않는다. */
 export interface DocumentSnapshot {
   project: Project
