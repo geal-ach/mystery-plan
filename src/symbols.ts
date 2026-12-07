@@ -26,6 +26,11 @@ export type SymbolPart = {
   ridge?: boolean
   /** 펼침·당김·열림 범위를 나타내는 점선 */
   dashed?: boolean
+  /**
+   * 가로로 늘일 때 사각형이 하는 일. grow는 왼쪽을 두고 늘어난 만큼 길어지고,
+   * center는 크기 그대로 가운데를 따라간다. 없으면 설계도와 함께 늘어난다.
+   */
+  scale?: 'grow' | 'center'
 } & (
   | {
       shape: 'rect'
@@ -86,6 +91,14 @@ const outline = (
   radius,
   ...body,
 })
+
+/** 윤곽선을 두른 사각형. 아래에 깔린 것을 가린다. */
+const rect = (
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): SymbolPart => ({ shape: 'rect', x, y, width, height, ...body })
 
 /** 안쪽 사각형 */
 const inner = (
@@ -859,10 +872,22 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     outline(120, 60, 6),
     inner(8, 8, 104, 44), // 안쪽 테두리
   ],
-  // 화면이 아래
-  tv: [
-    outline(120, 20),
-    inner(6, 5, 108, 10), // 화면
+  tv_cabinet: [outline(180, 40)],
+  // 벽 쪽이 위. 긴 막대만 늘고, 가운데 짧은 막대는 크기를 지킨다.
+  tv_stand: [
+    { ...inner(0, 4, 120, 4), scale: 'grow' },
+    { ...inner(40, 0, 40, 4), scale: 'center' },
+  ],
+  // 벽 쪽이 위. 화면만 늘고, 가운데 고정 막대는 크기를 지킨다.
+  tv_wall: [
+    { ...inner(50, 0, 20, 4), scale: 'center' },
+    { ...rect(0, 4, 120, 20), scale: 'grow' },
+    { ...inner(3, 7, 114, 14), scale: 'grow' },
+  ],
+  tv_recessed: [
+    { ...inner(0, 0, 136, 36), dashed: true, scale: 'grow' }, // 매립 박스
+    { ...rect(8, 8, 120, 20), scale: 'grow' }, // 화면
+    { ...inner(11, 11, 114, 14), scale: 'grow' }, // 이중선 안쪽 테두리
   ],
   // 책등이 아래
   bookshelf: [

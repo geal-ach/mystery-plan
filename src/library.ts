@@ -31,6 +31,11 @@ interface ItemFields {
   hitHeight?: number
   /** 이어 붙이는 물건인지. 스냅이 켜져 있으면 늘 0.25격자에 맞춘다. */
   fineSnap?: boolean
+  /**
+   * 'x'면 가로로만 늘이고 줄인다. 설계도에서 scale을 정한 부품은 늘어나는 만큼
+   * 길어지거나 가운데에 크기 그대로 남는다.
+   */
+  stretch?: 'x'
 }
 
 /**
@@ -245,14 +250,50 @@ const ITEMS = [
     area: false,
   },
   {
-    id: 'tv',
-    name: 'TV',
+    id: 'tv_cabinet',
+    name: 'TV 거실장',
+    category: '거실',
+    pack: 'modern',
+    width: 180,
+    height: 40,
+    flippable: false,
+    area: false,
+  },
+  {
+    id: 'tv_stand',
+    name: '스탠드형 TV',
     category: '거실',
     pack: 'modern',
     width: 120,
-    height: 20,
+    height: 8,
     flippable: false,
     area: false,
+    hitHeight: THIN_HIT_HEIGHT,
+    stretch: 'x',
+  },
+  {
+    id: 'tv_wall',
+    name: '벽걸이형 TV',
+    category: '거실',
+    pack: 'modern',
+    width: 120,
+    height: 24,
+    flippable: false,
+    area: false,
+    hitHeight: THIN_HIT_HEIGHT,
+    stretch: 'x',
+  },
+  {
+    id: 'tv_recessed',
+    name: '매립형 TV',
+    category: '거실',
+    pack: 'modern',
+    width: 136,
+    height: 36,
+    flippable: false,
+    area: false,
+    hitHeight: 36,
+    stretch: 'x',
   },
   {
     id: 'bookshelf',

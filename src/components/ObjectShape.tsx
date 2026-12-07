@@ -506,8 +506,20 @@ function SymbolShape({
  * 설계도 부품을 가로·세로 배율로 늘린다. 좌표만 바꾸므로 선 굵기는 그대로다.
  * 배율이 다르면 원은 타원이 된다.
  */
-function scalePart(part: SymbolPart, sx: number, sy: number): SymbolPart {
+function scalePart(
+  part: SymbolPart,
+  sx: number,
+  sy: number,
+  baseWidth: number,
+): SymbolPart {
   if (sx === 1 && sy === 1) return part
+  if (part.shape === 'rect' && part.scale) {
+    // 늘어난 가로 길이. 세로는 그대로 둔다.
+    const extra = (sx - 1) * baseWidth
+    return part.scale === 'grow'
+      ? { ...part, width: part.width + extra }
+      : { ...part, x: part.x + extra / 2 }
+  }
   const small = Math.min(sx, sy)
   switch (part.shape) {
     case 'text':
@@ -676,7 +688,7 @@ function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
         .map((part, index) => (
           <Fragment key={index}>
             <SymbolShape
-              part={scalePart(part, sx, sy)}
+              part={scalePart(part, sx, sy, item.width)}
               furniture={furniture}
             />
             {/* 무늬는 바닥 면 바로 위, 다른 세부선 아래에 깐다. */}

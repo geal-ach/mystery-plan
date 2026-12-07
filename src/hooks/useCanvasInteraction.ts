@@ -80,6 +80,7 @@ import {
   placerFor,
   toolKinds,
   isGround,
+  fixedSide,
   isResizable,
   WINDOW_WIDTH_RANGE,
   placeObject,
@@ -564,9 +565,17 @@ function resizedAt(
     : null
   const by = frame?.by ?? 0
   const attach = attachFor([object.id])
+  // 가로로만 늘이는 물건은 고정된 축의 손잡이 움직임을 버린다.
+  const locked = fixedSide(object)
+  const handle = locked
+    ? {
+        dx: locked === 'width' ? 0 : gesture.handle.dx,
+        dy: locked === 'height' ? 0 : gesture.handle.dy,
+      }
+    : gesture.handle
   let sized = resizeBox(
     { ...object, x: object.x + by, y: object.y + by },
-    gesture.handle,
+    handle,
     { x: now.x - gesture.grab.x, y: now.y - gesture.grab.y },
     frame?.canvas ?? project.canvas,
     stepFor(
@@ -575,7 +584,7 @@ function resizedAt(
       object.type === 'furniture' ? object.symbol : snapItemOf(object.type),
     ),
     // 길이가 없는 축이 있으면 비율을 지킬 수 없다.
-    keepRatio && object.width > 0 && object.height > 0,
+    !locked && keepRatio && object.width > 0 && object.height > 0,
     attach && frame
       ? { ...attach, targets: frame.targets(attach.targets) }
       : attach,

@@ -1179,8 +1179,20 @@ export function positionObject(
   return translateObject(moved, along(push))
 }
 
+/**
+ * 가로로만 늘이는 물건에서 크기를 바꿀 수 없는 축. 돌린 물건은 가로세로가
+ * 바뀌어 보이므로 화면의 세로 길이가 긴 방향이면 width가 고정된다.
+ */
+export const fixedSide = (object: PlanObject): 'width' | 'height' | null =>
+  object.type === 'furniture' && libraryItem(object.symbol).stretch === 'x'
+    ? isVertical(object.rotation)
+      ? 'width'
+      : 'height'
+    : null
+
 /** 크기를 속성 단에서 직접 고칠 수 있는 축인지 */
 export const canSetSize = (object: PlanObject, side: 'width' | 'height') =>
+  fixedSide(object) !== side &&
   // 문의 상자는 폭에서, 자유 글자의 영역은 글자 크기에서 정해진다.
   // 경로와 치수선의 크기는 점으로만 바꾼다. 폭이 0인 축은 늘릴 비율이 없다.
   // 창문의 긴 방향은 폭 칸이 맡는다.

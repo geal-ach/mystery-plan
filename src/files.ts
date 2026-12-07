@@ -961,7 +961,7 @@ const REPLACED_SYMBOLS: Record<string, string> = {
 }
 
 /**
- * 옛 TV(120×20)는 스탠드형 TV의 기본 크기로 읽는다. 늘려 읽으면 패널이
+ * 옛 TV는 스탠드형 TV의 기본 크기(120×8)로 읽는다. 늘려 읽으면 패널이
  * 찌그러지므로 가운데를 맞춰 기본 크기로 바꾼다.
  */
 function toDefaultTv(box: unknown) {
@@ -977,8 +977,8 @@ function toDefaultTv(box: unknown) {
   }
   // 방향 90·270은 가로세로가 바뀐 모습이 상자의 크기다.
   const turned = rotation === 90 || rotation === 270
-  const w = turned ? 66 : 160
-  const h = turned ? 160 : 66
+  const w = turned ? 8 : 120
+  const h = turned ? 120 : 8
   box.x = x + (width - w) / 2
   box.y = y + (height - h) / 2
   box.width = w
