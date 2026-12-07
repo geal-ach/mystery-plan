@@ -13,7 +13,6 @@ import { useEffect, useRef, useState } from 'react'
 import { downloadDocument } from '../files'
 import { openFromInput } from '../openFile'
 import { showHome } from '../screen'
-import { AccountButton } from '../auth/AccountButton'
 import { SettingsButton } from '../auth/SettingsButton'
 import { CloudButtons } from './CloudButtons'
 import { ManualButton } from './ManualButton'
@@ -263,7 +262,6 @@ export function TopBar() {
         </Button>
         <ManualButton />
         <SettingsButton />
-        <AccountButton />
         {exporting && <ExportDialog onClose={() => setExporting(false)} />}
         {creating && (
           <NewDocumentDialog
