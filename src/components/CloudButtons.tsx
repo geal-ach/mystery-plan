@@ -533,7 +533,7 @@ export function CloudButtons({ onSaveFile }: { onSaveFile: () => void }) {
         onClick={cloud.save}
       >
         <Icon aria-hidden="true" />
-        <span className="max-[1850px]:sr-only">클라우드 저장</span>
+        <span className="max-bar:sr-only">클라우드 저장</span>
       </Button>
       {savedAt && (
         <time
@@ -552,7 +552,7 @@ export function CloudButtons({ onSaveFile }: { onSaveFile: () => void }) {
         onClick={() => setOpening(true)}
       >
         <CloudDownload aria-hidden="true" />
-        <span className="max-[1850px]:sr-only">클라우드 열기</span>
+        <span className="max-bar:sr-only">클라우드 열기</span>
       </Button>
       <SaveMenu
         cloud={cloud}

@@ -149,7 +149,7 @@ export function TopBar() {
         }}
       >
         <House aria-hidden="true" />
-        <span className="max-[1850px]:sr-only">홈</span>
+        <span className="max-bar:sr-only">홈</span>
       </Button>
       <h1 className="shrink-0">
         <img src={logo} alt="MYSTERY PLAN" className="h-8" />
@@ -170,7 +170,7 @@ export function TopBar() {
             }}
           >
             <FilePlus aria-hidden="true" />
-            <span className="max-[1850px]:sr-only">새 도면</span>
+            <span className="max-bar:sr-only">새 도면</span>
           </Button>
           <Button
             variant="ghost"
@@ -179,7 +179,7 @@ export function TopBar() {
             onClick={() => fileRef.current?.click()}
           >
             <FolderOpen aria-hidden="true" />
-            <span className="max-[1850px]:sr-only">열기</span>
+            <span className="max-bar:sr-only">열기</span>
           </Button>
           <Button
             variant="ghost"
@@ -188,7 +188,7 @@ export function TopBar() {
             onClick={save}
           >
             <Save aria-hidden="true" />
-            <span className="max-[1850px]:sr-only">저장</span>
+            <span className="max-bar:sr-only">저장</span>
           </Button>
           <CloudButtons onSaveFile={save} />
           <input
@@ -208,7 +208,7 @@ export function TopBar() {
             onClick={undo}
           >
             <Undo2 aria-hidden="true" />
-            <span className="max-[1970px]:sr-only">실행 취소</span>
+            <span className="max-bar:sr-only">실행 취소</span>
           </Button>
           <Button
             variant="ghost"
@@ -217,7 +217,7 @@ export function TopBar() {
             onClick={redo}
           >
             <Redo2 aria-hidden="true" />
-            <span className="max-[1970px]:sr-only">다시 실행</span>
+            <span className="max-bar:sr-only">다시 실행</span>
           </Button>
         </div>
         <Divider />
