@@ -202,8 +202,8 @@ export function HomeScreen({ userId }: { userId: string }) {
         <NewDocumentDialog
           // 보관본이 있으면 새로 만들 때 그 보관본이 대신 바뀐다.
           replacing={resumeName !== null}
-          onCreate={(size) => {
-            newDocument(size)
+          onCreate={(size, start) => {
+            newDocument(size, start)
             showEditor()
           }}
           onClose={() => setCreating(false)}

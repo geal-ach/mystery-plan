@@ -235,7 +235,7 @@ export function TopBar() {
         {exporting && <ExportDialog onClose={() => setExporting(false)} />}
         {creating && (
           <NewDocumentDialog
-            onCreate={(size) => newDocument(size)}
+            onCreate={(size, start) => newDocument(size, start)}
             onClose={() => setCreating(false)}
           />
         )}
