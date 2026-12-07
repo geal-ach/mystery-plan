@@ -8,9 +8,13 @@ export function SettingsButton() {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button variant="ghost" title="설정" onClick={() => setOpen(true)}>
+      <Button
+        variant="ghost"
+        title="설정"
+        aria-label="설정"
+        onClick={() => setOpen(true)}
+      >
         <Settings aria-hidden="true" />
-        설정
       </Button>
       {open && <SettingsDialog onClose={() => setOpen(false)} />}
     </>
