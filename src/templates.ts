@@ -4,7 +4,7 @@
  * id가 겹치지 않는다.
  */
 import { createWall } from './objects'
-import { createSheet, sheetName } from './sheets'
+import { createSheet } from './sheets'
 import type { DocumentSnapshot, PlanObject, Size } from './types'
 
 /** 격자 한 칸. 템플릿의 모든 좌표는 이 값의 배수다. */
@@ -128,9 +128,9 @@ const MANSION: Template = {
 
 export const TEMPLATES: Template[] = [STUDIO, TWO_BEDROOM, OFFICE, MANSION]
 
-/** 템플릿으로 새 도면을 만든다. 벽만 놓인 시트 한 장이다. */
+/** 템플릿으로 새 도면을 만든다. 벽만 놓인 시트 한 장이고, 시트 이름은 템플릿 이름이다. */
 export function buildTemplate({ name, canvas, walls }: Template): DocumentSnapshot {
-  const sheet = createSheet(sheetName(1))
+  const sheet = createSheet(name)
   sheet.objects = walls.flatMap(([x1, y1, x2, y2]): PlanObject[] => {
     const wall = createWall({ x: x1, y: y1 }, { x: x2, y: y2 })
     return wall ? [wall] : []
