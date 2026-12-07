@@ -19,7 +19,7 @@ import { ManualButton } from './ManualButton'
 import { settle } from '../focus'
 import { ExportDialog } from './ExportDialog'
 import { NewDocumentDialog } from './NewDocumentDialog'
-import { selectSheet, useEditorStore } from '../store'
+import { useEditorStore } from '../store'
 import { Button } from './Button'
 import logo from '../assets/logo-horizontal.svg'
 
@@ -56,37 +56,6 @@ function ProjectName() {
         e.currentTarget.blur()
       }}
     />
-  )
-}
-
-/** 지금 보는 시트를 고른다. */
-function SheetSelect() {
-  const sheets = useEditorStore((s) => s.sheets)
-  const current = useEditorStore((s) => selectSheet(s).id)
-  const interacting = useEditorStore((s) => s.interacting)
-  const showSheet = useEditorStore((s) => s.showSheet)
-
-  return (
-    <select
-      aria-label="현재 시트"
-      className="h-(--input-height) w-40 min-w-28 shrink truncate rounded-(--radius) border border-edge bg-input px-2 text-ink disabled:text-muted"
-      value={current}
-      disabled={interacting}
-      onChange={(e) => {
-        const { value } = e.target
-        // 입력 중이던 값은 지금 시트에 먼저 넣는다. 이 칸의 포커스도 풀어
-        // 방향키와 단축키가 여기에 걸리지 않게 한다.
-        settle()
-        e.target.blur()
-        showSheet(value)
-      }}
-    >
-      {sheets.map(({ id, name }) => (
-        <option key={id} value={id}>
-          {name}
-        </option>
-      ))}
-    </select>
   )
 }
 
@@ -188,7 +157,6 @@ export function TopBar() {
       <div className="min-w-12 border-l border-edge pl-2">
         <ProjectName />
       </div>
-      <SheetSelect />
       <VersionSelect />
       <div className="ml-auto flex items-center gap-2">
         <div className="flex gap-1">
