@@ -7,7 +7,6 @@ import {
   listRecent,
   type RecentItem,
   recentDocument,
-  removeRecent,
   resumeRecent,
 } from '../autosave'
 import { formatTime } from '../cloud'
@@ -21,7 +20,7 @@ import { Button } from './Button'
 import { CloudOpenDialog } from './CloudButtons'
 import { ManualButton } from './ManualButton'
 import { NewDocumentDialog } from './NewDocumentDialog'
-import { GALLERY, PlanCard, PlanPreview } from './PlanCard'
+import { PlanPreview } from './PlanCard'
 import { TemplateDialog } from './TemplateDialog'
 
 /** 서버 시각 문자열의 날짜. 해석할 수 없으면 그대로 둔다. */
@@ -37,7 +36,7 @@ function NoticeColumn({ notices }: { notices: Notice[] }) {
   return (
     <aside
       aria-label="공지사항"
-      className="panel-scroll w-72 shrink-0 border-r border-edge bg-panel"
+      className="panel-scroll w-72 shrink-0 border-l border-edge bg-panel"
     >
       <ul className="flex flex-col">
         {notices.map((notice) => (
@@ -118,13 +117,12 @@ export function HomeScreen({ userId }: { userId: string }) {
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
-        <NoticeColumn notices={notices} />
         <div className="flex min-w-0 flex-1 flex-col items-center overflow-y-auto p-8">
           <div className="flex w-full max-w-5xl flex-col items-center gap-6">
             {latest ? (
               <button
                 type="button"
-                className="flex h-[56vh] min-h-72 w-full shrink-0 cursor-pointer flex-col overflow-hidden rounded-(--radius-lg) border border-edge bg-elevated text-left hover:bg-hover"
+                className="flex h-[50vh] w-full shrink-0 cursor-pointer flex-col overflow-hidden rounded-(--radius-lg) border border-edge bg-elevated text-left hover:bg-hover"
                 onClick={() => open(latest)}
               >
                 <span className="flex min-h-0 flex-1 items-center justify-center bg-paper p-6">
@@ -143,7 +141,7 @@ export function HomeScreen({ userId }: { userId: string }) {
                 </span>
               </button>
             ) : (
-              <div className="flex h-[56vh] min-h-72 w-full shrink-0 items-center justify-center overflow-hidden rounded-(--radius-lg) border border-edge bg-panel p-4">
+              <div className="flex h-[50vh] w-full shrink-0 items-center justify-center overflow-hidden rounded-(--radius-lg) border border-edge bg-panel p-4">
                 <img
                   src={loginPlan}
                   alt=""
@@ -170,34 +168,6 @@ export function HomeScreen({ userId }: { userId: string }) {
                 템플릿
               </Button>
             </div>
-            {recent.length > 0 && (
-              <ul className={GALLERY} aria-label="최근 작업">
-                {recent.map((item) => (
-                  <PlanCard
-                    key={item.id}
-                    name={item.name}
-                    detail={formatTime(new Date(item.at).toISOString())}
-                    preview={
-                      <PlanPreview
-                        cacheKey={previewKey(item)}
-                        document={() => recentDocument(userId, item.id)}
-                      />
-                    }
-                    onClick={() => open(item)}
-                    onRemove={() => {
-                      if (
-                        !window.confirm(
-                          `‘${item.name}’을(를) 최근 작업에서 지울까요?`,
-                        )
-                      )
-                        return
-                      removeRecent(userId, item.id)
-                      setRecent(listRecent(userId))
-                    }}
-                  />
-                ))}
-              </ul>
-            )}
             <div className="flex flex-wrap justify-center gap-2">
               <Button onClick={() => setCloud(true)}>
                 <CloudDownload aria-hidden="true" />
@@ -221,6 +191,7 @@ export function HomeScreen({ userId }: { userId: string }) {
             </div>
           </div>
         </div>
+        <NoticeColumn notices={notices} />
       </div>
       {creating && (
         <NewDocumentDialog
