@@ -131,7 +131,7 @@ export function LoginScreen() {
           className="absolute inset-12 hidden size-[calc(100%-6rem)] object-contain object-center md:block"
         />
         <h1 className="relative">
-          <img src={logo} alt="MYSTERY PLAN" className="h-10" />
+          <img src={logo} alt="MYSTERY PLAN" className="h-12" />
         </h1>
       </section>
       <div className="mb-auto flex shrink-0 justify-center p-8 md:mb-0 md:w-1/3 md:min-w-[420px] md:overflow-y-auto md:border-l md:border-edge md:bg-panel">
