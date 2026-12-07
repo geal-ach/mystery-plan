@@ -79,6 +79,23 @@ export async function listCloud(page: number) {
   }
 }
 
+/**
+ * 서버의 도면을 지운다. 이미 없으면 지운 것으로 본다. 지금 도면이 그 항목과
+ * 이어져 있으면 연결을 끊는다. 실패하면 오류 문구를, 성공하면 null을 돌려준다.
+ */
+export async function deleteFromCloud(id: string): Promise<string | null> {
+  try {
+    await pb.collection(COLLECTION).delete(id)
+  } catch (error) {
+    if (statusOf(error) !== 404) {
+      return failureText(error, '도면을 지우지 못했습니다.')
+    }
+  }
+  const state = useEditorStore.getState()
+  if (state.cloud?.id === id) state.markCloudSaved(null, state.epoch)
+  return null
+}
+
 export type LoadResult =
   | { status: 'ok'; doc: DocumentSnapshot; link: CloudLink }
   | { status: 'error'; message: string }

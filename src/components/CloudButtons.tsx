@@ -4,10 +4,12 @@ import {
   CloudDownload,
   CloudUpload,
   Save,
+  Trash2,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   checkNewer,
+  deleteFromCloud,
   type Asker,
   type Choice,
   type CloudEntry,
@@ -174,6 +176,8 @@ export function CloudOpenDialog({
   const [loadingMore, setLoadingMore] = useState(false)
   /** 열 도면을 골랐으나 지금 도면의 저장 여부를 묻는 중 */
   const [asking, setAsking] = useState<CloudEntry | null>(null)
+  /** 지울 도면을 골랐으나 확인을 기다리는 중 */
+  const [deleting, setDeleting] = useState<CloudEntry | null>(null)
   const [busy, setBusy] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
@@ -233,6 +237,22 @@ export function CloudOpenDialog({
     ref.current?.close()
   }
 
+  const remove = async (entry: CloudEntry) => {
+    setBusy(true)
+    const message = await deleteFromCloud(entry.id)
+    setBusy(false)
+    setDeleting(null)
+    if (message) {
+      window.alert(message)
+      return
+    }
+    setListing((now) =>
+      now.status === 'ready'
+        ? { ...now, items: now.items.filter((item) => item.id !== entry.id) }
+        : now,
+    )
+  }
+
   const choose = (entry: CloudEntry) => {
     if (isDirty(useEditorStore.getState())) setAsking(entry)
     else void open(entry)
@@ -258,7 +278,23 @@ export function CloudOpenDialog({
     >
       <div className="flex flex-col gap-3">
         <h2 className="text-title font-semibold">클라우드 열기</h2>
-        {asking ? (
+        {deleting ? (
+          <>
+            <p>‘{deleting.name}’을(를) 서버에서 지울까요? 되돌릴 수 없습니다.</p>
+            <div className="flex justify-end gap-2">
+              <Button disabled={busy} onClick={() => setDeleting(null)}>
+                취소
+              </Button>
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => void remove(deleting)}
+              >
+                지우기
+              </Button>
+            </div>
+          </>
+        ) : asking ? (
           <>
             <p>
               지금 도면에 저장하지 않은 변경이 있습니다. ‘{asking.name}’을(를)
@@ -302,11 +338,11 @@ export function CloudOpenDialog({
               (listing.items.length ? (
                 <ul className="flex max-h-80 flex-col overflow-y-auto">
                   {listing.items.map((entry) => (
-                    <li key={entry.id}>
+                    <li key={entry.id} className="flex items-center gap-1">
                       <button
                         type="button"
                         disabled={busy}
-                        className="flex w-full cursor-pointer items-baseline justify-between gap-3 rounded-(--radius) px-2 py-1.5 text-left hover:bg-hover disabled:text-muted"
+                        className="flex min-w-0 flex-1 cursor-pointer items-baseline justify-between gap-3 rounded-(--radius) px-2 py-1.5 text-left hover:bg-hover disabled:text-muted"
                         onClick={() => choose(entry)}
                       >
                         <span className="min-w-0 truncate">{entry.name}</span>
@@ -314,6 +350,15 @@ export function CloudOpenDialog({
                           {formatTime(entry.updated)}
                         </span>
                       </button>
+                      <Button
+                        variant="ghost"
+                        title="지우기"
+                        aria-label={`${entry.name} 지우기`}
+                        disabled={busy}
+                        onClick={() => setDeleting(entry)}
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </Button>
                     </li>
                   ))}
                   {listing.more && (
