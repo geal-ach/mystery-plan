@@ -38,7 +38,7 @@ export function CanvasSize({
           </option>
         ))}
       </select>
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
         {/* 바깥에서 크기가 바뀌면 칸을 새로 만들어 보여 준다. */}
         <SizeBox
           key={`w${size.width}`}
@@ -46,6 +46,9 @@ export function CanvasSize({
           value={size.width}
           onCommit={(width) => onChange({ ...size, width })}
         />
+        <span className="text-secondary" aria-hidden="true">
+          ×
+        </span>
         <SizeBox
           key={`h${size.height}`}
           label="세로"
