@@ -419,7 +419,7 @@ function ConflictDialog({
       className="m-auto w-96 max-w-[90vw] rounded-(--radius-lg) border border-edge bg-panel p-4 text-ink backdrop:bg-app/60"
     >
       <div className="flex flex-col gap-3">
-        <p>{message}</p>
+        <p className="break-keep">{message}</p>
         <div className="flex justify-end gap-2">
           <Button onClick={() => choose('cancel')}>취소</Button>
           {options.map(({ value, label }, i) => (

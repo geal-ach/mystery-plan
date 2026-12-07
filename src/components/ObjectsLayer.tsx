@@ -571,27 +571,6 @@ export function ObjectsLayer({
           />
         )
       })}
-      {/* 연결 표기는 지금 시간대에 있는 물건에만 붙는다. */}
-      {objects.map((object) => {
-        const link = linkOf(links, object.id)
-        const partner =
-          link && findObject(sheets, partnerOf(link, object.id))
-        return partner ? (
-          <LinkBadge
-            key={object.id}
-            object={object}
-            sheetName={partner.sheet.name}
-            // 이어진 상대가 이 버전에 없으면 표기도 내보내지 않는다.
-            hidden={
-              isDimmed(object, version) ||
-              !inVersion(partner.object, version)
-            }
-            canvas={canvas}
-            offset={offsetOf(object.id)}
-            visible={object.id !== editingId}
-          />
-        ) : null
-      })}
       {/* 고른 경로의 안내선. 객체 묶음 밖이라 그림 내보내기에는 없다. */}
       {selected.map((object) =>
         object.type === 'footpath' ||
@@ -681,6 +660,27 @@ export function ObjectsLayer({
           middleEdge={middleEdge}
         />
       )}
+      {/* 연결 표기는 지금 시간대에 있는 물건에만 붙는다. 손잡이에 가리지 않게 맨 위에 그린다. */}
+      {objects.map((object) => {
+        const link = linkOf(links, object.id)
+        const partner =
+          link && findObject(sheets, partnerOf(link, object.id))
+        return partner ? (
+          <LinkBadge
+            key={object.id}
+            object={object}
+            sheetName={partner.sheet.name}
+            // 이어진 상대가 이 버전에 없으면 표기도 내보내지 않는다.
+            hidden={
+              isDimmed(object, version) ||
+              !inVersion(partner.object, version)
+            }
+            canvas={canvas}
+            offset={offsetOf(object.id)}
+            visible={object.id !== editingId}
+          />
+        ) : null
+      })}
     </Layer>
   )
 }
