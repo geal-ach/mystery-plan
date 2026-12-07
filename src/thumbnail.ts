@@ -44,6 +44,16 @@ function previewStage(project: Project, objects: PlanObject[]) {
   )
 }
 
+/** 종이 가장자리에 테두리를 긋는다. 배경이 어두워도 종이 경계가 보이게 한다. */
+function frame(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.strokeStyle = '#6f7988'
+  ctx.lineWidth = Math.max(2, canvas.width / 240)
+  const inset = ctx.lineWidth / 2
+  ctx.strokeRect(inset, inset, canvas.width - ctx.lineWidth, canvas.height - ctx.lineWidth)
+}
+
 async function draw({ project, sheets }: DocumentSnapshot, side: number) {
   const sheet = sheets[0]
   const objects = sceneView(sheet.objects, activeScene(sheet.scenes, null))
@@ -51,6 +61,7 @@ async function draw({ project, sheets }: DocumentSnapshot, side: number) {
   try {
     flushSync(() => root.render(previewStage(project, objects)))
     const image = await renderPreview(project, objects, side)
+    frame(image)
     return image.toDataURL('image/png')
   } finally {
     root.unmount()

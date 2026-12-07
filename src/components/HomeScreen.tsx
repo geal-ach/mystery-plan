@@ -127,7 +127,7 @@ export function HomeScreen({ userId }: { userId: string }) {
                 className="flex w-[min(100%,48rem,80vh)] aspect-4/3 shrink-0 cursor-pointer flex-col overflow-hidden rounded-(--radius-lg) border border-edge bg-elevated text-left hover:bg-hover"
                 onClick={() => open(latest)}
               >
-                <span className="flex min-h-0 flex-1 items-center justify-center bg-paper p-6">
+                <span className="flex min-h-0 flex-1 items-center justify-center bg-app p-6">
                   <PlanPreview
                     cacheKey={previewKey(latest)}
                     document={() => recentDocument(userId, latest.id)}

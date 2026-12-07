@@ -29,7 +29,7 @@ export function PlanCard({
         className="flex w-full cursor-pointer flex-col overflow-hidden rounded-(--radius-lg) border border-edge bg-elevated text-left hover:bg-hover"
         onClick={onClick}
       >
-        <span className="flex aspect-4/3 items-center justify-center border-b border-edge bg-paper p-2">
+        <span className="flex aspect-4/3 items-center justify-center border-b border-edge bg-app p-2">
           {preview}
         </span>
         <span className="flex min-w-0 flex-col gap-1 px-3 py-2">

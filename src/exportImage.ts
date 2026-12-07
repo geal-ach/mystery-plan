@@ -200,7 +200,8 @@ export async function renderPreview(
     project,
     {
       transparent: false,
-      grid: false,
+      // 미리보기도 도면의 격자 간격대로 긋는다.
+      grid: true,
       scale: Math.min(1, maxSide / Math.max(width, height)),
       theme: 'mono',
     },
