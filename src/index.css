@@ -38,6 +38,15 @@
   --input-height: 34px;
   --button-height: 34px;
   --icon-size: 18px;
+  /*
+   * 라이브러리 띠의 높이 상한. 도면 영역이 창 높이의 60% 이상 남게, 창 높이의
+   * 40%에서 상단바·시간대 바(40px)·상태바를 뺀다. 아주 낮은 창에서도 검색 줄과
+   * 물건 한 줄은 보이게 바닥을 둔다.
+   */
+  --library-max-height: max(
+    calc(40vh - var(--toolbar-height) - 40px - var(--statusbar-height)),
+    88px
+  );
 }
 
 @theme inline {
@@ -163,10 +172,11 @@
 
 /*
  * 가로로 넘기는 줄. 스크롤바 자리를 늘 두어, 목록이 줄어도 높이가 바뀌지 않는다.
+ * 줄이 놓인 띠에 높이 상한이 걸려 모자라면 세로로도 넘긴다.
  */
 .strip-scroll {
   overflow-x: scroll;
-  overflow-y: hidden;
+  overflow-y: auto;
 }
 
 .strip-scroll::-webkit-scrollbar {

@@ -152,9 +152,9 @@ export function Library() {
   return (
     <section
       aria-label="오브젝트 라이브러리"
-      className="flex shrink-0 flex-col gap-2 border-t border-edge bg-panel pt-2 pb-1"
+      className="flex max-h-(--library-max-height) shrink-0 flex-col gap-2 border-t border-edge bg-panel pt-2 pb-1"
     >
-      <div className="flex items-center gap-2 px-3">
+      <div className="flex shrink-0 items-center gap-2 px-3">
         <label className="flex h-(--input-height) w-56 shrink-0 items-center gap-1.5 rounded-(--radius) border border-edge bg-input pl-2 pr-1 focus-within:border-secondary">
           <Search className="text-secondary" aria-hidden="true" />
           <input
@@ -182,7 +182,10 @@ export function Library() {
           ))}
         </div>
       </div>
-      <div className="strip-scroll flex gap-2 px-3" onWheel={scrollSideways}>
+      <div
+        className="strip-scroll flex min-h-0 gap-2 px-3"
+        onWheel={scrollSideways}
+      >
         {items.length === 0 ? (
           <p className="flex h-27 flex-1 items-center justify-center">
             검색 결과 없음
