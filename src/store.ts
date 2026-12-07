@@ -55,6 +55,12 @@ import {
 import { findObject, linkOf, partnerOf, pruneLinks } from './links'
 import { resizeWalkway } from './walkway'
 import { numberCopies } from './markers'
+import {
+  groupObjects,
+  pruneGroups,
+  ungroupObjects,
+  withGroupMates,
+} from './groups'
 import { SIGHT_TURN } from './sight'
 import type {
   CloudLink,
@@ -257,7 +263,11 @@ interface EditorState extends DocumentSnapshot {
   rotatePlacement: () => void
   togglePlacementFlip: () => void
   cyclePlacementKind: () => void
-  /** 하나만 고른다. null이면 모두 푼다. */
+  /** 고른 객체를 새 묶음 하나로 묶는다. 이미 묶인 것이 섞여 있으면 그 묶음은 풀린다. */
+  groupSelected: () => void
+  /** 고른 객체가 속한 묶음을 푼다. */
+  ungroupSelected: () => void
+  /** 하나만 고른다. null이면 모두 푼다. 묶음에 속하면 묶음 전체를 고른다. */
   select: (id: string | null) => void
   selectMany: (ids: string[]) => void
   /** 고른 것에 더하거나, 이미 고른 것이면 뺀다. */
@@ -333,6 +343,10 @@ const keepSelected = (ids: string[], state: SceneChoice) => {
   return ids.filter((id) => present.has(id))
 }
 
+/** ids에 같은 묶음의 물건을 더한 선택. 지금 보는 곳에 있는 것만 더한다. */
+const withMates = (state: SceneChoice, ids: string[]) =>
+  withGroupMates(selectObjects(state), ids)
+
 /** 지금 시트에서 보는 시간대와 화면 위치 */
 const placeOf = ({ sceneId, view, viewport }: EditorState): SheetPlace => ({
   sceneId,
@@ -407,12 +421,10 @@ const commitView = (
   const state = useEditorStore.getState()
   const { objects, scenes } = selectSheet(state)
   const active = activeScene(scenes, state.sceneId)
+  // 지우거나 복제해 하나만 남은 묶음은 푼다.
   commitSheet({
-    objects: applyView(
-      objects,
-      active,
-      change(sceneView(objects, active)),
-      replay,
+    objects: pruneGroups(
+      applyView(objects, active, change(sceneView(objects, active)), replay),
     ),
   })
 }
@@ -948,14 +960,35 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       placementKind: (state.placementKind + 1) % kindCount(state.tool),
     })),
 
-  select: (id) => set({ selectedIds: id === null ? [] : [id] }),
-  selectMany: (ids) => set({ selectedIds: ids }),
-  toggleSelect: (id) =>
-    set(({ selectedIds }) => ({
-      selectedIds: selectedIds.includes(id)
-        ? selectedIds.filter((other) => other !== id)
-        : [...selectedIds, id],
+  select: (id) =>
+    set((state) => ({
+      selectedIds: id === null ? [] : withMates(state, [id]),
     })),
+  selectMany: (ids) =>
+    set((state) => ({ selectedIds: withMates(state, ids) })),
+  // 묶음에 속한 것은 묶음째 더하고 뺀다.
+  toggleSelect: (id) =>
+    set((state) => {
+      const { selectedIds } = state
+      const group = withMates(state, [id])
+      return {
+        selectedIds: selectedIds.includes(id)
+          ? selectedIds.filter((other) => !group.includes(other))
+          : [...selectedIds, ...group.filter((o) => !selectedIds.includes(o))],
+      }
+    }),
+
+  groupSelected: () => {
+    const { objects } = selectSheet(get())
+    const next = groupObjects(objects, get().selectedIds)
+    if (next) commitSheet({ objects: next })
+  },
+
+  ungroupSelected: () => {
+    const { objects } = selectSheet(get())
+    const next = ungroupObjects(objects, get().selectedIds)
+    if (next) commitSheet({ objects: next })
+  },
 
   zoom: (anchor, factor) =>
     set((state) => ({ view: zoomAt(state.view, anchor, factor) })),

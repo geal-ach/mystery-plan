@@ -1,3 +1,4 @@
+import { pruneGroups } from './groups'
 import { readHiddenIn } from './versions'
 import {
   CALLOUT_BORDER_RANGE,
@@ -910,6 +911,9 @@ function readSheet(
     const hiddenIn = readHiddenIn(raw.hiddenIn)
     if (hiddenIn) next.hiddenIn = hiddenIn
     else delete next.hiddenIn
+    if (typeof raw.groupId === 'string' && raw.groupId) {
+      next.groupId = raw.groupId
+    } else delete next.groupId
     // 마커의 숨김은 readMarker가 읽었다.
     if (next.type !== 'marker') {
       if (raw.hidden === true) next.hidden = true
@@ -930,7 +934,7 @@ function readSheet(
     }
     list[i] = next
   }
-  return { id: data.id, name, objects: list, scenes }
+  return { id: data.id, name, objects: pruneGroups(list), scenes }
 }
 
 const isLink = (l: unknown): l is Link =>

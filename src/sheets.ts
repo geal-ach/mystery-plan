@@ -2,6 +2,7 @@
  * 시트. 프로젝트 하나에 도면 여러 장을 두며, 시트마다 객체와 시간대가 따로다.
  * 시트·객체·시간대는 이름과 상관없는 id로 가리킨다.
  */
+import { regroup } from './groups'
 import type { Sheet } from './types'
 
 export const MAX_SHEETS = 50
@@ -41,18 +42,20 @@ export function copySheet(sheet: Sheet) {
       ...scene,
       id: sceneIds.get(scene.id)!,
     })),
-    objects: sheet.objects.map((object) => ({
-      ...object,
-      id: crypto.randomUUID(),
-      ...(object.states && {
-        states: Object.fromEntries(
-          Object.entries(object.states).map(([id, state]) => [
-            sceneIds.get(id)!,
-            state,
-          ]),
-        ),
-      }),
-    })),
+    objects: regroup(
+      sheet.objects.map((object) => ({
+        ...object,
+        id: crypto.randomUUID(),
+        ...(object.states && {
+          states: Object.fromEntries(
+            Object.entries(object.states).map(([id, state]) => [
+              sceneIds.get(id)!,
+              state,
+            ]),
+          ),
+        }),
+      })),
+    ),
   }
   return { copy, sceneIds }
 }

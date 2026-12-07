@@ -1734,6 +1734,17 @@ export function useCanvasInteraction(
           const mouse = mouseRef.current
           state.paste(mouse && screenToDrawing(mouse, state.view))
         }
+      } else if (
+        e.code === 'KeyG' &&
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey
+      ) {
+        // 브라우저의 찾기 단축키가 뜨지 않게 늘 막는다.
+        e.preventDefault()
+        const busy = drafting || (current !== null && current.kind !== 'pan')
+        if (e.repeat || busy) return
+        if (e.shiftKey) state.ungroupSelected()
+        else state.groupSelected()
       } else if (e.key === 'Backspace' && drafting) {
         e.preventDefault()
         setPath(pathRef.current.slice(0, -1))

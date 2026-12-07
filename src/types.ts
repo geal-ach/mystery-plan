@@ -119,6 +119,8 @@ export interface ObjectCore<T extends ObjectType = ObjectType> {
   hidden?: boolean
   /** 이 객체가 보이지 않는 도면 버전. 없으면 모든 버전에 보인다. */
   hiddenIn?: Version[]
+  /** 같은 값을 가진 객체끼리 한 묶음이다. 시간대와 상관없고, 묶지 않았으면 없다. */
+  groupId?: string
   /** 시간대 id별 상태. 시간대가 둘 이상일 때만 있고, 없는 시간대에는 없다. */
   states?: Record<string, SceneState>
 }

@@ -24,6 +24,7 @@ import {
   BringToFront,
   Eye,
   EyeOff,
+  Group,
   Hash,
   MoveUpRight,
   Italic,
@@ -33,6 +34,7 @@ import {
   TextAlignStart,
   Trash2,
   Underline,
+  Ungroup,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -153,6 +155,7 @@ import type {
   TextObject,
   VerticalAlign,
 } from '../types'
+import { isOneGroup } from '../groups'
 import { Button } from './Button'
 import { ColorPicker } from './ColorPicker'
 import { LinkFields } from './LinkFields'
@@ -1998,6 +2001,42 @@ function AlignFields({ count }: { count: number }) {
   )
 }
 
+/** 여럿을 골랐을 때의 묶기와 풀기 */
+function GroupFields() {
+  const view = useEditorStore(selectObjects)
+  const selectedIds = useEditorStore((s) => s.selectedIds)
+  const group = useEditorStore((s) => s.groupSelected)
+  const ungroup = useEditorStore((s) => s.ungroupSelected)
+  const targets = view.filter((o) => selectedIds.includes(o.id))
+  const grouped = targets.some((o) => o.groupId)
+  // 고른 것이 이미 묶음 하나뿐이면 다시 묶을 것이 없다.
+  const whole = isOneGroup(targets)
+  if (whole && grouped) {
+    return (
+      <Section>
+        <Button onClick={ungroup}>
+          <Ungroup aria-hidden="true" />
+          그룹 해제
+        </Button>
+      </Section>
+    )
+  }
+  return (
+    <Section>
+      <Button onClick={group}>
+        <Group aria-hidden="true" />
+        그룹으로 묶기
+      </Button>
+      {grouped && (
+        <Button onClick={ungroup}>
+          <Ungroup aria-hidden="true" />
+          그룹 해제
+        </Button>
+      )}
+    </Section>
+  )
+}
+
 /** 아무것도 고르지 않았을 때 보이는 도면 속성. 크기와 축척은 여기서 고친다. */
 function DocumentFields() {
   const project = useEditorStore((s) => s.project)
@@ -2212,6 +2251,7 @@ export function PropertiesPanel() {
           {count > 1 && (
             <>
               <span>{count}개 선택</span>
+              <GroupFields />
               <SceneFields />
               <VersionFields />
               <AlignFields count={count} />

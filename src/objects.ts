@@ -93,6 +93,7 @@ import type {
   WindowObject,
   WindowOpenState,
 } from './types'
+import { regroup } from './groups'
 import { SYMBOLS } from './symbols'
 import {
   BORDER_WIDTH_RANGE,
@@ -1624,7 +1625,8 @@ export function cloneObjects(
     x: offset.x + keepAxis(free, box.x + offset.x, box.width, canvas.width),
     y: offset.y + keepAxis(free, box.y + offset.y, box.height, canvas.height),
   }
-  return objects.map((object) => cloneObject(object, delta, canvas))
+  // 복제본은 원본과 다른 새 묶음이다.
+  return regroup(objects.map((object) => cloneObject(object, delta, canvas)))
 }
 
 /**
