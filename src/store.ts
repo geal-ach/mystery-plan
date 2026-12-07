@@ -119,6 +119,8 @@ interface EditorState extends DocumentSnapshot {
   libraryItemId: LibraryItemId | null
   /** 라이브러리에서 골라 보는 분류. null이면 전체다. 저장하지 않는다. */
   libraryCategory: LibraryCategory | null
+  /** 즐겨찾기한 물건. 계정별로 자동 보관하며 도면과는 따로 둔다. */
+  favorites: LibraryItemId[]
   gridVisible: boolean
   snapMode: SnapMode
   /** 다른 객체의 변·중앙선에 달라붙는 스냅 */
@@ -257,6 +259,7 @@ interface EditorState extends DocumentSnapshot {
   /** 물건을 고르고 object 도구로 바꾼다. */
   selectLibraryItem: (id: LibraryItemId) => void
   showCategory: (category: LibraryCategory | null) => void
+  toggleFavorite: (id: LibraryItemId) => void
   toggleGrid: () => void
   cycleSnap: () => void
   toggleAttachSnap: () => void
@@ -467,6 +470,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   tool: 'select',
   libraryItemId: null,
   libraryCategory: null,
+  favorites: [],
   gridVisible: true,
   snapMode: 'full',
   attachSnap: true,
@@ -932,6 +936,13 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     ),
 
   showCategory: (libraryCategory) => set({ libraryCategory }),
+
+  toggleFavorite: (id) =>
+    set((state) => ({
+      favorites: state.favorites.includes(id)
+        ? state.favorites.filter((fav) => fav !== id)
+        : [...state.favorites, id],
+    })),
 
   toggleGrid: () => set((state) => ({ gridVisible: !state.gridVisible })),
 

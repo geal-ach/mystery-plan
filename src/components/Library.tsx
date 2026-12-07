@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { Search, Star } from "lucide-react";
 import { useState, type WheelEvent } from "react";
 import { LIBRARY, LIBRARY_CATEGORIES, type LibraryItem } from "../library";
 import { useEditorStore } from "../store";
@@ -80,7 +80,7 @@ function ThumbnailPart({
 }
 
 /** 정해진 칸 안에 물건의 가로세로 비율을 지켜 그린다. */
-function Thumbnail({ item }: { item: LibraryItem }) {
+export function Thumbnail({ item }: { item: LibraryItem }) {
   return (
     <svg
       // 기호는 종이 기준의 색이라 흰 타일 위에 그린다.
@@ -134,6 +134,8 @@ export function Library() {
   const selectLibraryItem = useEditorStore((s) => s.selectLibraryItem);
   const category = useEditorStore((s) => s.libraryCategory);
   const showCategory = useEditorStore((s) => s.showCategory);
+  const favorites = useEditorStore((s) => s.favorites);
+  const toggleFavorite = useEditorStore((s) => s.toggleFavorite);
 
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
@@ -186,19 +188,35 @@ export function Library() {
             검색 결과 없음
           </p>
         ) : (
-          items.map((item) => (
-            <Button
-              key={item.id}
-              size="custom"
-              title={item.name}
-              // 칸보다 긴 이름은 띄어쓰기에서 줄을 바꾼다.
-              className="h-27 w-25 flex-col overflow-hidden break-keep wrap-break-word p-1 text-center text-title"
-              aria-pressed={selectedId === item.id}
-              onClick={() => selectLibraryItem(item.id)}
-            >
-              <Thumbnail item={item} />
-              <span className="flex flex-1 items-center">{item.name}</span>
-            </Button>
+          items.map((item) => {
+            const favorite = favorites.includes(item.id);
+            return (
+              <div key={item.id} className="relative shrink-0">
+                <Button
+                  size="custom"
+                  title={item.name}
+                  // 칸보다 긴 이름은 띄어쓰기에서 줄을 바꾼다.
+                  className="h-27 w-25 flex-col overflow-hidden break-keep wrap-break-word p-1 text-center text-title"
+                  aria-pressed={selectedId === item.id}
+                  onClick={() => selectLibraryItem(item.id)}
+                >
+                  <Thumbnail item={item} />
+                  <span className="flex flex-1 items-center">{item.name}</span>
+                </Button>
+                <button
+                  type="button"
+                  title={favorite ? "즐겨찾기 해제" : "즐겨찾기"}
+                  aria-label={`${item.name} ${favorite ? "즐겨찾기 해제" : "즐겨찾기"}`}
+                  aria-pressed={favorite}
+                  className="absolute top-0.5 right-0.5 flex size-6 cursor-pointer items-center justify-center rounded-full text-secondary hover:bg-hover aria-pressed:text-accent aria-pressed:[&_svg]:fill-current"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => toggleFavorite(item.id)}
+                >
+                  <Star size={14} aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })
           ))
         )}
       </div>

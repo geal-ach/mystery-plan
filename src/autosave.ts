@@ -1,6 +1,31 @@
 import { loadAutosave, writeAutosave } from './files'
 import { useEditorStore } from './store'
+import { LIBRARY, type LibraryItemId } from './library'
 import type { CloudLink } from './types'
+
+const favoritesKey = (userId: string) => `mystery-plan:favorites:${userId}`
+
+/** 이 계정의 즐겨찾기. 없어진 물건은 걸러낸다. */
+function loadFavorites(userId: string): LibraryItemId[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(favoritesKey(userId)) ?? '[]')
+    if (!Array.isArray(list)) return []
+    const known = new Set<string>(LIBRARY.map((item) => item.id))
+    return [...new Set(list)].filter((id): id is LibraryItemId =>
+      known.has(id),
+    )
+  } catch {
+    return []
+  }
+}
+
+function writeFavorites(userId: string, favorites: LibraryItemId[]) {
+  try {
+    localStorage.setItem(favoritesKey(userId), JSON.stringify(favorites))
+  } catch {
+    // 보관하지 못하면 다음에 열었을 때 즐겨찾기가 비어 있을 뿐이다.
+  }
+}
 
 const linkKey = (userId: string) => `mystery-plan:cloud:${userId}`
 
@@ -37,6 +62,7 @@ export function openAutosave(userId: string): () => void {
   // 이전 계정의 도면, 실행 취소 이력, 복사판이 남지 않게 모두 버린다.
   useEditorStore.setState(useEditorStore.getInitialState(), true)
 
+  useEditorStore.setState({ favorites: loadFavorites(userId) })
   const saved = loadAutosave(userId)
   if (saved.status === 'ok') {
     useEditorStore.setState({
@@ -60,6 +86,11 @@ export function openAutosave(userId: string): () => void {
   const unlink = useEditorStore.subscribe((state, previous) => {
     if (state.cloud !== previous.cloud) writeLink(userId, state.cloud)
   })
+  const unfavorite = useEditorStore.subscribe((state, previous) => {
+    if (state.favorites !== previous.favorites) {
+      writeFavorites(userId, state.favorites)
+    }
+  })
   // 보관본이 없는 채로 시작하면 이어진 도면도 없다.
   if (saved.status !== 'ok') writeLink(userId, null)
 
@@ -78,6 +109,7 @@ export function openAutosave(userId: string): () => void {
   })
   return () => {
     unlink()
+    unfavorite()
     stop()
   }
 }

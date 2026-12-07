@@ -7,11 +7,13 @@ import {
   Pentagon,
   Ruler,
   Spline,
+  Star,
   Square,
   SquareText,
   TrendingUp,
   Type,
 } from 'lucide-react'
+import { libraryItem } from '../library'
 import { MARKER_KINDS } from '../markers'
 import { useEditorStore } from '../store'
 import { Button } from './Button'
@@ -99,6 +101,10 @@ const SIGHT_TOOL: GroupTool = {
 export function ToolPanel() {
   const current = useEditorStore((s) => s.tool)
   const setTool = useEditorStore((s) => s.setTool)
+  const favorites = useEditorStore((s) => s.favorites)
+  const selectedId = useEditorStore((s) => s.libraryItemId)
+  const selectLibraryItem = useEditorStore((s) => s.selectLibraryItem)
+  const toggleFavorite = useEditorStore((s) => s.toggleFavorite)
 
   const renderSingle = ({ id, label, icon: Icon, tooltip }: GroupTool) => (
     <Button
@@ -117,6 +123,39 @@ export function ToolPanel() {
   return (
     <Panel title="도구" className="w-(--panel-left-width) border-r">
       <SheetList />
+      {favorites.length > 0 && (
+        <ul
+          className="flex flex-col gap-1 border-b border-edge pb-2"
+          aria-label="즐겨찾기"
+        >
+          {favorites.map((id) => {
+            const item = libraryItem(id)
+            return (
+              <li key={id} className="flex items-center gap-1">
+                <Button
+                  variant="quiet"
+                  size="tool"
+                  title={item.name}
+                  className="min-w-0 flex-1"
+                  aria-pressed={selectedId === id}
+                  onClick={() => selectLibraryItem(id)}
+                >
+                  <span className="truncate">{item.name}</span>
+                </Button>
+                <button
+                  type="button"
+                  title="즐겨찾기 해제"
+                  aria-label={`${item.name} 즐겨찾기 해제`}
+                  className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-accent hover:bg-hover"
+                  onClick={() => toggleFavorite(id)}
+                >
+                  <Star size={14} className="fill-current" aria-hidden="true" />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       <div className="grid grid-cols-2 gap-2">
         {SINGLE_TOOLS.map(renderSingle)}
         {GROUPS.map((g) => (
