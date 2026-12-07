@@ -104,7 +104,10 @@ function archiveCurrent() {
   writeRecents(session.userId, [entry, ...rest].slice(0, MAX_RECENT - 1))
 }
 
-const newSession = (userId: string, id = crypto.randomUUID()): Session => ({
+const newSession = (
+  userId: string,
+  id: string = crypto.randomUUID(),
+): Session => ({
   userId,
   id,
   at: Date.now(),

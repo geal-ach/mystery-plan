@@ -217,7 +217,6 @@ export function Library() {
               </div>
             );
           })
-          ))
         )}
       </div>
     </section>

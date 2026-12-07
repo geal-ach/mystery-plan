@@ -168,7 +168,7 @@ interface EditorState extends DocumentSnapshot {
    * 것으로 적는다. 올리는 사이 도면이 통째로 바뀌었으면(epoch가 다르면) 무시한다.
    */
   markCloudSaved: (
-    link: CloudLink,
+    link: CloudLink | null,
     epoch: number,
     saved?: DocumentSnapshot,
   ) => void
