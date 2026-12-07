@@ -149,6 +149,9 @@ export function HomeScreen({ userId }: { userId: string }) {
                 />
               </div>
             )}
+            {!latest && (
+              <p className="text-secondary">아직 만든 도면이 없습니다</p>
+            )}
             <div className="flex justify-center gap-3">
               <Button
                 variant="primary"
