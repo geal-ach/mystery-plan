@@ -5,14 +5,22 @@ import {
   Play,
   Trash2,
 } from 'lucide-react'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { SettingsButton } from '../auth/SettingsButton'
 import logo from '../assets/logo-horizontal.svg'
-import { listRecent, removeRecent, resumeRecent } from '../autosave'
+import {
+  listRecent,
+  recentDocument,
+  removeRecent,
+  resumeRecent,
+} from '../autosave'
 import { formatTime } from '../cloud'
 import { openFromInput } from '../openFile'
 import { showEditor } from '../screen'
 import { useEditorStore } from '../store'
+import { buildTemplate, TEMPLATES } from '../templates'
+import { previewOf, revisionOf } from '../thumbnail'
+import type { DocumentSnapshot } from '../types'
 import { Button } from './Button'
 import { CloudOpenDialog } from './CloudButtons'
 import { ManualButton } from './ManualButton'
@@ -56,6 +64,81 @@ function BigButton({
   )
 }
 
+/** 카드 하나. 도면 미리보기 아래에 이름과, 있으면 덧붙임을 적는다. */
+function PlanCard({
+  name,
+  detail,
+  preview,
+  onClick,
+  onRemove,
+}: {
+  name: string
+  detail?: string
+  preview: ReactNode
+  onClick: () => void
+  onRemove?: () => void
+}) {
+  return (
+    <li className="group relative">
+      <button
+        type="button"
+        className="flex w-full cursor-pointer flex-col overflow-hidden rounded-(--radius-lg) border border-edge bg-elevated text-left hover:bg-hover"
+        onClick={onClick}
+      >
+        <span className="flex aspect-4/3 items-center justify-center border-b border-edge bg-paper p-2">
+          {preview}
+        </span>
+        <span className="flex min-w-0 flex-col gap-1 px-3 py-2">
+          <span className="truncate font-semibold">{name}</span>
+          {detail && (
+            <span className="text-secondary tabular-nums">{detail}</span>
+          )}
+        </span>
+      </button>
+      {onRemove && (
+        <Button
+          className="absolute top-2 right-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+          title="지우기"
+          aria-label={`${name} 지우기`}
+          onClick={onRemove}
+        >
+          <Trash2 aria-hidden="true" />
+        </Button>
+      )}
+    </li>
+  )
+}
+
+/** 도면의 미리보기. 그려질 때까지는 빈 종이다. */
+function PlanPreview({
+  cacheKey,
+  document,
+}: {
+  cacheKey: string
+  document: () => DocumentSnapshot | null
+}) {
+  const [url, setUrl] = useState<string | null>(null)
+  const latest = useRef(document)
+  useEffect(() => {
+    latest.current = document
+  })
+  useEffect(() => {
+    let live = true
+    void previewOf(cacheKey, () => latest.current()).then((image) => {
+      if (live) setUrl(image)
+    })
+    return () => {
+      live = false
+    }
+  }, [cacheKey])
+  return url ? (
+    <img src={url} alt="" className="max-h-full max-w-full object-contain" />
+  ) : null
+}
+
+const GALLERY =
+  'grid w-full max-w-5xl grid-cols-[repeat(auto-fit,12rem)] justify-center gap-4'
+
 /**
  * 로그인하면 처음 보이는 화면. 새 도면, 자동 보관본으로 이어서 작업하기(보관본이
  * 있을 때만), 클라우드 도면, 파일 열기가 있고 어느 쪽이든 편집 화면으로 들어간다.
@@ -69,6 +152,8 @@ export function HomeScreen({ userId }: { userId: string }) {
   const [creating, setCreating] = useState(false)
   const [cloud, setCloud] = useState(false)
   const newDocument = useEditorStore((s) => s.newDocument)
+  const sheets = useEditorStore((s) => s.sheets)
+  const project = useEditorStore((s) => s.project)
 
   return (
     <main className="flex h-full flex-col">
@@ -81,7 +166,7 @@ export function HomeScreen({ userId }: { userId: string }) {
           <SettingsButton />
         </div>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto p-8">
+      <div className="flex min-h-0 flex-1 flex-col items-center gap-8 overflow-y-auto p-8">
         <div className="flex flex-wrap justify-center gap-4">
           <BigButton
             primary
@@ -100,42 +185,63 @@ export function HomeScreen({ userId }: { userId: string }) {
             </BigButton>
           )}
         </div>
+        <ul className={GALLERY} aria-label="템플릿">
+          {TEMPLATES.map((template) => (
+            <PlanCard
+              key={template.id}
+              name={template.name}
+              preview={
+                <PlanPreview
+                  cacheKey={`template:${template.id}`}
+                  document={() => buildTemplate(template)}
+                />
+              }
+              onClick={() => {
+                newDocument(template.canvas, buildTemplate(template))
+                showEditor()
+              }}
+            />
+          ))}
+        </ul>
         {recent.length > 0 && (
           <ul
-            className="flex w-full max-w-lg flex-col gap-1"
+            className={`${GALLERY} border-t border-edge pt-8`}
             aria-label="최근 작업"
           >
             {recent.map((item) => (
-              <li key={item.id} className="flex items-center gap-1">
-                <button
-                  type="button"
-                  className="flex min-w-0 flex-1 cursor-pointer items-baseline justify-between gap-3 rounded-(--radius) px-2 py-1.5 text-left hover:bg-hover"
-                  onClick={() => {
-                    if (resumeRecent(userId, item.id)) showEditor()
-                    else {
-                      window.alert('저장된 도면을 읽지 못했습니다.')
-                      setRecent(listRecent(userId))
+              <PlanCard
+                key={item.id}
+                name={item.name}
+                detail={formatTime(new Date(item.at).toISOString())}
+                preview={
+                  <PlanPreview
+                    // 지금 도면은 고칠 때마다 바뀌므로 내용이 바뀌면 다시 그린다.
+                    cacheKey={
+                      item.current
+                        ? `${item.id}:${revisionOf(sheets)}:${revisionOf(project)}`
+                        : `${item.id}:${item.at}`
                     }
-                  }}
-                >
-                  <span className="min-w-0 truncate">{item.name}</span>
-                  <span className="shrink-0 text-secondary">
-                    {formatTime(new Date(item.at).toISOString())}
-                  </span>
-                </button>
-                <Button
-                  variant="ghost"
-                  title="지우기"
-                  aria-label={`${item.name} 지우기`}
-                  onClick={() => {
-                    if (!window.confirm(`‘${item.name}’을(를) 최근 작업에서 지울까요?`)) return
-                    removeRecent(userId, item.id)
+                    document={() => recentDocument(userId, item.id)}
+                  />
+                }
+                onClick={() => {
+                  if (resumeRecent(userId, item.id)) showEditor()
+                  else {
+                    window.alert('저장된 도면을 읽지 못했습니다.')
                     setRecent(listRecent(userId))
-                  }}
-                >
-                  <Trash2 aria-hidden="true" />
-                </Button>
-              </li>
+                  }
+                }}
+                onRemove={() => {
+                  if (
+                    !window.confirm(
+                      `‘${item.name}’을(를) 최근 작업에서 지울까요?`,
+                    )
+                  )
+                    return
+                  removeRecent(userId, item.id)
+                  setRecent(listRecent(userId))
+                }}
+              />
             ))}
           </ul>
         )}

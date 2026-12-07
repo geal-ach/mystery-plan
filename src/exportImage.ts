@@ -36,7 +36,7 @@ import type {
   Project,
   Version,
 } from './types'
-import { VERSIONS } from './versions'
+import { DEFAULT_VERSION, VERSIONS } from './versions'
 
 export interface ExportOptions {
   /** 배경을 칠하지 않는다. 이때 격자도 넣지 않는다. */
@@ -81,7 +81,13 @@ function gridLines(
 /** 화면에 그려진 객체를 옮겨 담아 도면이나 고른 영역의 그림판을 만든다. */
 function render(
   project: Project,
-  { transparent, grid, scale, region, theme }: ExportOptions,
+  {
+    transparent,
+    grid,
+    scale,
+    region,
+    theme,
+  }: Omit<ExportOptions, 'scale'> & { scale: number },
   /** 마커 id별로 그림에 적을 번호 */
   numbers: Map<string, NumberedMarkerObject>,
 ): HTMLCanvasElement {
@@ -167,6 +173,39 @@ function stack(
   context.drawImage(drawing, center(drawing), 0)
   context.drawImage(table, center(table), drawing.height)
   return image
+}
+
+/**
+ * 작은 미리보기 그림. 모노크롬이고 격자는 없다. 그림은 화면에 떠 있는 객체를
+ * 옮겨 담아 만들므로, 미리볼 도면만 그려진 무대가 하나 있을 때 부른다.
+ */
+export async function renderPreview(
+  project: Project,
+  objects: PlanObject[],
+  /** 그림의 긴 변(px). 도면이 이보다 작으면 줄이지 않는다. */
+  maxSide: number,
+): Promise<HTMLCanvasElement> {
+  await fontsReady(project, objects)
+  const numbers = exportNumbers(objects, DEFAULT_VERSION)
+  const markers = new Map(
+    objects.flatMap((o) => {
+      const number = numbers.get(o.id)
+      return number
+        ? [[o.id, { ...o, number } as NumberedMarkerObject] as const]
+        : []
+    }),
+  )
+  const { width, height } = project.canvas
+  return render(
+    project,
+    {
+      transparent: false,
+      grid: false,
+      scale: Math.min(1, maxSide / Math.max(width, height)),
+      theme: 'mono',
+    },
+    markers,
+  )
 }
 
 /** 내려받았으면 null, 아니면 사용자에게 알릴 말이다. */

@@ -8,7 +8,7 @@ import {
 } from './files'
 import { replaceListeners, useEditorStore } from './store'
 import { LIBRARY, type LibraryItemId } from './library'
-import type { CloudLink } from './types'
+import type { CloudLink, DocumentSnapshot } from './types'
 
 /** 계정별로 들고 있는 최근 도면의 수. 지금 도면을 포함한다. */
 const MAX_RECENT = 5
@@ -133,6 +133,19 @@ export function listRecent(userId: string): RecentItem[] {
     items.push({ id: e.id, name: e.name, at: e.at, current: false })
   }
   return items.slice(0, MAX_RECENT)
+}
+
+/** 목록 도면의 내용. 마지막 작업은 지금 도면이다. 읽지 못하면 null이다. */
+export function recentDocument(
+  userId: string,
+  id: string,
+): DocumentSnapshot | null {
+  if (session?.id === id) {
+    const { project, sheets, links } = useEditorStore.getState()
+    return { project, sheets, links }
+  }
+  const entry = readRecents(userId).find((e) => e.id === id)
+  return entry ? parseDocument(entry.text) : null
 }
 
 /** 목록의 도면을 연다. 지금 도면은 목록으로 넘어간다. 열지 못하면 false다. */

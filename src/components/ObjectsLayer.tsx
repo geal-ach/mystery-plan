@@ -442,7 +442,7 @@ const sameValue = (a: unknown, b: unknown) =>
     : Object.is(a, b)
 
 // 끌거나 확대할 때 바뀌지 않은 객체는 그대로 둔다.
-const PlanNode = memo(PlanGroup, (before, after) =>
+export const PlanNode = memo(PlanGroup, (before, after) =>
   (Object.keys(after) as (keyof typeof after)[]).every((key) =>
     sameValue(before[key], after[key]),
   ),

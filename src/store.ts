@@ -291,8 +291,11 @@ interface EditorState extends DocumentSnapshot {
   renameProject: (name: string) => void
   /** 파일에서 읽은 도면으로 바꾼다. 실행 취소하면 이전 도면으로 돌아간다. */
   openDocument: (doc: DocumentSnapshot) => void
-  /** 빈 시트 한 장으로 시작한다. 크기를 주지 않으면 기본 크기다. */
-  newDocument: (canvas?: Size) => void
+  /**
+   * 빈 시트 한 장으로 시작한다. 크기를 주지 않으면 기본 크기다. 시작 도면을
+   * 주면 그 내용으로 시작하되, 새 도면이라 저장한 적은 없는 것으로 본다.
+   */
+  newDocument: (canvas?: Size, start?: DocumentSnapshot) => void
 }
 
 const newProject = (canvas: Size = DEFAULT_CANVAS) => ({
@@ -1132,7 +1135,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     get().fitToView()
   },
 
-  newDocument: (canvas) => {
+  newDocument: (canvas, start) => {
     notifyReplace()
     // 새 도면은 설정의 기본값으로 시작한다. 이미 있는 도면은 건드리지 않는다.
     const defaults = useSettings.getState()
@@ -1141,9 +1144,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       ...NEW_PLACEMENT,
       gridVisible: defaults.grid,
       snapMode: defaults.snap,
-      project: newProject(canvas ?? defaults.canvas),
-      ...newSheets(),
-      links: [],
+      project: start?.project ?? newProject(canvas ?? defaults.canvas),
+      ...(start
+        ? { sheets: start.sheets, sheetId: start.sheets[0].id }
+        : newSheets()),
+      links: start?.links ?? [],
       sheetPlaces: {},
       history: { past: [], future: [] },
       version: DEFAULT_VERSION,
