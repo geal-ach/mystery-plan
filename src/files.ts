@@ -36,6 +36,7 @@ import {
   SIGHT_OPACITY,
 } from './sight'
 import { DEFAULT_WALKWAY_WIDTH, WALKWAY_WIDTH_RANGE } from './walkway'
+import { isFloorPattern, isFloorScale } from './floor'
 import { LIBRARY } from './library'
 import { LINK_KINDS, pruneLinks } from './links'
 import { MAX_SHEET_NAME, MAX_SHEETS, sheetName as sheetTitle } from './sheets'
@@ -235,6 +236,8 @@ const isObject = (o: unknown) =>
   [o.x, o.y, o.rotation].every(isCoordinate) &&
   [o.width, o.height].every(isLength) &&
   [o.name, o.strokeColor, o.fillColor].every(isOptionalText) &&
+  (o.floor === undefined || isFloorPattern(o.floor)) &&
+  (o.floorScale === undefined || isFloorScale(o.floorScale)) &&
   Object.hasOwn(EXTRA, String(o.type)) &&
   EXTRA[o.type as keyof typeof EXTRA](o)
 
@@ -954,6 +957,32 @@ const REPLACED_SYMBOLS: Record<string, string> = {
   fridge: 'fridge_basic',
   wardrobe: 'wardrobe_rail_1',
   wardrobe_single: 'wardrobe_rail_1',
+  tv: 'tv_stand',
+}
+
+/**
+ * 옛 TV(120×20)는 스탠드형 TV의 기본 크기로 읽는다. 늘려 읽으면 패널이
+ * 찌그러지므로 가운데를 맞춰 기본 크기로 바꾼다.
+ */
+function toDefaultTv(box: unknown) {
+  if (!isData(box)) return
+  const { x, y, width, height, rotation } = box
+  if (
+    typeof x !== 'number' ||
+    typeof y !== 'number' ||
+    typeof width !== 'number' ||
+    typeof height !== 'number'
+  ) {
+    return
+  }
+  // 방향 90·270은 가로세로가 바뀐 모습이 상자의 크기다.
+  const turned = rotation === 90 || rotation === 270
+  const w = turned ? 66 : 160
+  const h = turned ? 160 : 66
+  box.x = x + (width - w) / 2
+  box.y = y + (height - h) / 2
+  box.width = w
+  box.height = h
 }
 
 /** 새 물건에 문 개폐 반경이 더해진 옛 물건 */
@@ -1020,7 +1049,9 @@ function replaceSymbol(data: unknown) {
   const reshape =
     symbol === 'wardrobe_single'
       ? toDefaultWardrobe
-      : typeof symbol === 'string' && WITHOUT_SWING.has(symbol)
+      : symbol === 'tv'
+        ? toDefaultTv
+        : typeof symbol === 'string' && WITHOUT_SWING.has(symbol)
         ? addSwingDepth
         : null
   if (reshape) {

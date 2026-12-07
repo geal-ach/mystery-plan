@@ -29,6 +29,13 @@ import {
 import { paintColor, readableOn } from '../colors'
 import { footSize, footsteps } from '../footpath'
 import {
+  canHaveFloor,
+  type FloorArea,
+  floorLines,
+  GROUT_WIDTH,
+  groutBase,
+} from '../floor'
+import {
   arrowHeads,
   ROUTE_DASH,
   routeLabel,
@@ -606,6 +613,31 @@ function Roof({
   )
 }
 
+/**
+ * 도면 좌표를 물건 안쪽 좌표로 옮긴다. 물건은 중심을 축으로 돌리고
+ * 반전은 돌리기 전 설계도를 좌우로 뒤집는다.
+ */
+function worldToLocal(
+  furniture: FurnitureObject,
+  width: number,
+  height: number,
+): Matrix {
+  const angle = (furniture.rotation * Math.PI) / 180
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const flip = furniture.flipped ? -1 : 1
+  const cx = furniture.x + furniture.width / 2
+  const cy = furniture.y + furniture.height / 2
+  return [
+    flip * cos,
+    -sin,
+    flip * sin,
+    cos,
+    width / 2 - flip * (cos * cx + sin * cy),
+    height / 2 + sin * cx - cos * cy,
+  ]
+}
+
 function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
   const item = libraryItem(furniture.symbol)
   // 크기를 바꾼 물건은 돌리기 전 기준의 가로·세로 배율로 설계도를 늘린다.
@@ -642,11 +674,30 @@ function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
       {SYMBOLS[item.id]
         .filter((part) => !(furniture.roof && part.ridge))
         .map((part, index) => (
-          <SymbolShape
-            key={index}
-            part={scalePart(part, sx, sy)}
-            furniture={furniture}
-          />
+          <Fragment key={index}>
+            <SymbolShape
+              part={scalePart(part, sx, sy)}
+              furniture={furniture}
+            />
+            {/* 무늬는 바닥 면 바로 위, 다른 세부선 아래에 깐다. */}
+            {index === 0 && canHaveFloor(furniture) && (
+              <FloorShape
+                object={furniture}
+                base={part.fill}
+                area={{
+                  x0: furniture.x,
+                  y0: furniture.y,
+                  x1: furniture.x + furniture.width,
+                  y1: furniture.y + furniture.height,
+                }}
+                toLocal={worldToLocal(furniture, width, height)}
+                clip={(context) => {
+                  context.beginPath()
+                  context.rect(0, 0, width, height)
+                }}
+              />
+            )}
+          </Fragment>
         ))}
       <Roof furniture={furniture} width={width} height={height} />
     </Group>
@@ -1562,6 +1613,56 @@ function CalloutShape({
   )
 }
 
+/** 도면 좌표를 그리는 칸의 좌표로 옮기는 변환(canvas transform의 a~f) */
+type Matrix = [number, number, number, number, number, number]
+
+/**
+ * 영역 안에 줄눈 무늬를 그린다. 줄눈은 도면 원점에서 이어져 이웃한 영역과 맞고,
+ * 영역 모양으로 잘리며 눌러도 잡히지 않는다. clip은 그리는 칸 안에서 영역
+ * 모양을 그리는 경로다. 그리는 칸이 도면 좌표와 다르면(물건) toLocal을 준다.
+ */
+function FloorShape({
+  object,
+  base,
+  area,
+  clip,
+  toLocal,
+}: {
+  object: PlanObject
+  /** 채우기 색을 고르지 않았을 때의 면 색 */
+  base: string | undefined
+  /** 줄눈이 덮을 영역(도면 좌표) */
+  area: FloorArea
+  clip: (context: Konva.Context) => void
+  toLocal?: Matrix
+}) {
+  const gridSize = useEditorStore((s) => s.project.gridSize)
+  if (!object.floor) return null
+  const unit = gridSize * (object.floorScale ?? 1)
+  const lines = floorLines(object.floor, unit, area)
+  const stroke = paintColor(groutBase(object, base), object.fillOpacity)
+  return (
+    <Shape
+      listening={false}
+      stroke={stroke}
+      strokeWidth={GROUT_WIDTH}
+      sceneFunc={(context, shape) => {
+        context.save()
+        clip(context)
+        context.clip()
+        if (toLocal) context.transform(...toLocal)
+        context.beginPath()
+        for (const [x1, y1, x2, y2] of lines) {
+          context.moveTo(x1, y1)
+          context.lineTo(x2, y2)
+        }
+        context.strokeShape(shape)
+        context.restore()
+      }}
+    />
+  )
+}
+
 interface ObjectShapeProps {
   object: PlanObject
   /** 입력 칸이 열려 있는 콜아웃. 라벨의 글을 그리지 않는다. */
@@ -1581,25 +1682,61 @@ export function ObjectShape({
   switch (object.type) {
     case 'rect':
       return (
-        <Rect
-          x={object.x}
-          y={object.y}
-          width={object.width}
-          height={object.height}
-          fill={faceColor(object, COLORS.fill)}
-          stroke={lineColor(object)}
-          strokeWidth={lineWidth(object)}
-        />
+        <>
+          <Rect
+            x={object.x}
+            y={object.y}
+            width={object.width}
+            height={object.height}
+            fill={faceColor(object, COLORS.fill)}
+            stroke={lineColor(object)}
+            strokeWidth={lineWidth(object)}
+          />
+          <FloorShape
+            object={object}
+            base={COLORS.fill}
+            area={{
+              x0: object.x,
+              y0: object.y,
+              x1: object.x + object.width,
+              y1: object.y + object.height,
+            }}
+            clip={(context) => {
+              context.beginPath()
+              context.rect(object.x, object.y, object.width, object.height)
+            }}
+          />
+        </>
       )
     case 'polygon':
       return (
-        <Line
-          points={flatten(object.points)}
-          closed
-          fill={faceColor(object, COLORS.fill)}
-          stroke={lineColor(object)}
-          strokeWidth={lineWidth(object)}
-        />
+        <>
+          <Line
+            points={flatten(object.points)}
+            closed
+            fill={faceColor(object, COLORS.fill)}
+            stroke={lineColor(object)}
+            strokeWidth={lineWidth(object)}
+          />
+          <FloorShape
+            object={object}
+            base={COLORS.fill}
+            area={{
+              x0: object.x,
+              y0: object.y,
+              x1: object.x + object.width,
+              y1: object.y + object.height,
+            }}
+            clip={(context) => {
+              context.beginPath()
+              object.points.forEach((p, i) => {
+                if (i === 0) context.moveTo(p.x, p.y)
+                else context.lineTo(p.x, p.y)
+              })
+              context.closePath()
+            }}
+          />
+        </>
       )
     case 'wall':
       return <WallShape wall={object} doors={doors} />

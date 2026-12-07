@@ -87,6 +87,11 @@ export interface Point {
   y: number
 }
 
+/** 영역 채우기 무늬: 정사각 타일, 엇갈린 타일, 마름모 타일, 나무 판자 */
+export type FloorPattern = 'square' | 'brick' | 'diamond' | 'wood'
+/** 무늬 한 칸의 크기를 격자 몇 칸으로 할지 */
+export type FloorScale = 0.5 | 1 | 2
+
 /** 공개용·작가용·해설용 도면 */
 export type Version = 'public' | 'author' | 'solution'
 
@@ -107,6 +112,12 @@ export interface ObjectCore<T extends ObjectType = ObjectType> {
   /** 선·채우기 투명도 0~100. 없으면 100(불투명)이다. */
   strokeOpacity?: number
   fillOpacity?: number
+  /**
+   * 바닥 무늬. 영역(사각형·다각형)과 바닥 층 영역 물건만 가진다. 없으면 단색이다.
+   */
+  floor?: FloorPattern
+  /** 무늬 크기 배율(격자 칸 기준). 없으면 1칸이다. */
+  floorScale?: FloorScale
   /**
    * 외곽선 두께 1~10(도면 px). 없으면 2다. 세부선은 같은 비율로 따라간다.
    * 벽(thickness를 쓴다)과 글자에는 쓰지 않는다.

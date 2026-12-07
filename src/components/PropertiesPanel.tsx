@@ -157,6 +157,7 @@ import type {
 } from '../types'
 import { isOneGroup } from '../groups'
 import { Button } from './Button'
+import { canHaveFloor, FLOOR_PATTERNS, FLOOR_SCALES } from '../floor'
 import { ColorPicker } from './ColorPicker'
 import { LinkFields } from './LinkFields'
 import { MarkerList } from './MarkerList'
@@ -1613,6 +1614,53 @@ function CalloutFields({ callout }: { callout: CalloutObject }) {
   )
 }
 
+/** 영역 채우기의 바닥 무늬와 무늬 크기 */
+function FloorFields({ object }: { object: PlanObject }) {
+  const editObject = useEditorStore((s) => s.editObject)
+  const change = (patch: Pick<PlanObject, 'floor' | 'floorScale'>) =>
+    editObject(object.id, (o) => ({ ...o, ...patch }))
+  return (
+    <>
+      <div className="flex flex-col gap-1" role="group" aria-label="무늬">
+        <span className="text-secondary">무늬</span>
+        <div className="grid grid-cols-2 gap-1">
+          {[{ value: undefined, name: '없음' }, ...FLOOR_PATTERNS].map(
+            ({ value, name }) => (
+              <Button
+                key={name}
+                className="px-0! text-title"
+                aria-pressed={object.floor === value}
+                onClick={() => change({ floor: value })}
+              >
+                {name}
+              </Button>
+            ),
+          )}
+        </div>
+      </div>
+      {object.floor && (
+        <div className="flex flex-col gap-1" role="group" aria-label="무늬 크기">
+          <span className="text-secondary">무늬 크기</span>
+          <div className="grid grid-cols-3 gap-1">
+            {FLOOR_SCALES.map(({ value, name }) => (
+              <Button
+                key={value}
+                className="px-0! text-title"
+                aria-pressed={(object.floorScale ?? 1) === value}
+                onClick={() =>
+                  change({ floorScale: value === 1 ? undefined : value })
+                }
+              >
+                {name}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
 /** 고른 객체의 속성. 기본 정보, 위치·크기, 회전, 색, 순서, 삭제 순이다. */
 function ObjectFields({ object }: { object: PlanObject }) {
   const editObject = useEditorStore((s) => s.editObject)
@@ -1926,6 +1974,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
               disabled={!isFillable(object)}
               onPick={(fillColor) => edit((o) => ({ ...o, fillColor }))}
             />
+            {canHaveFloor(object) && <FloorFields object={object} />}
           </>
         )}
       </Section>
