@@ -50,7 +50,7 @@ function fromHsl(h: number, s: number, l: number): Rgb {
   return [channel(0), channel(8), channel(4)]
 }
 
-const DARK_PAPER: Rgb = [0x1e, 0x21, 0x24]
+const DARK_PAPER: Rgb = [0x17, 0x1a, 0x20]
 const darkRamp = ramp(DARK_PAPER, [0xe6, 0xe8, 0xeb])
 
 /**
