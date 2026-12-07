@@ -182,7 +182,7 @@ export function TopBar() {
         <span className="max-[1850px]:sr-only">홈</span>
       </Button>
       <h1 className="shrink-0">
-        <img src={logo} alt="MYSTERY PLAN" className="h-6" />
+        <img src={logo} alt="MYSTERY PLAN" className="h-8" />
       </h1>
       {/* 창이 좁으면 단추가 잘리지 않게 이름 칸부터 줄인다. */}
       <div className="min-w-12 border-l border-edge pl-2">

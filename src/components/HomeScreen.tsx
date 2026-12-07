@@ -159,7 +159,7 @@ export function HomeScreen({ userId }: { userId: string }) {
     <main className="flex h-full flex-col">
       <header className="flex h-(--toolbar-height) shrink-0 items-center justify-between border-b border-edge px-3">
         <h1>
-          <img src={logo} alt="MYSTERY PLAN" className="h-8" />
+          <img src={logo} alt="MYSTERY PLAN" className="h-12" />
         </h1>
         <div className="flex gap-1">
           <ManualButton />

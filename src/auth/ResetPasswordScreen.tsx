@@ -50,7 +50,7 @@ export function ResetPasswordScreen({
     <main className="flex h-full items-center justify-center p-8">
       <div className="flex w-72 flex-col gap-3">
         <h1>
-          <img src={logo} alt="MYSTERY PLAN" className="h-10" />
+          <img src={logo} alt="MYSTERY PLAN" className="h-12" />
         </h1>
         {changed ? (
           <>
