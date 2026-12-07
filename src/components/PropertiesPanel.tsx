@@ -179,6 +179,9 @@ function Section({ children }: { children: ReactNode }) {
   )
 }
 
+/** 입력 칸 앞의 이름 칸 너비. 가장 긴 이름('격자 한 칸')이 들어가고, 모든 줄이 같다. */
+const LABEL_WIDTH = 'w-18'
+
 /**
  * 입력 칸. Enter를 누르거나 칸을 벗어나면 확정하고 Esc는 원래 값으로 돌린다.
  * 손대지 않은 칸은 벗어나도 아무것도 바꾸지 않는다.
@@ -187,14 +190,11 @@ function Field({
   label,
   value,
   disabled,
-  longLabel,
   onCommit,
 }: {
   label: string
   value: string
   disabled?: boolean
-  /** 두 글자보다 긴 이름 */
-  longLabel?: boolean
   onCommit?: (text: string) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -208,11 +208,7 @@ function Field({
 
   return (
     <label className="flex min-w-0 items-center gap-2">
-      <span
-        className={`shrink-0 text-secondary ${longLabel ? 'w-20' : 'w-8'}`}
-      >
-        {label}
-      </span>
+      <span className={`${LABEL_WIDTH} shrink-0 text-secondary`}>{label}</span>
       <input
         className={INPUT_CLASS}
         disabled={disabled}
@@ -244,13 +240,11 @@ function NumberField({
   label,
   value,
   disabled,
-  longLabel,
   onCommit,
 }: {
   label: string
   value: number
   disabled?: boolean
-  longLabel?: boolean
   onCommit: (value: number) => void
 }) {
   return (
@@ -258,7 +252,6 @@ function NumberField({
       label={label}
       value={format(value)}
       disabled={disabled}
-      longLabel={longLabel}
       onCommit={(text) => {
         const number = Number(text.trim())
         if (text.trim() !== '' && Number.isFinite(number)) onCommit(number)
@@ -345,7 +338,7 @@ function ContentField({
 
   return (
     <label className="flex min-w-0 items-start gap-2">
-      <span className="w-8 shrink-0 pt-1.5 text-secondary">내용</span>
+      <span className={`${LABEL_WIDTH} shrink-0 pt-1.5 text-secondary`}>내용</span>
       <textarea
         className="min-w-0 flex-1 resize-none whitespace-pre rounded-(--radius) border border-edge bg-input px-2 py-1.5 text-ink"
         rows={3}
@@ -415,7 +408,7 @@ function TextContentFields({
         />
       )}
       <label className="flex min-w-0 items-center gap-2">
-        <span className="w-8 shrink-0 text-secondary">글꼴</span>
+        <span className={`${LABEL_WIDTH} shrink-0 text-secondary`}>글꼴</span>
         <select
           className={INPUT_CLASS}
           value={text.font}
@@ -503,7 +496,6 @@ function TextBoxFields({
       <Section>
         <NumberField
           label="안쪽 여백"
-          longLabel
           value={box.padding}
           onCommit={(padding) => change({ padding })}
         />
@@ -535,7 +527,6 @@ function TextBoxFields({
         />
         <NumberField
           label="두께"
-          longLabel
           value={box.borderWidth}
           disabled={!box.borderColor}
           onCommit={(borderWidth) => change({ borderWidth })}
@@ -579,7 +570,7 @@ function DescriptionField({
 
   return (
     <label className="flex min-w-0 items-start gap-2">
-      <span className="w-8 shrink-0 pt-1.5 text-secondary">설명</span>
+      <span className={`${LABEL_WIDTH} shrink-0 pt-1.5 text-secondary`}>설명</span>
       <textarea
         className="min-w-0 flex-1 resize-none rounded-(--radius) border border-edge bg-input px-2 py-1.5 text-ink"
         rows={4}
@@ -886,7 +877,6 @@ function RangeFields<T extends PlanObject>({
     <div className="flex flex-col gap-1" role="group" aria-label={label}>
       <NumberField
         label={label}
-        longLabel
         value={draft ?? value}
         onCommit={apply}
       />
@@ -986,7 +976,6 @@ function SightFields({ sight }: { sight: SightObject }) {
         {sight.id !== PRESET_ID && (
           <NumberField
             label="방향"
-            longLabel
             value={sight.rotation}
             onCommit={(angle) => change({ rotation: normalizeAngle(angle) })}
           />
@@ -1077,7 +1066,6 @@ function WalkwayFields({ walkway }: { walkway: WalkwayObject }) {
       <Section>
         <NumberField
           label="선 두께"
-          longLabel
           value={walkway.strokeWidth ?? OUTLINE_WIDTH}
           onCommit={(v) => editObject(walkway.id, (o) => setLineWidth(o, v))}
         />
@@ -1130,7 +1118,6 @@ function ConduitFields({ conduit }: { conduit: ConduitObject }) {
       <Section>
         <NumberField
           label="선 두께"
-          longLabel
           value={conduit.strokeWidth ?? OUTLINE_WIDTH}
           onCommit={(v) => editObject(conduit.id, (o) => setLineWidth(o, v))}
         />
@@ -1301,7 +1288,6 @@ function RouteFields({ route }: { route: RouteObject }) {
         </div>
         <NumberField
           label="선 두께"
-          longLabel
           value={route.strokeWidth ?? OUTLINE_WIDTH}
           onCommit={(v) => edit((o) => setLineWidth(o, v))}
         />
@@ -1356,7 +1342,6 @@ function DimensionFields({ dimension }: { dimension: DimensionObject }) {
         {dimension.id !== PRESET_ID && (
           <Field
             label="측정값"
-            longLabel
             value={lengthText(dimensionValue(dimension), unit)}
             disabled
           />
@@ -1382,7 +1367,6 @@ function DimensionFields({ dimension }: { dimension: DimensionObject }) {
         </div>
         <NumberField
           label="글자 크기"
-          longLabel
           value={dimension.fontSize ?? DEFAULT_DIMENSION_FONT}
           onCommit={(v) => {
             const { min, max } = DIMENSION_FONT_RANGE
@@ -1535,7 +1519,6 @@ function CalloutFields({ callout }: { callout: CalloutObject }) {
         />
         <NumberField
           label="선 두께"
-          longLabel
           value={leaderWidthOf(callout)}
           onCommit={(v) =>
             edit((o) => setLineWidth(o, v) as CalloutObject | null)
@@ -1580,7 +1563,6 @@ function CalloutFields({ callout }: { callout: CalloutObject }) {
         />
         <NumberField
           label="두께"
-          longLabel
           value={borderWidthOf(callout)}
           onCommit={(v) => {
             const { min, max } = CALLOUT_BORDER_RANGE
@@ -1592,7 +1574,6 @@ function CalloutFields({ callout }: { callout: CalloutObject }) {
       <Section>
         <NumberField
           label="글자 크기"
-          longLabel
           value={
             callout.form === 'note'
               ? callout.fontSize
@@ -1837,7 +1818,7 @@ function ObjectFields({ object }: { object: PlanObject }) {
             </Section>
           )}
           <Section>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-2">
               {(['x', 'y'] as const).map((axis) => (
                 <NumberField
                   key={axis}
@@ -1949,7 +1930,6 @@ function ObjectFields({ object }: { object: PlanObject }) {
             {hasLineWidth(object) && (
               <NumberField
                 label="선 두께"
-                longLabel
                 value={object.strokeWidth ?? OUTLINE_WIDTH}
                 onCommit={(v) => edit((o) => setLineWidth(o, v))}
               />
@@ -2098,7 +2078,6 @@ function DocumentFields() {
         <CanvasSize size={project.canvas} onChange={setCanvasSize} />
         <Field
           label="격자 한 칸"
-          longLabel
           value={project.cellCm !== undefined ? `${project.cellCm}cm` : '없음'}
           onCommit={(text) => {
             const cm = text.trim().replace(/cm$/i, '').trim()
