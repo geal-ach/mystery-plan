@@ -379,6 +379,25 @@ const rail = (y: number, half: number): SymbolPart[] => [
   }),
 ]
 
+/** 가스 버너. 바깥 원, 안쪽 원, 중심점, 바깥 원을 살짝 뚫는 네 눈금 */
+const burners = (centers: number[][]): SymbolPart[] =>
+  centers.flatMap(([x, y]) => [
+    ring(x, y, 9),
+    ring(x, y, 4),
+    dot(x, y, 1),
+    line(x, y - 11, x, y - 7),
+    line(x, y + 7, x, y + 11),
+    line(x - 11, y, x - 7, y),
+    line(x + 7, y, x + 11, y),
+  ])
+
+/** 인덕션 화구. 검게 채운 원 */
+const ink = (x: number, y: number): SymbolPart => ({
+  ...ring(x, y, 10),
+  fill: COLORS.line,
+  role: 'trim',
+})
+
 /** 점선으로 그리는 문 개폐 반경 */
 const swing = (d: string): SymbolPart => ({
   shape: 'path',
@@ -889,6 +908,47 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     { ...rect(8, 8, 120, 20), scale: 'grow' }, // 화면
     { ...inner(11, 11, 114, 14), scale: 'grow' }, // 이중선 안쪽 테두리
   ],
+  sink_basin: [
+    outline(80, 48),
+    inner(8, 8, 64, 32),
+    inner(35, 21, 10, 6), // 배수구
+    // 수도꼭지: 본체, 출수구, 출수구 끝의 아래 꺾임, 손잡이
+    ...[
+      [38, 4, 4, 12],
+      [38, 4, 13, 3],
+      [48, 7, 3, 4],
+      [32, 8, 6, 3],
+    ].map(([x, y, w, h]) => ({ ...piece(x, y, w, h), role: 'trim' as const })),
+  ],
+  gas_range_3: [
+    outline(75, 50),
+    ...burners([
+      [20, 16],
+      [55, 16],
+      [37, 36],
+    ]),
+  ],
+  gas_range_4: [
+    outline(75, 50),
+    ...burners([
+      [20, 16],
+      [55, 16],
+      [20, 36],
+      [55, 36],
+    ]),
+  ],
+  induction_3: [outline(75, 50), ...[15, 37, 59].map((x) => ink(x, 25))],
+  induction_4: [
+    outline(75, 50),
+    ...[
+      [20, 14],
+      [55, 14],
+      [20, 36],
+      [55, 36],
+    ].map(([x, y]) => ink(x, y)),
+  ],
+  dishwasher: [reach(0, 0, 60, 55)],
+  island_table: [outline(120, 60)],
   // 책등이 아래
   bookshelf: [
     outline(120, 30),
