@@ -198,7 +198,7 @@ export function LoginScreen() {
           )}
           {!resetting && (
             <Button
-              variant="ghost"
+              variant="quiet"
               onClick={() => {
                 setSigningUp(!signingUp)
                 setNotice(null)
@@ -208,7 +208,7 @@ export function LoginScreen() {
             </Button>
           )}
           <Button
-            variant="ghost"
+            variant="quiet"
             onClick={() => {
               setResetting(!resetting)
               setSigningUp(false)
