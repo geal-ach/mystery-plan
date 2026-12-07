@@ -2238,14 +2238,14 @@ function Tabs({
   onChange: (tab: Tab) => void
 }) {
   return (
-    <div role="tablist" className="flex h-full gap-4">
+    <div role="tablist" className="flex h-full items-center gap-1">
       {TABS.map(({ tab, name }) => (
         <button
           key={tab}
           type="button"
           role="tab"
           aria-selected={current === tab}
-          className="cursor-pointer border-b-2 border-transparent text-secondary hover:text-ink aria-selected:border-accent aria-selected:text-ink"
+          className="h-7 cursor-pointer rounded-(--radius) px-2 text-secondary not-aria-selected:hover:text-ink aria-selected:bg-accent aria-selected:font-semibold aria-selected:text-on-accent"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             // 입력 중이던 값을 확정한 뒤 칸을 치운다.

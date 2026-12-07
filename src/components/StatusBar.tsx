@@ -80,7 +80,12 @@ export function StatusBar() {
             ? ' · ' + lengthText(gridSize, project)
             : null}
         </span>
-        <Button variant="toggle" size="sm" onClick={toggleGrid}>
+        <Button
+          variant="toggle"
+          size="sm"
+          aria-pressed={gridVisible}
+          onClick={toggleGrid}
+        >
           <Grid3x3 aria-hidden="true" />
           {gridVisible ? '격자 켜짐' : '격자 꺼짐'}
         </Button>

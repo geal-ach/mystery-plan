@@ -105,7 +105,7 @@ export function SceneBar() {
               aria-selected={scene === current}
               variant="toggle"
               size="custom"
-              className="h-7 max-w-40 px-2.5 aria-selected:border-accent aria-selected:bg-accent-soft"
+              className="h-7 max-w-40 px-2.5"
               disabled={interacting}
               onClick={() => {
                 settle()

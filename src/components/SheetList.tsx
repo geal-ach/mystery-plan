@@ -147,7 +147,7 @@ export function SheetList() {
                 <Button
                   variant="toggle"
                   size="custom"
-                  className="h-7 min-w-0 flex-1 px-2 text-left aria-current:border-accent aria-current:bg-accent-soft"
+                  className="h-7 min-w-0 flex-1 px-2 text-left"
                   aria-current={sheet === current}
                   disabled={interacting}
                   onClick={() => {

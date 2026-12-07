@@ -12,9 +12,9 @@ const VARIANTS = {
   quiet: `border-edge/40 bg-elevated/25 enabled:not-aria-pressed:hover:border-edge enabled:not-aria-pressed:hover:bg-hover ${MUTED} ${PRESSED}`,
   /** 평소에는 바탕이 없는 버튼 */
   ghost: `border-transparent enabled:not-aria-pressed:hover:bg-hover ${MUTED} ${PRESSED}`,
-  /** 켜고 끄는 상태바 버튼. 켜지면 옅게 표시한다. */
+  /** 켜고 끄거나 고르는 버튼. 켜지거나 고른 것은 강조색으로 채운다. */
   toggle:
-    'border-transparent enabled:hover:bg-hover aria-pressed:border-accent aria-pressed:bg-accent-soft',
+    'border-transparent enabled:not-aria-pressed:not-aria-selected:not-aria-current:hover:bg-hover aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent aria-selected:border-accent aria-selected:bg-accent aria-selected:text-on-accent aria-current:border-accent aria-current:bg-accent aria-current:text-on-accent',
   /** 화면의 주요 동작 */
   primary:
     'border-accent bg-accent font-semibold text-on-accent enabled:hover:border-accent-hover enabled:hover:bg-accent-hover disabled:opacity-50',
