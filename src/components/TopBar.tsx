@@ -15,6 +15,7 @@ import { openFromInput } from '../openFile'
 import { showHome } from '../screen'
 import { SettingsButton } from '../auth/SettingsButton'
 import { CloudButtons } from './CloudButtons'
+import { FeedbackButton } from './FeedbackButton'
 import { ManualButton } from './ManualButton'
 import { settle } from '../focus'
 import { ExportDialog } from './ExportDialog'
@@ -228,6 +229,7 @@ export function TopBar() {
           <ImageDown aria-hidden="true" />
           PNG 내보내기
         </Button>
+        <FeedbackButton />
         <ManualButton />
         <SettingsButton />
         {exporting && <ExportDialog onClose={() => setExporting(false)} />}

@@ -18,6 +18,7 @@ import { buildTemplate } from '../templates'
 import { HERO_SIDE, revisionOf } from '../thumbnail'
 import { Button } from './Button'
 import { CloudOpenDialog } from './CloudButtons'
+import { FeedbackButton } from './FeedbackButton'
 import { ManualButton } from './ManualButton'
 import { NewDocumentDialog } from './NewDocumentDialog'
 import { PlanPreview } from './PlanCard'
@@ -112,6 +113,7 @@ export function HomeScreen({ userId }: { userId: string }) {
           <img src={logo} alt="MYSTERY PLAN" className="h-12" />
         </h1>
         <div className="flex gap-1">
+          <FeedbackButton />
           <ManualButton />
           <SettingsButton />
         </div>
@@ -122,7 +124,7 @@ export function HomeScreen({ userId }: { userId: string }) {
             {latest ? (
               <button
                 type="button"
-                className="flex h-[50vh] w-full shrink-0 cursor-pointer flex-col overflow-hidden rounded-(--radius-lg) border border-edge bg-elevated text-left hover:bg-hover"
+                className="flex w-[min(100%,48rem,80vh)] aspect-4/3 shrink-0 cursor-pointer flex-col overflow-hidden rounded-(--radius-lg) border border-edge bg-elevated text-left hover:bg-hover"
                 onClick={() => open(latest)}
               >
                 <span className="flex min-h-0 flex-1 items-center justify-center bg-paper p-6">
@@ -141,7 +143,7 @@ export function HomeScreen({ userId }: { userId: string }) {
                 </span>
               </button>
             ) : (
-              <div className="flex h-[50vh] w-full shrink-0 items-center justify-center overflow-hidden rounded-(--radius-lg) border border-edge bg-panel p-4">
+              <div className="flex w-[min(100%,48rem,80vh)] aspect-4/3 shrink-0 items-center justify-center overflow-hidden rounded-(--radius-lg) border border-edge bg-panel p-4">
                 <img
                   src={loginPlan}
                   alt=""
