@@ -175,6 +175,17 @@ export function LoginScreen() {
                 required
               />
             )}
+            {/* 오류가 나타나도 아래 단추가 밀리지 않게 자리를 늘 둔다. */}
+            <div className="flex min-h-11 items-center">
+              {notice && (
+                <p
+                  role={notice.error ? 'alert' : 'status'}
+                  className={notice.error ? 'text-danger' : 'text-secondary'}
+                >
+                  {notice.text}
+                </p>
+              )}
+            </div>
             <Button type="submit" variant="primary" disabled={busy}>
               {resetting ? '재설정 메일 보내기' : signingUp ? '가입' : '로그인'}
             </Button>
@@ -206,14 +217,6 @@ export function LoginScreen() {
           >
             {resetting ? '로그인으로 돌아가기' : '비밀번호 재설정'}
           </Button>
-          {notice && (
-            <p
-              role={notice.error ? 'alert' : 'status'}
-              className={notice.error ? 'text-danger' : 'text-secondary'}
-            >
-              {notice.text}
-            </p>
-          )}
           {notice?.resend && (
             <Button onClick={() => void resend(notice.resend!)}>
               확인 메일 다시 보내기
