@@ -146,7 +146,7 @@ export function ToolPanel() {
                   type="button"
                   title="즐겨찾기 해제"
                   aria-label={`${item.name} 즐겨찾기 해제`}
-                  className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-accent hover:bg-hover"
+                  className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-(--radius) text-accent hover:bg-hover"
                   onClick={() => toggleFavorite(id)}
                 >
                   <Star size={14} className="fill-current" aria-hidden="true" />
@@ -156,19 +156,19 @@ export function ToolPanel() {
           })}
         </ul>
       )}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-1">
         {SINGLE_TOOLS.map(renderSingle)}
         {GROUPS.map((g) => (
           <ToolGroup key={g.name} {...g} current={current} onSelect={setTool} />
         ))}
       </div>
       <div
-        className="flex flex-col gap-2 border-t border-edge pt-2"
+        className="flex flex-col gap-1 border-t border-edge pt-2"
         role="group"
         aria-label="사건 현장"
       >
         <span className="text-secondary">사건 현장</span>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1">
           {SCENE_GROUPS.map((g) => (
             <ToolGroup key={g.name} {...g} current={current} onSelect={setTool} />
           ))}
