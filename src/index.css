@@ -18,8 +18,9 @@
   --button-hover: #303744;
   --border: #383f4b;
   --text: #e3e8f0;
-  --text-secondary: #929cab;
-  --text-muted: #6f7988;
+  /* 본문 면(앱·패널·올린 면·호버) 위에서 4.5:1 이상. 입력칸 안 안내 글자는 muted로 5.6:1이다. */
+  --text-secondary: #a3acba;
+  --text-muted: #8a94a3;
   --accent: #3575d5;
   --accent-hover: #2f68ba;
   --accent-soft: rgba(53, 117, 213, 0.14);
@@ -99,6 +100,9 @@
     color: var(--text);
     font-family: var(--font-sans);
     font-size: var(--text-body);
+    /* 한국어는 어절 단위로 줄을 바꾼다. 어절이 칸보다 길 때만 글자 중간에서 끊는다. */
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
 
   /* 브라우저 기본 제목 크기를 쓰지 않는다. */
