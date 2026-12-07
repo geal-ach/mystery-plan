@@ -132,7 +132,7 @@ export function SceneBar() {
       >
         <Plus className="lucide" aria-hidden="true" />
       </Button>
-      <div className="ml-auto flex gap-1">
+      <div className="flex gap-1">
         {actions.map(({ name, icon: Icon, disabled, run }) => (
           <Button
             key={name}
