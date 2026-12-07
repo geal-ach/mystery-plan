@@ -13,8 +13,10 @@ import { activeScene, sceneView } from './scenes'
 import type { DocumentSnapshot, PlanObject, Project } from './types'
 import { DEFAULT_VERSION, isDimmed } from './versions'
 
-/** 미리보기 그림의 긴 변(px). 카드에 두 배 밀도로 보일 만큼이다. */
+/** 카드용 미리보기 그림의 긴 변(px). 카드에 두 배 밀도로 보일 만큼이다. */
 export const PREVIEW_SIDE = 480
+/** 홈 화면 대표 도면용 큰 미리보기의 긴 변(px) */
+export const HERO_SIDE = 1200
 
 /** 도면의 객체만 그린 무대. 그림 내보내기가 옮겨 담을 수 있게 화면 객체와 같은 묶음으로 그린다. */
 function previewStage(project: Project, objects: PlanObject[]) {
@@ -42,13 +44,13 @@ function previewStage(project: Project, objects: PlanObject[]) {
   )
 }
 
-async function draw({ project, sheets }: DocumentSnapshot) {
+async function draw({ project, sheets }: DocumentSnapshot, side: number) {
   const sheet = sheets[0]
   const objects = sceneView(sheet.objects, activeScene(sheet.scenes, null))
   const root = createRoot(document.createElement('div'))
   try {
     flushSync(() => root.render(previewStage(project, objects)))
-    const image = await renderPreview(project, objects, PREVIEW_SIDE)
+    const image = await renderPreview(project, objects, side)
     return image.toDataURL('image/png')
   } finally {
     root.unmount()
@@ -66,19 +68,22 @@ const cache = new Map<string, Promise<string | null>>()
 export function previewOf(
   key: string,
   document: () => DocumentSnapshot | null,
+  /** 그림의 긴 변(px) */
+  side: number = PREVIEW_SIDE,
 ): Promise<string | null> {
-  let result = cache.get(key)
+  const id = `${key}@${side}`
+  let result = cache.get(id)
   if (!result) {
     result = queue.then(async () => {
       try {
         const doc = document()
-        return doc ? await draw(doc) : null
+        return doc ? await draw(doc, side) : null
       } catch {
         return null
       }
     })
     queue = result
-    cache.set(key, result)
+    cache.set(id, result)
   }
   return result
 }
