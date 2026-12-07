@@ -1,6 +1,7 @@
-import { Pipette } from 'lucide-react'
+import { Minus, Pipette, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { paintColor, readPaint, type ColorSlot } from '../colors'
+import { useEditorStore } from '../store'
 import { ACCENT_COLORS, COLORS } from '../theme'
 import type { PlanObject } from '../types'
 import { Button } from './Button'
@@ -38,12 +39,17 @@ export function ColorPicker({
   /** 팝오버가 열려 있으면 연 단추의 화면 위쪽 */
   const [anchorTop, setAnchorTop] = useState<number | null>(null)
   const paint = readPaint(object, slot)
+  const palette = useEditorStore((s) => s.palette)
+  const togglePaletteColor = useEditorStore((s) => s.togglePaletteColor)
   const value = paint.color
   const standard = allowNone ? COLORS.line : undefined
   const custom =
     value !== undefined &&
     value !== standard &&
     !ACCENT_COLORS.some((color) => color.value === value)
+
+  const mine = value?.toUpperCase()
+  const saved = mine !== undefined && palette.includes(mine)
 
   return (
     <div className="flex flex-col gap-1" role="group" aria-label={label}>
@@ -110,6 +116,37 @@ export function ColorPicker({
             className={custom ? 'text-white mix-blend-difference' : ''}
           />
         </button>
+      </div>
+      <div
+        className="flex flex-wrap items-center gap-1"
+        role="group"
+        aria-label={`${label} 내 색상`}
+      >
+        <button
+          type="button"
+          title={saved ? '내 색상에서 빼기' : '내 색상에 더하기'}
+          aria-label={`${label} ${saved ? '내 색상에서 빼기' : '내 색상에 더하기'}`}
+          disabled={disabled || value === undefined}
+          className={`${SWATCH} flex items-center justify-center bg-elevated`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => value && togglePaletteColor(value)}
+        >
+          {saved ? <Minus aria-hidden="true" /> : <Plus aria-hidden="true" />}
+        </button>
+        {palette.map((color) => (
+          <button
+            key={color}
+            type="button"
+            title={color}
+            aria-label={`${label} 내 색상 ${color}`}
+            aria-pressed={mine === color}
+            disabled={disabled}
+            className={SWATCH}
+            style={{ backgroundColor: color }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onPick(color)}
+          />
+        ))}
       </div>
       {anchorTop !== null && (
         <ColorPopover

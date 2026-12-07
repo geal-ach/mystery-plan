@@ -19,6 +19,33 @@ function loadFavorites(userId: string): LibraryItemId[] {
   }
 }
 
+const paletteKey = (userId: string) => `mystery-plan:palette:${userId}`
+
+/** 이 계정의 내 색상. '#RRGGBB'가 아닌 값은 걸러낸다. */
+function loadPalette(userId: string): string[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(paletteKey(userId)) ?? '[]')
+    if (!Array.isArray(list)) return []
+    return [
+      ...new Set(
+        list
+          .filter((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))
+          .map((c: string) => c.toUpperCase()),
+      ),
+    ]
+  } catch {
+    return []
+  }
+}
+
+function writePalette(userId: string, palette: string[]) {
+  try {
+    localStorage.setItem(paletteKey(userId), JSON.stringify(palette))
+  } catch {
+    // 보관하지 못하면 다음에 열었을 때 내 색상이 비어 있을 뿐이다.
+  }
+}
+
 function writeFavorites(userId: string, favorites: LibraryItemId[]) {
   try {
     localStorage.setItem(favoritesKey(userId), JSON.stringify(favorites))
@@ -62,7 +89,10 @@ export function openAutosave(userId: string): () => void {
   // 이전 계정의 도면, 실행 취소 이력, 복사판이 남지 않게 모두 버린다.
   useEditorStore.setState(useEditorStore.getInitialState(), true)
 
-  useEditorStore.setState({ favorites: loadFavorites(userId) })
+  useEditorStore.setState({
+    favorites: loadFavorites(userId),
+    palette: loadPalette(userId),
+  })
   const saved = loadAutosave(userId)
   if (saved.status === 'ok') {
     useEditorStore.setState({
@@ -91,6 +121,9 @@ export function openAutosave(userId: string): () => void {
       writeFavorites(userId, state.favorites)
     }
   })
+  const unpalette = useEditorStore.subscribe((state, previous) => {
+    if (state.palette !== previous.palette) writePalette(userId, state.palette)
+  })
   // 보관본이 없는 채로 시작하면 이어진 도면도 없다.
   if (saved.status !== 'ok') writeLink(userId, null)
 
@@ -110,6 +143,7 @@ export function openAutosave(userId: string): () => void {
   return () => {
     unlink()
     unfavorite()
+    unpalette()
     stop()
   }
 }

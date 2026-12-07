@@ -121,6 +121,8 @@ interface EditorState extends DocumentSnapshot {
   libraryCategory: LibraryCategory | null
   /** 즐겨찾기한 물건. 계정별로 자동 보관하며 도면과는 따로 둔다. */
   favorites: LibraryItemId[]
+  /** 내 색상('#RRGGBB'). 계정별로 자동 보관하며 도면과는 따로 둔다. */
+  palette: string[]
   gridVisible: boolean
   snapMode: SnapMode
   /** 다른 객체의 변·중앙선에 달라붙는 스냅 */
@@ -260,6 +262,8 @@ interface EditorState extends DocumentSnapshot {
   selectLibraryItem: (id: LibraryItemId) => void
   showCategory: (category: LibraryCategory | null) => void
   toggleFavorite: (id: LibraryItemId) => void
+  /** 내 색상에 없으면 더하고, 있으면 뺀다. */
+  togglePaletteColor: (color: string) => void
   toggleGrid: () => void
   cycleSnap: () => void
   toggleAttachSnap: () => void
@@ -471,6 +475,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   libraryItemId: null,
   libraryCategory: null,
   favorites: [],
+  palette: [],
   gridVisible: true,
   snapMode: 'full',
   attachSnap: true,
@@ -936,6 +941,16 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     ),
 
   showCategory: (libraryCategory) => set({ libraryCategory }),
+
+  togglePaletteColor: (color) =>
+    set((state) => {
+      const value = color.toUpperCase()
+      return {
+        palette: state.palette.includes(value)
+          ? state.palette.filter((c) => c !== value)
+          : [...state.palette, value],
+      }
+    }),
 
   toggleFavorite: (id) =>
     set((state) => ({
