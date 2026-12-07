@@ -274,7 +274,7 @@ const ORDER_BUTTONS: { move: OrderMove; name: string; icon: LucideIcon }[] = [
 ]
 
 /** 같은 층 안의 그리는 순서. 더 옮길 수 없는 단추는 잠긴다. */
-function OrderButtons({ id }: { id: string }) {
+function OrderButtons({ ids }: { ids: string[] }) {
   const objects = useEditorStore(selectObjects)
   const reorderSelected = useEditorStore((s) => s.reorderSelected)
 
@@ -285,7 +285,7 @@ function OrderButtons({ id }: { id: string }) {
         {ORDER_BUTTONS.map(({ move, name, icon: Icon }) => (
           <Button
             key={move}
-            disabled={!reorderObjects(objects, id, move)}
+            disabled={!reorderObjects(objects, ids, move)}
             onClick={() => reorderSelected(move)}
           >
             <Icon aria-hidden="true" />
@@ -314,7 +314,7 @@ function ObjectActions({ id }: { id: string }) {
   return (
     <>
       <Section>
-        <OrderButtons id={id} />
+        <OrderButtons ids={[id]} />
       </Section>
       <Section>
         <DeleteButton ids={[id]} />
@@ -2255,6 +2255,9 @@ export function PropertiesPanel() {
               <SceneFields />
               <VersionFields />
               <AlignFields count={count} />
+              <Section>
+                <OrderButtons ids={selectedIds} />
+              </Section>
               <Section>
                 <DeleteButton ids={selectedIds} />
               </Section>

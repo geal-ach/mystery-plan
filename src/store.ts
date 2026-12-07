@@ -663,9 +663,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
 
   reorderSelected: (move) => {
-    const { selectedIds } = get()
-    if (selectedIds.length !== 1) return
-    const next = reorderObjects(selectObjects(get()), selectedIds[0], move)
+    const next = reorderObjects(selectObjects(get()), get().selectedIds, move)
     if (next) commitView(() => next)
   },
 

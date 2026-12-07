@@ -1849,28 +1849,34 @@ export type OrderMove = 'front' | 'forward' | 'backward' | 'back'
  */
 export function reorderObjects(
   objects: PlanObject[],
-  id: string,
+  ids: string[],
   move: OrderMove,
 ): PlanObject[] | null {
-  const target = objects.find((object) => object.id === id)
-  if (!target) return null
-  const layer = objects.filter((o) => isGround(o) === isGround(target))
-  const from = layer.indexOf(target)
-  const last = layer.length - 1
-  const to = {
-    front: last,
-    forward: Math.min(from + 1, last),
-    backward: Math.max(from - 1, 0),
-    back: 0,
-  }[move]
-  if (to === from) return null
-  const moved = layer.filter((o) => o !== target)
-  moved.splice(to, 0, target)
-  // 그 층이 차지하던 자리에 새 순서대로 다시 채운다.
-  let next = 0
-  return objects.map((o) =>
-    isGround(o) === isGround(target) ? moved[next++] : o,
-  )
+  const picked = new Set(ids)
+  if (!objects.some((o) => picked.has(o.id))) return null
+  // 층마다 고른 것들을 한 덩어리로 옮긴다. 덩어리 안의 순서는 그대로다.
+  const layers = [true, false].map((ground) => {
+    const layer = objects.filter((o) => isGround(o) === ground)
+    const block = layer.filter((o) => picked.has(o.id))
+    const rest = layer.filter((o) => !picked.has(o.id))
+    if (!block.length) return layer
+    const at = layer.indexOf(block[0])
+    const before = layer.slice(0, at).filter((o) => !picked.has(o.id)).length
+    const to = {
+      front: rest.length,
+      forward: Math.min(before + 1, rest.length),
+      backward: Math.max(before - 1, 0),
+      back: 0,
+    }[move]
+    return rest.toSpliced(to, 0, ...block)
+  })
+  const next = new Map(layers.map((l, i) => [i === 0, l]))
+  const cursor = { true: 0, false: 0 }
+  const result = objects.map((o) => {
+    const ground = isGround(o)
+    return next.get(ground)![cursor[String(ground) as 'true' | 'false']++]
+  })
+  return result.every((o, i) => o === objects[i]) ? null : result
 }
 
 /** 영역들의 변과 중앙선. 벽은 상자의 변이 끝점을 지난다. */
