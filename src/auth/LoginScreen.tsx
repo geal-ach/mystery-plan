@@ -134,8 +134,8 @@ export function LoginScreen() {
           <img src={logo} alt="MYSTERY PLAN" className="h-10" />
         </h1>
       </section>
-      <div className="mb-auto flex shrink-0 justify-center p-8 md:mb-0 md:w-104 md:overflow-y-auto md:border-l md:border-edge md:bg-panel">
-        <div className="my-auto flex w-72 flex-col gap-3">
+      <div className="mb-auto flex shrink-0 justify-center p-8 md:mb-0 md:w-1/3 md:min-w-[420px] md:overflow-y-auto md:border-l md:border-edge md:bg-panel">
+        <div className="my-auto flex w-80 max-w-full flex-col gap-3">
           <form
             key={resetting ? 'reset' : String(signingUp)}
             className="flex flex-col gap-2"
