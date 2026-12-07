@@ -108,7 +108,7 @@ function Chip({
   return (
     <button
       type="button"
-      className="h-8 shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 text-title bg-elevated text-ink not-aria-pressed:hover:bg-hover aria-pressed:bg-accent aria-pressed:text-on-accent"
+      className="h-8 shrink-0 cursor-pointer whitespace-nowrap rounded-(--radius) px-3 text-title bg-elevated text-ink not-aria-pressed:hover:bg-hover aria-pressed:bg-accent aria-pressed:text-on-accent"
       aria-pressed={selected}
       // 클릭 후 포커스가 남으면 스페이스·Enter가 버튼을 누르게 된다.
       onMouseDown={(e) => e.preventDefault()}
@@ -211,7 +211,7 @@ export function Library() {
                   title={favorite ? "즐겨찾기 해제" : "즐겨찾기"}
                   aria-label={`${item.name} ${favorite ? "즐겨찾기 해제" : "즐겨찾기"}`}
                   aria-pressed={favorite}
-                  className="absolute top-0.5 right-0.5 flex size-6 cursor-pointer items-center justify-center rounded-full text-secondary hover:bg-hover aria-pressed:text-accent aria-pressed:[&_svg]:fill-current"
+                  className="absolute top-0.5 right-0.5 flex size-6 cursor-pointer items-center justify-center rounded-(--radius) text-secondary hover:bg-hover aria-pressed:text-accent aria-pressed:[&_svg]:fill-current"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => toggleFavorite(item.id)}
                 >
