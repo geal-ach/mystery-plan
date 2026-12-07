@@ -32,7 +32,7 @@ export function NewDocumentDialog({
     >
       <div className="flex flex-col gap-3">
         <h2 className="text-title font-semibold">새 도면</h2>
-        {replacing && <p>지금 도면을 비우고 새로 시작할까요?</p>}
+        {replacing && <p>새 도면을 시작할까요? 지금 도면은 최근 작업에 남습니다.</p>}
         <CanvasSize size={size} onChange={setSize} />
         <div className="flex justify-end gap-2">
           <Button onClick={() => ref.current?.close()}>취소</Button>

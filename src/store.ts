@@ -442,6 +442,10 @@ const dropAbsent = () =>
     selectedIds: keepSelected(state.selectedIds, state),
   }))
 
+/** 도면이 통째로 바뀌기 직전에 부른다. 바뀌기 전의 도면을 따로 챙기는 데 쓴다. */
+export const replaceListeners = new Set<() => void>()
+const notifyReplace = () => replaceListeners.forEach((listener) => listener())
+
 export const useEditorStore = create<EditorState>()((set, get) => ({
   project: newProject(),
   ...newSheets(),
@@ -457,6 +461,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set({ cloud, ...(saved && { saved }) })
   },
   openCloudDocument: (doc, cloud) => {
+    notifyReplace()
     set(({ epoch }) => ({
       ...CLEARED,
       ...NEW_PLACEMENT,
@@ -1108,6 +1113,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
 
   openDocument: (doc) => {
+    notifyReplace()
     const sheetId = doc.sheets[0].id
     // 실행 취소로 돌아올 수 있게 지금 보던 곳을 적어 둔다.
     const { sheetPlaces } = turnTo(get(), sheetId)
@@ -1127,6 +1133,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
 
   newDocument: (canvas) => {
+    notifyReplace()
     // 새 도면은 설정의 기본값으로 시작한다. 이미 있는 도면은 건드리지 않는다.
     const defaults = useSettings.getState()
     set(({ epoch }) => ({

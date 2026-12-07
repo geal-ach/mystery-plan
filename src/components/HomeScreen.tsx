@@ -1,8 +1,15 @@
-import { CloudDownload, FilePlus, FolderOpen, Play } from 'lucide-react'
+import {
+  CloudDownload,
+  FilePlus,
+  FolderOpen,
+  Play,
+  Trash2,
+} from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { SettingsButton } from '../auth/SettingsButton'
 import logo from '../assets/logo-horizontal.svg'
-import { peekAutosave } from '../files'
+import { listRecent, removeRecent, resumeRecent } from '../autosave'
+import { formatTime } from '../cloud'
 import { openFromInput } from '../openFile'
 import { showEditor } from '../screen'
 import { useEditorStore } from '../store'
@@ -56,7 +63,8 @@ function BigButton({
 export function HomeScreen({ userId }: { userId: string }) {
   // 자동 보관본은 편집하는 동안 늘 지금 도면과 같게 쓰이므로, 이어서 하려면
   // 편집 화면으로 들어가기만 하면 된다.
-  const [resumeName] = useState(() => peekAutosave(userId))
+  const [recent, setRecent] = useState(() => listRecent(userId))
+  const resumeName = recent.find((item) => item.current)?.name ?? null
   const fileRef = useRef<HTMLInputElement>(null)
   const [creating, setCreating] = useState(false)
   const [cloud, setCloud] = useState(false)
@@ -92,6 +100,45 @@ export function HomeScreen({ userId }: { userId: string }) {
             </BigButton>
           )}
         </div>
+        {recent.length > 0 && (
+          <ul
+            className="flex w-full max-w-lg flex-col gap-1"
+            aria-label="최근 작업"
+          >
+            {recent.map((item) => (
+              <li key={item.id} className="flex items-center gap-1">
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 cursor-pointer items-baseline justify-between gap-3 rounded-(--radius) px-2 py-1.5 text-left hover:bg-hover"
+                  onClick={() => {
+                    if (resumeRecent(userId, item.id)) showEditor()
+                    else {
+                      window.alert('저장된 도면을 읽지 못했습니다.')
+                      setRecent(listRecent(userId))
+                    }
+                  }}
+                >
+                  <span className="min-w-0 truncate">{item.name}</span>
+                  <span className="shrink-0 text-secondary">
+                    {formatTime(new Date(item.at).toISOString())}
+                  </span>
+                </button>
+                <Button
+                  variant="ghost"
+                  title="지우기"
+                  aria-label={`${item.name} 지우기`}
+                  onClick={() => {
+                    if (!window.confirm(`‘${item.name}’을(를) 최근 작업에서 지울까요?`)) return
+                    removeRecent(userId, item.id)
+                    setRecent(listRecent(userId))
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="flex flex-wrap justify-center gap-2">
           <Button onClick={() => setCloud(true)}>
             <CloudDownload aria-hidden="true" />

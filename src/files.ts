@@ -1185,3 +1185,12 @@ export function writeAutosave(userId: string, doc: DocumentSnapshot): boolean {
     return false
   }
 }
+
+/** 이 계정의 마지막 작업 보관본을 지운다. */
+export function clearAutosave(userId: string) {
+  try {
+    localStorage.removeItem(storageKey(userId))
+  } catch {
+    // 지우지 못하면 다음에 열었을 때 그대로 남아 있을 뿐이다.
+  }
+}
