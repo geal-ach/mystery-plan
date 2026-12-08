@@ -917,7 +917,22 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(0, 8, 80, 8), // 뒤턱
   ],
   // 스탠드형 평면 기호
-  water_purifier: [outline(40, 40), ring(20, 20, 14)],
+  // 정수기: 위쪽 가운데에 물방울, 아래쪽에 출수 공간과 사다리꼴 컵, 컵 안에 물결선
+  water_purifier: [
+    outline(40, 40),
+    { shape: 'path', d: 'M 20 4 C 22.2 7 25 9.5 25 12 C 25 14.8 22.8 16.5 20 16.5 C 17.2 16.5 15 14.8 15 12 C 15 9.5 17.8 7 20 4 Z', ...detail },
+    inner(8, 21, 24, 15), // 출수 공간
+    { shape: 'polygon', points: [13, 24, 27, 24, 25, 34, 15, 34], ...detail }, // 컵
+    { shape: 'path', d: 'M 14.5 28 C 16.5 26.5 18.5 29.5 20.5 28 C 22.5 26.5 24.5 29.5 25.5 28', ...detail }, // 물결선
+  ],
+  // 스탠드형 정수기: 같은 결로 세로를 늘린다. 출수 공간과 컵은 가운데쯤, 아래쪽은 빈 몸통
+  water_purifier_stand: [
+    outline(40, 80),
+    { shape: 'path', d: 'M 20 6 C 22.2 9 25 11.5 25 14 C 25 16.8 22.8 18.5 20 18.5 C 17.2 18.5 15 16.8 15 14 C 15 11.5 17.8 9 20 6 Z', ...detail },
+    inner(8, 30, 24, 20), // 출수 공간
+    { shape: 'polygon', points: [13, 34, 27, 34, 25, 46, 15, 46], ...detail }, // 컵
+    { shape: 'path', d: 'M 14.2 39 C 16.2 37.5 18.2 40.5 20.2 39 C 22.2 37.5 24.2 40.5 25.8 39', ...detail }, // 물결선
+  ],
   nightstand: [
     outline(40, 40),
     line(0, 13, 40, 13), // 서랍 앞면
@@ -1023,7 +1038,8 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
       [55, 36],
     ].map(([x, y]) => ink(x, y)),
   ],
-  dishwasher: [reach(0, 0, 60, 55)],
+  // 점선 직사각형 안에 DW 글자. 점선뿐이라 클릭 영역을 함께 깐다.
+  dishwasher: [hitRect(60, 55), reach(0, 0, 60, 55), label(30, 27.5, 'DW')],
   island_table: [outline(120, 60)],
   // 책등이 아래
   bookshelf: [

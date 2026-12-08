@@ -635,7 +635,17 @@ const ITEMS = [
     height: 40,
     flippable: false,
     area: false,
+  },  {
+    id: 'water_purifier_stand',
+    name: '스탠드형 정수기',
+    category: '주방',
+    pack: 'modern',
+    width: 40,
+    height: 80,
+    flippable: false,
+    area: false,
   },
+
   {
     id: 'cooktop',
     name: '가스레인지',
