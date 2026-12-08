@@ -37,7 +37,7 @@ const makeUser = async (name) => {
     return { url, options }
   }
   await pb.collection('users').authWithPassword(email, password)
-  return { id: record.id, email, pb }
+  return { id: record.id, email, password, pb }
 }
 const plan = (user) => user.pb.send('/api/app/session', { method: 'POST' }).then((s) => s.plan)
 const setPlan = (user, fields) => root.collection('users').update(user.id, { planExpires: '', ...fields })
@@ -179,6 +179,27 @@ try {
   const r2 = await makeUser('r2')
   const raced = await Promise.all([redeem(r1, raceCode.code), redeem(r2, raceCode.code)])
   check('같은 코드를 동시에 넣어도 한 계정만', raced.filter((r) => r === 'ok').length === 1, raced.join(' '))
+
+  // 계정 삭제
+  const gone = await makeUser('gone')
+  const goneProject = await save(gone)
+  const goneCode = await makeCode({ tier: 'lifetime' })
+  await redeem(gone, goneCode.code)
+  const bystander = await makeUser('bystander')
+  const del = (user, body) => reasonOf(user.pb.send('/api/app/delete-account', { method: 'POST', body }))
+  check('삭제: 비밀번호 없이 거절', (await del(gone, {})) === '400:password')
+  check('삭제: 틀린 비밀번호 거절', (await del(gone, { password: 'wrong-password' })) === '400:password')
+  check('삭제: 거절되면 계정이 그대로', (await status(root.collection('users').getOne(gone.id))) === 200)
+  check('삭제: 다른 계정의 도면은 건드리지 않음', (await del(bystander, { password: bystander.password })) === 'ok' && (await status(root.collection('projects').getOne(goneProject.id))) === 200)
+  check('삭제: 맞는 비밀번호로 삭제', (await del(gone, { password: gone.password })) === 'ok')
+  check('삭제: 계정이 지워짐', (await status(root.collection('users').getOne(gone.id))) === 404)
+  check('삭제: 클라우드 도면이 지워짐', (await status(root.collection('projects').getOne(goneProject.id))) === 404)
+  check('삭제: 기기 등록이 지워짐', (await root.collection('devices').getFullList({ filter: root.filter('user = {:u}', { u: gone.id }) })).length === 0)
+  check('삭제: 동의 기록이 지워짐', (await root.collection('consents').getFullList({ filter: root.filter('user = {:u}', { u: gone.id }) })).length === 0)
+  check('삭제: 지운 계정의 토큰은 거절', (await status(gone.pb.send('/api/app/session', { method: 'POST' }))) === 401)
+  const stranger = await makeUser('stranger')
+  check('삭제: 쓴 코드는 계정이 지워져도 다시 못 씀', (await redeem(stranger, goneCode.code)) === '409:used')
+  check('삭제: 로그인 안 한 요청은 거절', (await status(new PocketBase(URL_BASE).send('/api/app/delete-account', { method: 'POST', body: {} }))) === 401)
 
   // 속도 제한은 켜서 확인한다.
   await root.settings.update({ rateLimits: { ...rateLimits, enabled: true } })

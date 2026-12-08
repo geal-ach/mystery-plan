@@ -8,6 +8,7 @@ import {
   type Plan,
   pb,
 } from '../client'
+import { DeleteAccount } from '../DeleteAccount'
 import { DeviceList } from '../DeviceList'
 import { RedeemForm } from '../RedeemForm'
 
@@ -36,7 +37,7 @@ const PROVIDER_NAMES: Record<string, string> = { google: '구글' }
 async function loginMethods(userId: string) {
   const linked = await pb.collection('users').listExternalAuths(userId)
   const names = linked.map((a) => PROVIDER_NAMES[a.provider] ?? a.provider)
-  return names.length ? names.join(', ') : '이메일'
+  return { text: names.length ? names.join(', ') : '이메일', external: names.length > 0 }
 }
 
 /** 계정 및 라이선스: 계정 정보, 이용 등급, 후원 코드, 기기, 로그아웃, 계정 삭제 */
@@ -47,7 +48,7 @@ export function AccountPanel() {
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [deleting, setDeleting] = useState(false)
+  const [external, setExternal] = useState(false)
   const user = pb.authStore.record
 
   useEffect(() => {
@@ -62,7 +63,13 @@ export function AccountPanel() {
 
   useEffect(() => {
     if (!user) return
-    loginMethods(user.id).then(setMethod, () => setMethod('확인할 수 없음'))
+    loginMethods(user.id).then(
+      ({ text, external }) => {
+        setMethod(text)
+        setExternal(external)
+      },
+      () => setMethod('확인할 수 없음'),
+    )
   }, [user])
 
   const signOut = async () => {
@@ -101,18 +108,7 @@ export function AccountPanel() {
       <Button disabled={busy} onClick={() => void signOut()}>
         로그아웃
       </Button>
-      <div className="flex flex-col gap-2 border-t border-edge pt-3">
-        <Button variant="danger" onClick={() => setDeleting(!deleting)}>
-          계정 삭제
-        </Button>
-        {deleting && (
-          <p role="status">
-            계정 삭제는 아직 앱에서 할 수 없습니다. 삭제하면 클라우드의 도면도 함께
-            지워지므로, 필요한 도면은 먼저 파일로 내려받아 두세요. 삭제를 원하시면
-            관리자에게 요청해 주세요.
-          </p>
-        )}
-      </div>
+      <DeleteAccount external={external} plan={plan} />
     </div>
   )
 }

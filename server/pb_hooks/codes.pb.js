@@ -40,7 +40,8 @@ routerAdd(
         result = { status: 404, body: { reason: 'unknown' } }
         return
       }
-      if (entry.getString('usedBy')) {
+      // 쓴 계정이 지워져 usedBy가 비어도 쓴 시각이 남아 있으면 쓴 코드다.
+      if (entry.getString('usedBy') || entry.getString('usedAt')) {
         result = { status: 409, body: { reason: 'used' } }
         return
       }

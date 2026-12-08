@@ -78,6 +78,27 @@ export const fetchSession = () =>
 export const agreeTerms = () =>
   pb.send('/api/app/consent', { method: 'POST', body: { agree: true } })
 
+/** 계정을 서버에서 지운다. 이메일 계정은 password, 외부 로그인 계정은 confirm(확인 문구)을 보낸다. */
+export async function deleteAccount(proof: { password?: string; confirm?: string }) {
+  try {
+    await pb.send('/api/app/delete-account', { method: 'POST', body: proof })
+  } catch (error) {
+    const reason = error instanceof ClientResponseError ? error.response.reason : null
+    throw new Error(
+      reason === 'password'
+        ? '비밀번호가 맞지 않습니다.'
+        : reason === 'confirm'
+          ? '확인 문구가 맞지 않습니다.'
+          : errorText(error, '계정을 삭제하지 못했습니다.'),
+      { cause: error },
+    )
+  }
+  pb.authStore.clear()
+}
+
+/** 삭제할 때 입력하게 하는 확인 문구(외부 로그인 계정) */
+export const DELETE_PHRASE = '계정 삭제'
+
 export const removeDevice = (id: string) =>
   pb.send(`/api/app/devices/${id}`, { method: 'DELETE' })
 
