@@ -629,6 +629,117 @@ const NIGHTSTAND_ELEVATION: SymbolPart[] = [
   line(0, 65, 65, 65),
 ]
 
+/** 침대 베개. 반듯한 직사각형에 네 모서리만 살짝 둥글다. 흰 면이라 뒤의 선을 가린다. */
+const bedPillow = (
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): SymbolPart => ({
+  shape: 'rect',
+  x,
+  y,
+  width,
+  height,
+  radius: 3,
+  strokeWidth: 1,
+  fill: COLORS.background,
+  role: 'trim',
+})
+
+/** 침대 이불·헤드보드의 1px 가는 선 */
+const bedLine = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): SymbolPart => ({ shape: 'line', points: [x1, y1, x2, y2], strokeWidth: 1 })
+
+/** 본체 위쪽 외곽선 위로 양옆 overhang만큼 돌출된 얇은 헤드보드 바 */
+const headboardBar = (
+  width: number,
+  overhang: number,
+): SymbolPart => ({
+  shape: 'rect',
+  x: 0,
+  y: 0,
+  width: width + 2 * overhang,
+  height: 8,
+  strokeWidth: 1,
+  fill: COLORS.background,
+  role: 'trim',
+})
+
+/**
+ * 직사각형 영역 안을 45도·135도 대각선이 교차하는 다이아몬드 격자로 채운다.
+ * 가로 간격 10, 연한 0.5px 선
+ */
+function diamondLattice(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): SymbolPart[] {
+  const parts: SymbolPart[] = []
+  const lattice = (x2: number, y2: number, x3: number, y3: number) =>
+    parts.push({
+      shape: 'line',
+      points: [x2, y2, x3, y3],
+      strokeWidth: 0.5,
+    })
+  for (let c = Math.floor((x0 - y1) / 10) * 10; c <= x1 - y0; c += 10) {
+    const xs = Math.max(x0, y0 + c)
+    const xe = Math.min(x1, y1 + c)
+    if (xe > xs) lattice(xs, xs - c, xe, xe - c)
+  }
+  for (let c = Math.ceil((x0 + y0) / 10) * 10; c <= x1 + y1; c += 10) {
+    const xs = Math.max(x0, c - y1)
+    const xe = Math.min(x1, c - y0)
+    if (xe > xs) lattice(xs, c - xs, xe, c - xe)
+  }
+  return parts
+}
+
+/** 침대 머리 쪽 베개 n개. 좌우 여백 margin, 사이 간격 gap */
+const bedPillows = (
+  ox: number,
+  oy: number,
+  width: number,
+  count: number,
+  top: number,
+  height: number,
+  margin: number,
+  gap: number,
+): SymbolPart[] => {
+  const w = (width - 2 * margin - (count - 1) * gap) / count
+  return Array.from({ length: count }, (_, i) =>
+    bedPillow(ox + margin + i * (w + gap), oy + top, w, height),
+  )
+}
+
+/**
+ * 돌출 헤드보드 바가 있는 침대(더블·퀸·킹). 베개 아래에 나란한 수평선 2줄(y=56, 66)을
+ * 긋고, 더블·퀸은 아래쪽 선 아래를 다이아몬드 격자로 채운다. 바 때문에 폭은
+ * 양옆 overhang, 높이는 위로 2 늘어난다.
+ */
+function barBed(
+  width: number,
+  overhang: number,
+  pillows: SymbolPart[],
+  quilted: boolean,
+): SymbolPart[] {
+  const ox = overhang
+  const oy = 2
+  return [
+    { shape: 'rect', x: ox, y: oy, width, height: 200, ...body },
+    ...(quilted ? diamondLattice(ox + 1, oy + 66, ox + width - 1, oy + 199) : []),
+    ...pillows,
+    bedLine(ox, oy + 56, ox + width, oy + 56),
+    bedLine(ox, oy + 66, ox + width, oy + 66),
+    headboardBar(width, overhang),
+  ]
+}
+
 /** 붙박이 옷장의 점선. 길이에 맞춰 간격을 고르는 긴 점선 */
 const longLine = (
   x1: number,
@@ -1302,6 +1413,29 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     outline(40, 40),
     line(0, 13, 40, 13), // 서랍 앞면
     line(15, 26, 25, 26), // 손잡이
+  ],
+  bed_cad_single: [
+    outline(100, 200),
+    bedPillow(20, 13, 60, 22),
+    bedLine(0, 58, 100, 58),
+  ],
+  bed_cad_super_single: [
+    outline(110, 200, 6),
+    ...diamondLattice(1, 59, 109, 199),
+    bedPillow(4, 12, 50, 24),
+    bedPillow(56, 12, 50, 24),
+    bedPillow(27, 28, 56, 16),
+    bedLine(0, 58, 110, 58),
+  ],
+  bed_cad_double: barBed(140, 4, bedPillows(4, 2, 140, 2, 13, 22, 10, 6), true),
+  bed_cad_queen: barBed(150, 4, bedPillows(4, 2, 150, 2, 13, 22, 12, 12), true),
+  bed_cad_king: barBed(160, 5, bedPillows(5, 2, 160, 2, 11, 26, 10, 6), false),
+  bed_cad_family: [
+    outline(180, 210),
+    { shape: 'rect', x: 6, y: 6, width: 168, height: 198, strokeWidth: 1 },
+    ...bedPillows(0, 0, 180, 2, 14, 26, 14, 6),
+    bedLine(6, 56, 174, 56),
+    bedLine(6, 66, 174, 66),
   ],
   nightstand_square: [outline(40, 40)],
   nightstand_drawer: [outline(50, 40), hair(0, 5, 50, 5, [3, 2])],
