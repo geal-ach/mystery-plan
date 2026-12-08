@@ -1187,9 +1187,24 @@ export type LibraryCategory = ItemFields['category']
 
 export const LIBRARY: readonly LibraryItem[] = ITEMS
 
-/** 물건이 있는 카테고리만, 처음 나오는 순서대로 */
+/**
+ * 라이브러리 목록에서 뺀 구형 물건. 이미 도면에 놓인 것은 그대로 열리고 그려져야 하므로
+ * 정의와 그리기는 LIBRARY에 남기고, 목록(LISTED)에서만 뺀다.
+ */
+const RETIRED: ReadonlySet<LibraryItemId> = new Set([
+  'kitchen_sink',
+  'sink_single',
+  'cooktop',
+])
+
+/** 라이브러리 패널에 보이는 물건 */
+export const LISTED: readonly LibraryItem[] = LIBRARY.filter(
+  (item) => !RETIRED.has(item.id),
+)
+
+/** 목록에 물건이 있는 카테고리만, 처음 나오는 순서대로 */
 export const LIBRARY_CATEGORIES = [
-  ...new Set(LIBRARY.map((item) => item.category)),
+  ...new Set(LISTED.map((item) => item.category)),
 ]
 
 export const libraryItem = (id: LibraryItemId) =>

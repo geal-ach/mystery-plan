@@ -1,6 +1,6 @@
 import { Search, Star } from "lucide-react";
 import { useState, type WheelEvent } from "react";
-import { LIBRARY, LIBRARY_CATEGORIES, type LibraryItem } from "../library";
+import { LIBRARY_CATEGORIES, LISTED, type LibraryItem } from "../library";
 import { useEditorStore } from "../store";
 import { SYMBOLS, type SymbolPart } from "../symbols";
 import { COLORS } from "../theme";
@@ -142,7 +142,7 @@ export function Library() {
   const searching = term !== "";
   // 검색 중에는 고른 분류와 상관없이 전체에서 찾는다.
   const items = LIBRARY_CATEGORIES.flatMap((name) =>
-    LIBRARY.filter((item) => item.category === name),
+    LISTED.filter((item) => item.category === name),
   ).filter((item) =>
     searching
       ? item.name.toLowerCase().includes(term)
