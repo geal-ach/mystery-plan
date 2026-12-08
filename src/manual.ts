@@ -1,2 +1,16 @@
-/** 사용 설명서를 연다. 연결할 웹페이지가 생기기 전까지는 준비 중이라고 알린다. */
-export const openManual = () => window.alert('사용 설명서는 준비 중입니다.')
+export type ManualTab = 'guide' | 'legend'
+
+const PREFIX = '#/manual'
+
+/** 주소의 # 뒤가 사용 설명서를 가리키면 보여 줄 탭. 아니면 null이다. */
+export const manualTabOf = (hash: string): ManualTab | null => {
+  if (hash === PREFIX || hash === `${PREFIX}/guide`) return 'guide'
+  if (hash === `${PREFIX}/legend`) return 'legend'
+  return null
+}
+
+export const manualHash = (tab: ManualTab) => `${PREFIX}/${tab}`
+
+/** 사용 설명서를 새 탭에서 연다. 편집 중인 도면 화면은 그대로 둔다. */
+export const openManual = () =>
+  window.open(location.pathname + location.search + PREFIX, '_blank')

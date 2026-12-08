@@ -1,4 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
+import { manualTabOf } from '../manual'
+import { ManualPage } from '../manual/ManualPage'
 import { DeviceList } from './DeviceList'
 import { LoginScreen } from './LoginScreen'
 import { OfflineScreen } from './OfflineScreen'
@@ -13,11 +15,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const offline = !online && <OfflineScreen onRetry={() => void check()} />
   // 메일의 링크(#/reset-password/토큰)로 들어오면 로그인 상태와 상관없이 먼저 보인다.
   const [resetToken, setResetToken] = useState(() => resetTokenOf(location.hash))
+  // 사용 설명서(#/manual)도 로그인 없이, 끊긴 상태에서도 열린다.
+  const [manual, setManual] = useState(() => manualTabOf(location.hash) !== null)
   useEffect(() => {
-    const onHash = () => setResetToken(resetTokenOf(location.hash))
+    const onHash = () => {
+      setResetToken(resetTokenOf(location.hash))
+      setManual(manualTabOf(location.hash) !== null)
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  if (manual) return <ManualPage />
 
   if (resetToken) {
     return (
