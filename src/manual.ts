@@ -11,6 +11,7 @@ export const manualTabOf = (hash: string): ManualTab | null => {
 
 export const manualHash = (tab: ManualTab) => `${PREFIX}/${tab}`
 
-/** 사용 설명서를 새 탭에서 연다. 편집 중인 도면 화면은 그대로 둔다. */
-export const openManual = () =>
-  window.open(location.pathname + location.search + PREFIX, '_blank')
+/** 사용 설명서를 같은 탭에서 연다. 도면은 자동 보관되어 있어 잃지 않는다. */
+export const openManual = () => {
+  location.hash = PREFIX
+}
