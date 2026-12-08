@@ -28,7 +28,7 @@ const makeUser = async (name) => {
   const password = randomBytes(12).toString('base64url')
   const record = await root
     .collection('users')
-    .create({ email, password, passwordConfirm: password, verified: true })
+    .create({ email, password, passwordConfirm: password, verified: true, agree: true })
   created.users.push(record.id)
   const pb = new PocketBase(URL_BASE)
   pb.autoCancellation(false)
@@ -68,7 +68,7 @@ try {
   const probe = `lic-probe-${tag}@example.com`
   check(
     '가입 때 등급 지정 거절',
-    (await status(anon.collection('users').create({ email: probe, password: 'password-123', passwordConfirm: 'password-123', plan: 'lifetime' }))) === 400,
+    (await status(anon.collection('users').create({ email: probe, password: 'password-123', passwordConfirm: 'password-123', plan: 'lifetime', agree: true }))) === 400,
   )
   const free = await makeUser('free')
   check('새 계정은 무료', (await plan(free)).tier === 'free' && !(await plan(free)).paid)

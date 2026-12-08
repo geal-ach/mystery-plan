@@ -3,6 +3,7 @@ import { legalTabOf } from '../legal'
 import { LegalPage } from '../legal/LegalPage'
 import { manualTabOf } from '../manual'
 import { ManualPage } from '../manual/ManualPage'
+import { ConsentScreen } from './ConsentScreen'
 import { DeviceList } from './DeviceList'
 import { LoginScreen } from './LoginScreen'
 import { OfflineScreen } from './OfflineScreen'
@@ -51,6 +52,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   // 편집 중에 끊기면 화면 상태를 잃지 않게 편집 화면 위를 덮는다.
+  if (state.status === 'ready' && !state.session.consented) {
+    return (
+      <>
+        <ConsentScreen onDone={() => void check()} />
+        {offline}
+      </>
+    )
+  }
   if (state.status === 'ready') {
     return (
       <>

@@ -73,3 +73,11 @@ Google에 ID와 비밀을 저장하면 코드 수정 없이 동작한다.
 - `VITE_PB_URL`(앱 빌드), `APP_ORIGIN`(재설정 메일의 링크), `--origins`, 관리자 화면의 Application URL(메일 링크)을 실제 주소로 바꾼다.
 - 프록시를 쓰면 실제 IP 헤더를 지정한다. 빼면 모두가 한 속도 제한을 나눠 쓴다.
 - 관리자 MFA, 백업 일정은 아직 켜지 않았다. `experiments/pocketbase/REPORT.md` 참고.
+
+## 약관 동의
+
+이메일 가입은 요청에 `agree: true`가 있어야 하고(없으면 400), 만든 계정의 동의가 `consents`에
+남는다(동의한 판 `version`, 경로 `source`, 시각). 구글 로그인으로 만든 계정은 동의가 비어 있어서
+앱이 동의 화면을 띄우고 `POST /api/app/consent`로 받는다. 동의 전의 계정은 세션 확인·동의·로그아웃·
+기기 해제 말고는 모든 요청이 403이다. 약관을 고쳐 다시 동의를 받으려면
+`pb_hooks/consent.js`의 `TERMS_VERSION`을 바꾼다. 이 기능 전에 있던 계정도 다음 접속에서 한 번 동의한다.

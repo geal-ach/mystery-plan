@@ -64,6 +64,8 @@ export interface Plan {
 
 export interface Session {
   registered: boolean
+  /** 지금 판의 이용약관과 개인정보처리방침에 동의했는지 */
+  consented: boolean
   plan: Plan
   limit: number
   devices: Device[]
@@ -71,6 +73,10 @@ export interface Session {
 
 export const fetchSession = () =>
   pb.send<Session>('/api/app/session', { method: 'POST' })
+
+/** 이용약관과 개인정보처리방침에 동의한다. 서버에 기록이 남는다. */
+export const agreeTerms = () =>
+  pb.send('/api/app/consent', { method: 'POST', body: { agree: true } })
 
 export const removeDevice = (id: string) =>
   pb.send(`/api/app/devices/${id}`, { method: 'DELETE' })

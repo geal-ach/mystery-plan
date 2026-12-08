@@ -4,6 +4,7 @@ import loginPlan from '../assets/login-plan.png'
 import logo from '../assets/logo-horizontal.svg'
 import { Button } from '../components/Button'
 import { legalHref } from '../legal'
+import { LegalLink } from './LegalLink'
 import { errorText, pb, statusOf } from './client'
 
 const INPUT =
@@ -18,20 +19,6 @@ interface Notice {
 
 const requestMail = (email: string) =>
   pb.collection('users').requestVerification(email)
-
-/** 가입 중이던 입력을 잃지 않게 새 탭에서 연다. */
-function LegalLink({ tab, children }: { tab: 'terms' | 'privacy'; children: string }) {
-  return (
-    <a
-      href={legalHref(tab)}
-      target="_blank"
-      rel="noreferrer"
-      className="underline underline-offset-2 hover:text-accent"
-    >
-      {children}
-    </a>
-  )
-}
 
 export function LoginScreen() {
   const [signingUp, setSigningUp] = useState(false)
@@ -87,7 +74,7 @@ export function LoginScreen() {
     try {
       await pb
         .collection('users')
-        .create({ email, password, passwordConfirm: confirm })
+        .create({ email, password, passwordConfirm: confirm, agree: true })
     } catch (cause) {
       fail(
         cause,

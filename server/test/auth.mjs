@@ -47,17 +47,27 @@ check('속도 제한이 켜져 있음', rateLimits.enabled)
 let userId
 try {
   await root.settings.update({ rateLimits: { ...rateLimits, enabled: false } })
-  userId = (await client().collection('users').create({ email, password, passwordConfirm: password, verified: false })).id
+  userId = (await client().collection('users').create({ email, password, passwordConfirm: password, verified: false, agree: true })).id
   check('메일 미확인 계정은 로그인 거절', (await status(login('device-aaaa'))) === 403)
   check(
     '스스로 확인 처리하는 가입 거절',
-    (await status(client().collection('users').create({ email: `x${email}`, password, passwordConfirm: password, verified: true }))) === 400,
+    (await status(client().collection('users').create({ email: `x${email}`, password, passwordConfirm: password, verified: true, agree: true }))) === 400,
   )
   await root.collection('users').update(userId, { verified: true })
   check('기기 식별값 없는 로그인 거절', (await status(login())) === 400)
 
   const [a, b, c] = [await login('device-aaaa'), await login('device-bbbb'), await login('device-cccc')]
   check('세 대까지 등록', (await session(c)).devices.length === 3)
+  check('이메일 가입은 동의가 있어야 함', (await status(client().collection('users').create({ email: `y${email}`, password, passwordConfirm: password }))) === 400)
+  check('이메일 가입의 동의가 서버에 남음', (await session(a)).consented && (await root.collection('consents').getFullList({ filter: root.filter('user = {:u}', { u: userId }) })).some((r) => r.source === 'email'))
+  for (const record of await root.collection('consents').getFullList({ filter: root.filter('user = {:u}', { u: userId }) })) {
+    await root.collection('consents').delete(record.id)
+  }
+  check('동의 전에는 동의 여부만 보임', (await session(a)).consented === false)
+  check('동의 전에는 서비스 요청이 막힘', (await projects(a)) === 403)
+  check('동의 없이 동의 요청은 거절', (await status(a.send('/api/app/consent', { method: 'POST', body: {} }))) === 400)
+  check('동의하면 기록이 남고 열림', (await status(a.send('/api/app/consent', { method: 'POST', body: { agree: true } }))) === 200 && (await projects(a)) === 200 && (await session(a)).consented)
+  check('동의를 두 번 보내도 기록은 하나', (await status(a.send('/api/app/consent', { method: 'POST', body: { agree: true } }))) === 200 && (await root.collection('consents').getFullList({ filter: root.filter('user = {:u}', { u: userId }) })).length === 1)
   const d = await login('device-dddd')
   const blocked = await session(d)
   check('네 번째 기기는 등록되지 않음', !blocked.registered && blocked.devices.length === 3)

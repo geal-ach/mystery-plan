@@ -44,6 +44,13 @@ routerUse((e) => {
   if (!session.getBool('active') && !recovery) {
     throw new ForbiddenError('Device is not registered.')
   }
+  // 약관에 동의하지 않은 계정은 세션 확인, 동의, 로그아웃, 기기 해제만 할 수 있다.
+  const open =
+    recovery ||
+    (method === 'POST' && path === '/api/app/consent')
+  if (!open && !require(`${__hooks}/consent.js`).has(e.app, e.auth.id)) {
+    throw new ForbiddenError('Terms must be agreed.')
+  }
   e.set('session', session)
   return e.next()
 })
@@ -66,6 +73,7 @@ routerAdd(
     })
     return e.json(200, {
       registered: e.app.findRecordById('devices', current.id).getBool('active'),
+      consented: require(`${__hooks}/consent.js`).has(e.app, e.auth.id),
       limit: devices.MAX_DEVICES,
       // 등급은 요청마다 서버가 판정한다. 클라이언트가 가진 값은 믿지 않는다.
       plan: require(`${__hooks}/plan.js`).describe(e.app.findRecordById('users', e.auth.id)),
