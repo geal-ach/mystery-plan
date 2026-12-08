@@ -98,6 +98,7 @@ function fitDash(
  * even은 길게 하되 간격을 그대로 둔다. 어느 것도 아니면 undefined.
  */
 export function customDash(part: SymbolPart): [number, number] | undefined {
+  if (part.dash) return part.dash
   if (part.tight) return fitDash(part, TIGHT_DASH, TIGHT_GAP)
   if (part.long) return fitDash(part, LONG_DASH, LONG_GAP)
   if (part.even) return [LONG_DASH, LONG_GAP]

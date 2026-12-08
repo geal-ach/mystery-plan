@@ -39,6 +39,8 @@ export type SymbolPart = {
   long?: boolean
   /** 점선을 길게(대시 6·간격 3.5). 선 길이와 상관없이 간격이 늘 같다. */
   even?: boolean
+  /** 점선의 [대시, 간격]을 직접 정한다. */
+  dash?: [number, number]
   /**
    * 눈에 보이지 않는 클릭 영역. 점선뿐인 기호는 안쪽을 눌러도 골라지도록 이 면을 깐다.
    * 그려지지도, 라이브러리 썸네일에 나오지도, 채우기 색을 받지도 않는다.
@@ -562,6 +564,70 @@ function builtinBookcase(cells: number): SymbolPart[] {
     tightLine(last + open, depth, last + open, end),
   ]
 }
+
+/** 협탁의 1px 가는 선. dash를 주면 그 [대시, 간격]의 점선 */
+const hair = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  dash?: [number, number],
+): SymbolPart => ({
+  shape: 'line',
+  points: [x1, y1, x2, y2],
+  strokeWidth: 1,
+  ...(dash ? { dashed: true, dash } : {}),
+})
+
+/** 협탁의 1px 가는 직사각형. dash를 주면 점선 */
+const hairRect = (
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  options: { radius?: number; dash?: [number, number] } = {},
+): SymbolPart => ({
+  shape: 'rect',
+  x,
+  y,
+  width,
+  height,
+  radius: options.radius,
+  strokeWidth: 1,
+  ...(options.dash ? { dashed: true, dash: options.dash } : {}),
+})
+
+/** 협탁의 1px 가는 원. x, y는 중심 */
+const hairRing = (x: number, y: number, radius: number): SymbolPart => ({
+  shape: 'circle',
+  x,
+  y,
+  radius,
+  strokeWidth: 1,
+})
+
+/** 직사각형 안을 45도(오른쪽 위로 올라가는) 가는 빗금으로 채운다. */
+function hatch45(width: number, height: number, step: number): SymbolPart[] {
+  const parts: SymbolPart[] = []
+  for (let c = step; c < width + height; c += step) {
+    const x1 = Math.max(0, c - height)
+    const x2 = Math.min(width, c)
+    parts.push(hair(x1, c - x1, x2, c - x2))
+  }
+  return parts
+}
+
+/** 서랍형 협탁(입면): 좌·우·위 프레임, 서랍 앞판, 손잡이 홈, 전체 폭의 바닥 받침 두 줄 */
+const NIGHTSTAND_ELEVATION: SymbolPart[] = [
+  { shape: 'rect', x: 0, y: 0, width: 65, height: 65, strokeWidth: 0, fill: COLORS.background },
+  { shape: 'path', d: 'M 0 65 L 0 0 L 65 0 L 65 65', strokeWidth: OUTLINE_WIDTH },
+  { shape: 'path', d: 'M 5 65 L 5 5 L 60 5 L 60 65', ...detail },
+  hairRect(26, 5, 13, 4, { radius: 2 }),
+  hair(5, 23, 60, 23, [3, 2]),
+  line(5, 26, 60, 26),
+  line(0, 62, 65, 62),
+  line(0, 65, 65, 65),
+]
 
 /** 붙박이 옷장의 점선. 길이에 맞춰 간격을 고르는 긴 점선 */
 const longLine = (
@@ -1236,6 +1302,30 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     outline(40, 40),
     line(0, 13, 40, 13), // 서랍 앞면
     line(15, 26, 25, 26), // 손잡이
+  ],
+  nightstand_square: [outline(40, 40)],
+  nightstand_drawer: [outline(50, 40), hair(0, 5, 50, 5, [3, 2])],
+  nightstand_round_cross: [
+    { shape: 'circle', x: 26, y: 26, radius: 22.5, strokeWidth: 2.5, fill: COLORS.background },
+    hair(0, 26, 52, 26, [2, 2]),
+    hair(26, 0, 26, 52, [2, 2]),
+  ],
+  nightstand_drawer_plan: [
+    outline(60, 65),
+    hairRect(5, 38, 50, 22, { dash: [4, 2] }),
+  ],
+  nightstand_drawer_elevation: [hitRect(65, 65), ...NIGHTSTAND_ELEVATION],
+  nightstand_lamp: [
+    outline(50, 40),
+    hairRing(25, 20, 8),
+    hairRing(25, 20, 4),
+    hair(13, 20, 37, 20),
+    hairRect(24, 24, 2, 7),
+  ],
+  nightstand_small: [outline(30, 30)],
+  nightstand_wood: [outline(60, 35), ...hatch45(60, 35, 5.66)],
+  nightstand_round: [
+    { shape: 'circle', x: 22.5, y: 22.5, radius: 22.5, strokeWidth: 2.5, fill: COLORS.background },
   ],
   // 서랍이 오른쪽
   desk: [
