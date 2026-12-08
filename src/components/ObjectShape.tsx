@@ -12,7 +12,7 @@ import {
   noteText,
 } from '../callout'
 import { conduitSides, conduitWidth } from '../conduit'
-import { tightDash } from '../dash'
+import { customDash } from '../dash'
 import { useEditorStore } from '../store'
 import type Konva from 'konva'
 import { Fragment, useEffect, type ReactNode } from 'react'
@@ -472,11 +472,7 @@ function SymbolShape({
         strokeWidth: (part.strokeWidth * lineWidth(furniture)) / OUTLINE_WIDTH,
         fill: partFill(part, furniture),
         dash: part.dashed
-          ? part.tight
-            ? tightDash(part)
-            : part.fine
-              ? FINE_DASH
-              : SYMBOL_DASH
+          ? (customDash(part) ?? (part.fine ? FINE_DASH : SYMBOL_DASH))
           : undefined,
       }
   switch (part.shape) {

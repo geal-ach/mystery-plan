@@ -34,6 +34,12 @@ export type SymbolPart = {
    */
   tight?: boolean
   /**
+   * 점선을 길게(대시 6·간격 3.5 안팎). 선 길이에 맞춰 간격을 골라 양 끝이 대시로 끝난다.
+   */
+  long?: boolean
+  /** 점선을 길게(대시 6·간격 3.5). 선 길이와 상관없이 간격이 늘 같다. */
+  even?: boolean
+  /**
    * 눈에 보이지 않는 클릭 영역. 점선뿐인 기호는 안쪽을 눌러도 골라지도록 이 면을 깐다.
    * 그려지지도, 라이브러리 썸네일에 나오지도, 채우기 색을 받지도 않는다.
    */
@@ -556,6 +562,227 @@ function builtinBookcase(cells: number): SymbolPart[] {
     tightLine(last + open, depth, last + open, end),
   ]
 }
+
+/** 붙박이 옷장의 점선. 길이에 맞춰 간격을 고르는 긴 점선 */
+const longLine = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): SymbolPart => ({ ...line(x1, y1, x2, y2), dashed: true, long: true })
+
+const longPath = (d: string): SymbolPart => ({
+  shape: 'path',
+  d,
+  dashed: true,
+  long: true,
+  ...detail,
+})
+
+/** ㄱ자 코너 붙박이장의 점선. 모두 같은 간격의 긴 점선 */
+const evenLine = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): SymbolPart => ({ ...line(x1, y1, x2, y2), dashed: true, even: true })
+
+const evenPath = (d: string): SymbolPart => ({
+  shape: 'path',
+  d,
+  dashed: true,
+  even: true,
+  ...detail,
+})
+
+/** 얇은 선의 작은 원. 옷걸이 옆 표시 */
+const smallRing = (x: number, y: number, radius = 3): SymbolPart => ({
+  shape: 'circle',
+  x,
+  y,
+  radius,
+  strokeWidth: 1,
+})
+
+/** 얇은 선의 작은 네모. x, y는 중심 */
+const smallBox = (x: number, y: number, size: number): SymbolPart => ({
+  shape: 'rect',
+  x: x - size / 2,
+  y: y - size / 2,
+  width: size,
+  height: size,
+  strokeWidth: 1,
+})
+
+/** 얇은 직사각형 문짝·슬라이딩 도어·옷봉. 흰 면이라 뒤의 점선을 가린다. */
+const slab = (x: number, y: number, w: number, h: number): SymbolPart => ({
+  shape: 'rect',
+  x,
+  y,
+  width: w,
+  height: h,
+  strokeWidth: DETAIL_WIDTH,
+  fill: COLORS.background,
+  role: 'trim',
+})
+
+/**
+ * 옷걸이 36×30 모양. 박스 안 좌표를 map으로 옮겨 그린다. 고리는 시계 반대 방향으로 휘어
+ * 끝이 왼쪽 아래에서 열려 있고, 어깨는 목 (18,13)에서 곧게 기울어 끝만 둥글게
+ * 아랫변 (6.5,26)-(29.5,26)으로 닫힌다.
+ */
+function hangerShape(
+  map: (x: number, y: number) => [number, number],
+  strokeWidth: number,
+): SymbolPart[] {
+  const p = (x: number, y: number) => {
+    const [px, py] = map(x, y)
+    return `${+px.toFixed(2)} ${+py.toFixed(2)}`
+  }
+  return [
+    {
+      shape: 'path',
+      d: `M ${p(18, 13)} L ${p(18, 11.5)} C ${p(23.5, 10.5)} ${p(23, 2.5)} ${p(17, 2.5)} C ${p(11, 2.5)} ${p(10.5, 6)} ${p(12.5, 8)}`,
+      strokeWidth,
+    },
+    {
+      shape: 'path',
+      d: `M ${p(18, 13)} L ${p(5.5, 23.2)} Q ${p(2.8, 26)} ${p(6.5, 26)} L ${p(29.5, 26)} Q ${p(33.2, 26)} ${p(30.5, 23.2)} Z`,
+      strokeWidth,
+    },
+  ]
+}
+
+/** 옷장 안의 작은 옷걸이. 박스의 중심이 (cx, cy)에 온다. */
+const smallHanger = (cx: number, cy: number, scale: number): SymbolPart[] =>
+  hangerShape((x, y) => [cx + (x - 18) * scale, cy + (y - 14) * scale], 1)
+
+/** 삼각형의 밑변이 가로 옷봉(y=lineY) 바로 위에 얹힌 옷걸이. 고리가 위(벽 쪽)를 본다. */
+const hangerOnRod = (cx: number, lineY: number, scale: number): SymbolPart[] =>
+  smallHanger(cx, lineY - 12 * scale, scale)
+
+/** 고리가 왼쪽(벽 쪽)을 보게 90도 눕힌 옷걸이. 밑변이 세로 옷봉(x=baseX) 바로 왼쪽에 얹힌다. */
+const hangerBesideRod = (
+  baseX: number,
+  cy: number,
+  scale: number,
+): SymbolPart[] => {
+  const ox = baseX - 29 * scale
+  const oy = cy - 15 * scale
+  return hangerShape((x, y) => [ox + (y + 3) * scale, oy + (33 - x) * scale], 1)
+}
+
+/**
+ * 문 하나의 개폐호. 닫힌 문의 자유단 (freeX, front)에서 경첩 hingeX까지 열리는
+ * 긴 점선 호와, 경첩에서 선 열린 문짝의 점선
+ */
+const wardrobeDoor = (
+  freeX: number,
+  hingeX: number,
+  front: number,
+  depth: number,
+): SymbolPart[] => {
+  const width = Math.abs(freeX - hingeX)
+  const dir = hingeX < freeX ? -1 : 1
+  return [
+    longPath(
+      `M ${freeX} ${front} C ${freeX} ${front + ARC_K * depth} ${hingeX - dir * ARC_K * width} ${front + depth} ${hingeX} ${front + depth}`,
+    ),
+    longLine(hingeX, front, hingeX, front + depth),
+  ]
+}
+
+/**
+ * 여닫이형 붙박이장 240×60(문 열림까지 240×110). 세로 점선으로 세 칸을 나누고,
+ * 첫 칸은 원·옷걸이·원, 가운데 칸은 네모 둘, 셋째 칸은 원·옷걸이·네모를 넣는다.
+ * 앞면 가운데는 점선, 양옆은 실선 막대이고, 양끝에 문짝 실선이 서며 문 넷이 열린다.
+ */
+const SWING_WARDROBE: SymbolPart[] = [
+  outline(240, 60),
+  longLine(75, 0, 75, 60),
+  longLine(165, 0, 165, 60),
+  smallRing(17, 25),
+  ...smallHanger(38, 25, 0.8),
+  smallRing(59, 25),
+  smallBox(97, 25, 6),
+  smallBox(143, 25, 6),
+  smallRing(179, 25),
+  ...smallHanger(200, 25, 0.8),
+  smallBox(221, 25, 6),
+  line(50, 55, 75, 55),
+  line(50, 55, 50, 60),
+  line(75, 55, 75, 60),
+  longLine(75, 55, 165, 55),
+  line(165, 55, 190, 55),
+  line(165, 55, 165, 60),
+  line(190, 55, 190, 60),
+  wardrobeDoor(50, 0, 60, 50)[0],
+  line(0, 55, 0, 110),
+  ...wardrobeDoor(120, 75, 60, 37),
+  ...wardrobeDoor(120, 165, 60, 37),
+  wardrobeDoor(190, 240, 60, 50)[0],
+  line(240, 55, 240, 110),
+]
+
+/**
+ * 슬라이딩형 붙박이장 240×60. 맨 왼쪽 칸(x 0~80)의 앞면은 실선 없이 점선이고,
+ * 세로 점선 쌍 둘로 세 칸을 나눈다. 옷봉은 두 칸에 걸친 직사각형이고, 앞면에는
+ * 레일 점선과 도어 실선이 꺾여 이어진다.
+ */
+const SLIDING_WARDROBE: SymbolPart[] = [
+  { shape: 'path', d: 'M 0 60 L 0 0 L 240 0 L 240 60 L 80 60', ...body },
+  ...[80, 160].flatMap((x) => [
+    longLine(x - 2, 7, x - 2, 60),
+    longLine(x + 2, 7, x + 2, 60),
+  ]),
+  longLine(0, 4, 240, 4),
+  slab(88, 22, 148, 4),
+  longPath('M 0 51 L 170 51 L 170 56'),
+  line(162, 51, 170, 51),
+  longLine(0, 60, 80, 60),
+  { shape: 'path', d: 'M 240 56 L 72 56 L 72 60', ...detail },
+]
+
+/**
+ * ㄱ자 코너 붙박이장 300×180. 깊이 60이고 모든 칸이 60×60이다.
+ * 코너 1칸, 세로 날개 2칸, 가로 날개 4칸. 벽에 닿는 면과 양 끝은 굵은 실선,
+ * 칸 경계·옷봉·문 궤적은 모두 같은 간격의 점선이다. 옷봉 위에 얹힌 옷걸이는
+ * 세로 날개 둘과 가로 날개 왼쪽 둘에만 있다. 세로 날개와 가로 날개 오른쪽 둘은
+ * 여닫이, 가로 날개 왼쪽 둘은 슬라이딩 도어다.
+ */
+const CORNER_WARDROBE: SymbolPart[] = [
+  {
+    shape: 'polygon',
+    points: [0, 0, 300, 0, 300, 60, 60, 60, 60, 180, 0, 180],
+    strokeWidth: 0,
+    fill: COLORS.background,
+    role: 'body',
+  },
+  { shape: 'path', d: 'M 60 180 L 0 180 L 0 0 L 300 0 L 300 60', strokeWidth: OUTLINE_WIDTH },
+  { shape: 'path', d: 'M 60 180 L 60 60 L 300 60', ...detail },
+  ...[60, 120, 180, 240].map((x) => evenLine(x, 0, x, 60)),
+  evenLine(0, 60, 60, 60),
+  evenLine(0, 120, 60, 120),
+  evenPath('M 180 30 L 30 30 L 30 176'),
+  ...[90, 150].flatMap((cy) => [
+    ...hangerBesideRod(30, cy, 0.7),
+    smallRing(36, cy),
+  ]),
+  ...[90, 150].flatMap((cx) => [
+    ...hangerOnRod(cx, 30, 0.7),
+    smallRing(cx, 36),
+  ]),
+  slab(60, 60, 60, 3),
+  evenPath('M 120 60 C 120 93.1 93.1 120 60 120'),
+  slab(60, 177, 60, 3),
+  evenPath('M 120 180 C 120 146.9 93.1 120 60 120'),
+  slab(60, 52, 70, 4),
+  slab(110, 55.5, 70, 4),
+  slab(180, 60, 3, 60),
+  evenPath('M 240 60 C 240 93.1 213.1 120 180 120'),
+  slab(297, 60, 3, 60),
+  evenPath('M 240 60 C 240 93.1 266.9 120 300 120'),
+]
 
 /** 도면 기호의 글자. x, y는 중심 */
 const label = (x: number, y: number, text: string): SymbolPart => ({
@@ -1129,6 +1356,13 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   ],
   bookcase_builtin_3: builtinBookcase(3),
   bookcase_builtin_4: builtinBookcase(4),
+  wardrobe_builtin_swing: SWING_WARDROBE,
+  wardrobe_builtin_sliding: SLIDING_WARDROBE,
+  wardrobe_builtin_corner: CORNER_WARDROBE,
+  coat_hanger: [
+    hitRect(36, 30),
+    ...hangerShape((x, y) => [x, y], DETAIL_WIDTH),
+  ],
   // 얇은 직사각형 가운데에 가로선 한 줄, 아래 가운데에 반사 빗금 셋
   mirror_wall: [
     outline(100, 6),

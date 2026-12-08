@@ -1,8 +1,10 @@
-/** 촘촘한 점선(tight)의 간격 계산. 선의 양 끝이 모두 대시로 끝나게 간격을 고른다. */
+/** 부품이 정한 점선(tight·long·even)의 간격 계산. 선의 양 끝이 모두 대시로 끝나게 간격을 고른다. */
 import type { SymbolPart } from './symbols'
 
 const TIGHT_DASH = 2
 const TIGHT_GAP = 1.3
+const LONG_DASH = 6
+const LONG_GAP = 3.5
 /** 곡선 길이를 어림할 때 한 마디를 나누는 수 */
 const CURVE_STEPS = 24
 
@@ -78,13 +80,26 @@ function pathLength(d: string): number {
   return total
 }
 
-/** 대시 2에 간격 1.3 안팎으로, 선 길이에 꼭 맞는 [대시, 간격] */
-export function tightDash(part: SymbolPart): [number, number] {
+/** 길이에 꼭 맞는 [대시, 간격]. 선이 너무 짧아 맞출 수 없으면 기본 간격을 쓴다. */
+function fitDash(
+  part: SymbolPart,
+  dash: number,
+  gap: number,
+): [number, number] {
   const length = partLength(part)
-  if (!length) return [TIGHT_DASH, TIGHT_GAP]
-  const dashes = Math.max(
-    2,
-    Math.round((length + TIGHT_GAP) / (TIGHT_DASH + TIGHT_GAP)),
-  )
-  return [TIGHT_DASH, (length - dashes * TIGHT_DASH) / (dashes - 1)]
+  if (!length) return [dash, gap]
+  const dashes = Math.max(2, Math.round((length + gap) / (dash + gap)))
+  const fitted = (length - dashes * dash) / (dashes - 1)
+  return fitted > 0 ? [dash, fitted] : [dash, gap]
+}
+
+/**
+ * 부품이 정한 점선. tight는 짧고 촘촘하게, long은 길게(둘 다 선 길이에 맞춰 간격을 고름),
+ * even은 길게 하되 간격을 그대로 둔다. 어느 것도 아니면 undefined.
+ */
+export function customDash(part: SymbolPart): [number, number] | undefined {
+  if (part.tight) return fitDash(part, TIGHT_DASH, TIGHT_GAP)
+  if (part.long) return fitDash(part, LONG_DASH, LONG_GAP)
+  if (part.even) return [LONG_DASH, LONG_GAP]
+  return undefined
 }
