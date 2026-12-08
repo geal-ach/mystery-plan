@@ -391,6 +391,23 @@ const dashedRing = (x: number, y: number, radius: number): SymbolPart => ({
   dashed: true,
 })
 
+/** 조리대 본체. 실선 외곽의 흰 면이라 눌러서 고를 수 있다. x, y를 번갈아 적는다. */
+const counter = (...points: number[]): SymbolPart => ({
+  shape: 'polygon',
+  points,
+  ...body,
+})
+
+/** 조리대 본체 가운데를 따라 형태대로 흐르는 점선 한 줄. x, y를 번갈아 적는다. */
+const centerline = (...points: number[]): SymbolPart => ({
+  shape: 'path',
+  d: points
+    .map((v, i) => (i % 2 ? String(v) : `${i ? 'L' : 'M'} ${v}`))
+    .join(' '),
+  dashed: true,
+  ...detail,
+})
+
 /** 보이지 않는 클릭 영역(사각형) */
 const hitRect = (width: number, height: number): SymbolPart => ({
   shape: 'rect',
@@ -1092,6 +1109,34 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   ],
   // 문 없는 선반장. 가로 선반 점선
   upper_cabinet_open: [hitRect(90, 30), reach(0, 0, 90, 30), dashedLine(0, 15, 90, 15)],
+  // 조리대: 깊이 65의 실선 본체와, 본체 가운데를 따라 흐르는 점선 한 줄. 싱크와 쿡탑은 따로 얹는다.
+  counter_i: [counter(0, 0, 360, 0, 360, 65, 0, 65), centerline(0, 32.5, 360, 32.5)],
+  counter_l: [
+    counter(0, 0, 360, 0, 360, 65, 65, 65, 65, 240, 0, 240),
+    centerline(360, 32.5, 32.5, 32.5, 32.5, 240),
+  ],
+  // 안쪽 빈 폭은 360 - 65×2 = 230
+  counter_u: [
+    counter(0, 0, 360, 0, 360, 300, 295, 300, 295, 65, 65, 65, 65, 300, 0, 300),
+    centerline(32.5, 300, 32.5, 32.5, 327.5, 32.5, 327.5, 300),
+  ],
+  counter_island: [counter(0, 0, 180, 0, 180, 90, 0, 90), centerline(0, 45, 180, 45)],
+  counter_island_square: [
+    counter(0, 0, 120, 0, 120, 120, 0, 120),
+    centerline(0, 60, 120, 60),
+  ],
+  // 오른쪽 끝이 아래로 180 돌출한다.
+  counter_peninsula: [
+    counter(0, 0, 360, 0, 360, 245, 295, 245, 295, 65, 0, 65),
+    centerline(0, 32.5, 327.5, 32.5, 327.5, 245),
+  ],
+  // 두 줄 사이의 통로는 120이다.
+  counter_galley: [
+    counter(0, 0, 360, 0, 360, 65, 0, 65),
+    centerline(0, 32.5, 360, 32.5),
+    counter(0, 185, 360, 185, 360, 250, 0, 250),
+    centerline(0, 217.5, 360, 217.5),
+  ],
   dining_4: [outline(120, 80, 4)],
   dining_6: [outline(180, 90, 4)],
   // 위아래로 의자가 붙은 식탁. 등받이는 식탁에서 먼 쪽 변 안쪽에 둔다.
