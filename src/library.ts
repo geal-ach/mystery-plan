@@ -1447,6 +1447,7 @@ const RETIRED: ReadonlySet<LibraryItemId> = new Set([
   'kitchen_sink',
   'sink_single',
   'cooktop',
+  'mirror',
 ])
 
 /** 라이브러리 패널에 보이는 물건 */
