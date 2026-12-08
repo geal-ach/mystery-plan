@@ -12,6 +12,7 @@ import {
   noteText,
 } from '../callout'
 import { conduitSides, conduitWidth } from '../conduit'
+import { tightDash } from '../dash'
 import { useEditorStore } from '../store'
 import type Konva from 'konva'
 import { Fragment, useEffect, type ReactNode } from 'react'
@@ -470,7 +471,13 @@ function SymbolShape({
         // 세부선을 포함한 모든 선이 외곽선 두께에 비례한다.
         strokeWidth: (part.strokeWidth * lineWidth(furniture)) / OUTLINE_WIDTH,
         fill: partFill(part, furniture),
-        dash: part.dashed ? (part.fine ? FINE_DASH : SYMBOL_DASH) : undefined,
+        dash: part.dashed
+          ? part.tight
+            ? tightDash(part)
+            : part.fine
+              ? FINE_DASH
+              : SYMBOL_DASH
+          : undefined,
       }
   switch (part.shape) {
     case 'text':

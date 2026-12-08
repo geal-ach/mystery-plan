@@ -29,6 +29,11 @@ export type SymbolPart = {
   /** 점선의 간격을 촘촘하게(짧은 선용) */
   fine?: boolean
   /**
+   * 점선을 더 짧고 촘촘하게(대시 2·간격 1.3 안팎). 선 길이에 맞춰 간격을 조금
+   * 고쳐서 선의 양 끝이 모두 대시로 끝난다.
+   */
+  tight?: boolean
+  /**
    * 눈에 보이지 않는 클릭 영역. 점선뿐인 기호는 안쪽을 눌러도 골라지도록 이 면을 깐다.
    * 그려지지도, 라이브러리 썸네일에 나오지도, 채우기 색을 받지도 않는다.
    */
@@ -377,6 +382,23 @@ const dashedLine = (
   fine?: boolean,
 ): SymbolPart => ({ ...line(x1, y1, x2, y2), dashed: true, fine })
 
+/** 짧고 촘촘한 점선 세부선 */
+const tightLine = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): SymbolPart => ({ ...line(x1, y1, x2, y2), dashed: true, tight: true })
+
+/** 짧고 촘촘한 점선 곡선 */
+const tightPath = (d: string): SymbolPart => ({
+  shape: 'path',
+  d,
+  dashed: true,
+  tight: true,
+  ...detail,
+})
+
 /** 점선 다각형. x, y를 번갈아 적는다. */
 const dashedPolygon = (points: number[]): SymbolPart => ({
   shape: 'polygon',
@@ -484,6 +506,56 @@ const swing = (d: string): SymbolPart => ({
 
 /** 폭 70인 몸체의 왼쪽 경첩 문 */
 const LEFT_SWING_70 = 'M 0 70 L 0 140 C 38.7 140 70 108.7 70 70'
+
+/** 거울의 반사 빗금. 아래 끝점(x, y)에서 오른쪽 위로 길이만큼 올라가는 가는 선 */
+const reflection = (x: number, y: number, length: number): SymbolPart => ({
+  ...line(x, y, x + length / Math.SQRT2, y - length / Math.SQRT2),
+  strokeWidth: 1,
+})
+
+const BOOKCASE_CELL = 60
+const BOOKCASE_DEPTH = 35
+/** 붙박이 책장 개폐호의 폭 */
+const BOOKCASE_ARC_WIDTH = 40
+/** 폭 40, 깊이 35 사분 타원 호의 베지어 제어점 비율 */
+const ARC_K = 0.5523
+
+/**
+ * 붙박이 책장. 칸 너비 60이고 깊이 35이며, 호까지 포함하면 깊이가 두 배다.
+ * 칸 나뉨마다 두 줄 쌍의 세로 점선이 본체 뒤쪽 끝에서 앞면까지, 가운데 깊이에
+ * 전체 폭의 가로 점선 한 줄이 지난다. 개폐호는 첫째와 마지막 나뉨에서 시작해
+ * 양끝 쪽 바깥으로 열리고, 호의 바깥쪽 끝에 문짝 선이 선다. 점선은 모두 촘촘하다.
+ */
+function builtinBookcase(cells: number): SymbolPart[] {
+  const width = cells * BOOKCASE_CELL
+  const depth = BOOKCASE_DEPTH
+  const splits = Array.from(
+    { length: cells - 1 },
+    (_, i) => (i + 1) * BOOKCASE_CELL,
+  )
+  const first = splits[0]
+  const last = splits[splits.length - 1]
+  const open = BOOKCASE_ARC_WIDTH
+  const kw = ARC_K * open
+  const kd = ARC_K * depth
+  const end = depth * 2
+  return [
+    outline(width, depth),
+    tightLine(0, depth / 2, width, depth / 2),
+    ...splits.flatMap((x) => [
+      tightLine(x - 2, 0, x - 2, depth),
+      tightLine(x + 2, 0, x + 2, depth),
+    ]),
+    tightPath(
+      `M ${first} ${depth} C ${first} ${depth + kd} ${first - open + kw} ${end} ${first - open} ${end}`,
+    ),
+    tightLine(first - open, depth, first - open, end),
+    tightPath(
+      `M ${last} ${depth} C ${last} ${depth + kd} ${last + open - kw} ${end} ${last + open} ${end}`,
+    ),
+    tightLine(last + open, depth, last + open, end),
+  ]
+}
 
 /** 도면 기호의 글자. x, y는 중심 */
 const label = (x: number, y: number, text: string): SymbolPart => ({
@@ -1050,6 +1122,21 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     line(78, 8, 78, 30),
     line(100, 8, 100, 30),
   ],
+  // 책등이 아래. 촘촘한 수직선이 책꽂이다.
+  bookcase_open: [
+    outline(180, 35),
+    ...Array.from({ length: 29 }, (_, i) => line(6 + i * 6, 0, 6 + i * 6, 35)),
+  ],
+  bookcase_builtin_3: builtinBookcase(3),
+  bookcase_builtin_4: builtinBookcase(4),
+  // 얇은 직사각형 가운데에 가로선 한 줄, 아래 가운데에 반사 빗금 셋
+  mirror_wall: [
+    outline(100, 6),
+    line(0, 3, 100, 3),
+    ...[45, 50, 55].map((x) => reflection(x, 12, 5)),
+  ],
+  mirror_vanity: [outline(100, 10), line(44, 8, 49, 2), line(52, 8, 57, 2)],
+  mirror_stand: [outline(60, 30), line(20, 24, 32, 6), line(28, 24, 40, 6)],
   stool: [
     { shape: 'circle', x: 20, y: 20, radius: 19, ...body },
     ring(20, 20, 11),

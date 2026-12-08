@@ -23,7 +23,7 @@ function ThumbnailPart({
     // 물건 크기가 달라도 선이 같은 굵기로 보이게 한다.
     vectorEffect: "non-scaling-stroke",
     // 선이 늘지 않으므로 점선 간격은 화면 px이다.
-    strokeDasharray: part.dashed ? (part.fine ? "1 1" : "2 2") : undefined,
+    strokeDasharray: part.dashed ? (part.fine || part.tight ? "1 1" : "2 2") : undefined,
   };
   switch (part.shape) {
     case "text":
