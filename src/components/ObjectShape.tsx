@@ -418,6 +418,8 @@ function partFill(part: SymbolPart, furniture: FurnitureObject) {
 }
 
 const SYMBOL_DASH = [5, 4]
+/** 짧은 선용 촘촘한 점선 */
+const FINE_DASH = [2.5, 2]
 
 /** 기호 안의 글자. 반전과 회전을 되돌려 늘 바로 읽히게 한다. */
 function SymbolText({
@@ -460,13 +462,16 @@ function SymbolShape({
   part: SymbolPart
   furniture: FurnitureObject
 }) {
-  const style = {
-    stroke: lineColor(furniture),
-    // 세부선을 포함한 모든 선이 외곽선 두께에 비례한다.
-    strokeWidth: (part.strokeWidth * lineWidth(furniture)) / OUTLINE_WIDTH,
-    fill: partFill(part, furniture),
-    dash: part.dashed ? SYMBOL_DASH : undefined,
-  }
+  const style = part.hit
+    ? // 보이지 않는 클릭 영역: 그려지지 않지만 눌러서 고를 수 있다.
+      { fill: 'transparent', strokeEnabled: false }
+    : {
+        stroke: lineColor(furniture),
+        // 세부선을 포함한 모든 선이 외곽선 두께에 비례한다.
+        strokeWidth: (part.strokeWidth * lineWidth(furniture)) / OUTLINE_WIDTH,
+        fill: partFill(part, furniture),
+        dash: part.dashed ? (part.fine ? FINE_DASH : SYMBOL_DASH) : undefined,
+      }
   switch (part.shape) {
     case 'text':
       return <SymbolText part={part} furniture={furniture} />

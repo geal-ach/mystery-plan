@@ -26,6 +26,13 @@ export type SymbolPart = {
   ridge?: boolean
   /** 펼침·당김·열림 범위를 나타내는 점선 */
   dashed?: boolean
+  /** 점선의 간격을 촘촘하게(짧은 선용) */
+  fine?: boolean
+  /**
+   * 눈에 보이지 않는 클릭 영역. 점선뿐인 기호는 안쪽을 눌러도 골라지도록 이 면을 깐다.
+   * 그려지지도, 라이브러리 썸네일에 나오지도, 채우기 색을 받지도 않는다.
+   */
+  hit?: boolean
   /**
    * 가로로 늘일 때 사각형이 하는 일. grow는 왼쪽을 두고 늘어난 만큼 길어지고,
    * center는 크기 그대로 가운데를 따라간다. 없으면 설계도와 함께 늘어난다.
@@ -360,6 +367,58 @@ const reach = (
   height: number,
   radius?: number,
 ): SymbolPart => ({ ...inner(x, y, width, height, radius), dashed: true })
+
+/** 점선 세부선 */
+const dashedLine = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  fine?: boolean,
+): SymbolPart => ({ ...line(x1, y1, x2, y2), dashed: true, fine })
+
+/** 점선 다각형. x, y를 번갈아 적는다. */
+const dashedPolygon = (points: number[]): SymbolPart => ({
+  shape: 'polygon',
+  points,
+  dashed: true,
+  ...detail,
+})
+
+/** 점선 원. x, y는 중심 */
+const dashedRing = (x: number, y: number, radius: number): SymbolPart => ({
+  ...ring(x, y, radius),
+  dashed: true,
+})
+
+/** 보이지 않는 클릭 영역(사각형) */
+const hitRect = (width: number, height: number): SymbolPart => ({
+  shape: 'rect',
+  x: 0,
+  y: 0,
+  width,
+  height,
+  strokeWidth: 0,
+  hit: true,
+})
+
+/** 보이지 않는 클릭 영역(다각형) */
+const hitPolygon = (points: number[]): SymbolPart => ({
+  shape: 'polygon',
+  points,
+  strokeWidth: 0,
+  hit: true,
+})
+
+/** 보이지 않는 클릭 영역(원). x, y는 중심 */
+const hitCircle = (x: number, y: number, radius: number): SymbolPart => ({
+  shape: 'circle',
+  x,
+  y,
+  radius,
+  strokeWidth: 0,
+  hit: true,
+})
 
 /** 따로 놓인 부품의 외곽. 부품마다 채우기 색을 받는다. */
 const piece = (
@@ -1010,6 +1069,29 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     ring(88, 43, 10),
     ring(88, 43, 4.5),
   ],
+  // 후드와 상부장은 모두 점선뿐이라 클릭 영역(hit)을 함께 깐다.
+  // 벽부형 후드: 벽에 붙여 놓는다. 큰 점선 안에 작은 점선
+  range_hood_wall: [hitRect(90, 40), reach(0, 0, 90, 40), reach(20, 10, 50, 18)],
+  // 아일랜드형 후드: 지름 60인 점선 원과 지름 전체를 가로지르는 촘촘한 십자 점선
+  range_hood_island: [
+    hitCircle(30, 30, 30),
+    dashedRing(30, 30, 30),
+    dashedLine(0, 30, 60, 30, true),
+    dashedLine(30, 0, 30, 60, true),
+  ],
+  // 상부장 안에 들어가는 점선 직사각형
+  range_hood_builtin: [hitRect(70, 24), reach(0, 0, 70, 24)],
+  // 매립형과 같은 점선 직사각형에 가운데 점
+  range_hood_hidden: [hitRect(70, 24), reach(0, 0, 70, 24), dot(35, 12, 1.5)],
+  // 세로 분할 점선이 있는 상부장. 깊이 30이고 문 열림 호는 없다.
+  upper_cabinet: [hitRect(150, 30), reach(0, 0, 150, 30), dashedLine(60, 0, 60, 30)],
+  // ㄱ자형 코너 상부장. 팔 두께 30
+  upper_cabinet_corner: [
+    hitPolygon([0, 0, 100, 0, 100, 30, 30, 30, 30, 100, 0, 100]),
+    dashedPolygon([0, 0, 100, 0, 100, 30, 30, 30, 30, 100, 0, 100]),
+  ],
+  // 문 없는 선반장. 가로 선반 점선
+  upper_cabinet_open: [hitRect(90, 30), reach(0, 0, 90, 30), dashedLine(0, 15, 90, 15)],
   dining_4: [outline(120, 80, 4)],
   dining_6: [outline(180, 90, 4)],
   // 위아래로 의자가 붙은 식탁. 등받이는 식탁에서 먼 쪽 변 안쪽에 둔다.
