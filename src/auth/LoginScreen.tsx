@@ -3,6 +3,7 @@ import googleG from '../assets/google-g.svg'
 import loginPlan from '../assets/login-plan.png'
 import logo from '../assets/logo-horizontal.svg'
 import { Button } from '../components/Button'
+import { legalHref } from '../legal'
 import { errorText, pb, statusOf } from './client'
 
 const INPUT =
@@ -17,6 +18,20 @@ interface Notice {
 
 const requestMail = (email: string) =>
   pb.collection('users').requestVerification(email)
+
+/** 가입 중이던 입력을 잃지 않게 새 탭에서 연다. */
+function LegalLink({ tab, children }: { tab: 'terms' | 'privacy'; children: string }) {
+  return (
+    <a
+      href={legalHref(tab)}
+      target="_blank"
+      rel="noreferrer"
+      className="underline underline-offset-2 hover:text-accent"
+    >
+      {children}
+    </a>
+  )
+}
 
 export function LoginScreen() {
   const [signingUp, setSigningUp] = useState(false)
@@ -52,7 +67,19 @@ export function LoginScreen() {
     }
   }
 
-  const signUp = async (email: string, password: string, confirm: string) => {
+  const signUp = async (
+    email: string,
+    password: string,
+    confirm: string,
+    agreed: boolean,
+  ) => {
+    if (!agreed) {
+      setNotice({
+        error: true,
+        text: '이용약관과 개인정보처리방침에 동의해 주세요.',
+      })
+      return
+    }
     if (password !== confirm) {
       setNotice({ error: true, text: '비밀번호가 서로 다릅니다.' })
       return
@@ -89,7 +116,12 @@ export function LoginScreen() {
     if (resetting) {
       await sendReset(field('email'))
     } else if (signingUp) {
-      await signUp(field('email'), field('password'), field('confirm'))
+      await signUp(
+        field('email'),
+        field('password'),
+        field('confirm'),
+        field('agree') === 'on',
+      )
     } else await login(field('email'), field('password'))
     setBusy(false)
   }
@@ -175,6 +207,21 @@ export function LoginScreen() {
                 required
               />
             )}
+            {signingUp && !resetting && (
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  name="agree"
+                  required
+                  className="mt-1 size-4 shrink-0 accent-accent"
+                />
+                <span>
+                  <LegalLink tab="terms">이용약관</LegalLink>과{' '}
+                  <LegalLink tab="privacy">개인정보처리방침</LegalLink>에
+                  동의합니다.
+                </span>
+              </label>
+            )}
             {/* 오류가 나타나도 아래 단추가 밀리지 않게 자리를 늘 둔다. */}
             <div className="flex min-h-11 items-center">
               {notice && (
@@ -222,6 +269,17 @@ export function LoginScreen() {
               확인 메일 다시 보내기
             </Button>
           )}
+          <nav aria-label="약관" className="flex justify-center gap-4 pt-2">
+            <a href={legalHref('terms')} className="text-secondary hover:text-ink">
+              이용약관
+            </a>
+            <a
+              href={legalHref('privacy')}
+              className="text-secondary hover:text-ink"
+            >
+              개인정보처리방침
+            </a>
+          </nav>
         </div>
       </div>
     </main>

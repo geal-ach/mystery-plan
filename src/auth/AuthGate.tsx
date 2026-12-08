@@ -1,4 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
+import { legalTabOf } from '../legal'
+import { LegalPage } from '../legal/LegalPage'
 import { manualTabOf } from '../manual'
 import { ManualPage } from '../manual/ManualPage'
 import { DeviceList } from './DeviceList'
@@ -17,16 +19,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [resetToken, setResetToken] = useState(() => resetTokenOf(location.hash))
   // 사용 설명서(#/manual)도 로그인 없이, 끊긴 상태에서도 열린다.
   const [manual, setManual] = useState(() => manualTabOf(location.hash) !== null)
+  // 이용약관과 개인정보처리방침(#/legal/...)도 같다.
+  const [legal, setLegal] = useState(() => legalTabOf(location.hash) !== null)
   useEffect(() => {
     const onHash = () => {
       setResetToken(resetTokenOf(location.hash))
       setManual(manualTabOf(location.hash) !== null)
+      setLegal(legalTabOf(location.hash) !== null)
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
   if (manual) return <ManualPage />
+  if (legal) return <LegalPage />
 
   if (resetToken) {
     return (

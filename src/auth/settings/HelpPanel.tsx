@@ -1,5 +1,6 @@
-import { BookOpen } from 'lucide-react'
+import { BookOpen, FileText, ShieldCheck } from 'lucide-react'
 import { Button } from '../../components/Button'
+import { legalHash } from '../../legal'
 import { openManual } from '../../manual'
 import { version } from '../../../package.json'
 
@@ -45,6 +46,22 @@ export function HelpPanel() {
       <Button onClick={openManual}>
         <BookOpen aria-hidden="true" />
         사용 설명서
+      </Button>
+      <Button
+        onClick={() => {
+          location.hash = legalHash('terms')
+        }}
+      >
+        <FileText aria-hidden="true" />
+        이용약관
+      </Button>
+      <Button
+        onClick={() => {
+          location.hash = legalHash('privacy')
+        }}
+      >
+        <ShieldCheck aria-hidden="true" />
+        개인정보처리방침
       </Button>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         <dt className="text-secondary">앱 버전</dt>
