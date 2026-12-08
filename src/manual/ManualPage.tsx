@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { type ManualTab, manualHash, manualTabOf } from '../manual'
+import logo from '../assets/logo-horizontal.svg'
 import guideSource from './guide.md?raw'
 import legendSource from './legend.md?raw'
 
@@ -124,6 +125,20 @@ export function ManualPage() {
   return (
     <div className="flex h-full flex-col bg-app text-ink">
       <header className="flex h-(--toolbar-height) shrink-0 items-center gap-6 border-b border-edge bg-panel px-4">
+        {/* 앱 주소(해시 없음)로 가면 앱 홈이 열린다. */}
+        <a
+          href={location.pathname + location.search}
+          aria-label="앱 홈으로"
+          className="flex items-center gap-3 rounded-(--radius) px-1 hover:bg-hover"
+        >
+          <img src={logo} alt="MYSTERY PLAN" className="h-6" />
+        </a>
+        <a
+          href={location.pathname + location.search}
+          className="flex h-(--button-height) items-center rounded-(--radius) border border-edge bg-elevated px-3 hover:bg-hover"
+        >
+          홈
+        </a>
         <h1 className="text-title font-semibold">사용 설명서</h1>
         <nav role="tablist" className="flex gap-1">
           {TABS.map((t) => (
