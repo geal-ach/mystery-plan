@@ -1267,6 +1267,95 @@ function entryDoor(
   return parts
 }
 
+/** 현관 디딤석·경사로 기호의 굵은 선(1.5)과 가는 선(1) */
+const STEP_OUTLINE = 1.5
+const STEP_THIN = 1
+
+/**
+ * 디딤석의 석재 점 무늬. 고정 시드로 흩뿌려서 열고 닫을 때마다 모양이 같다.
+ * 점끼리 2.6 이상 떨어지고, 흐린 회색의 작은 점이다.
+ */
+function stoneDots(): SymbolPart[] {
+  let seed = 7
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const points: [number, number][] = []
+  for (let tries = 0; tries < 4000 && points.length < 55; tries++) {
+    const x = 3 + rnd() * 84
+    const y = 2.5 + rnd() * 7
+    if (points.every(([px, py]) => Math.hypot(px - x, py - y) >= 2.6)) {
+      points.push([x, y])
+    }
+  }
+  return points.map(([x, y]) => ({
+    shape: 'circle',
+    x: +x.toFixed(2),
+    y: +y.toFixed(2),
+    radius: 0.3,
+    strokeWidth: 0,
+    fill: COLORS.subLine,
+    role: 'trim',
+  }))
+}
+
+/** 열린 선 화살표. 몸통 끝에 꺾쇠(>, <)가 붙는다. dir 1이면 →, -1이면 ←. */
+const stepArrow = (x1: number, x2: number, y: number, dir: 1 | -1): SymbolPart => {
+  const [tail, tip] = dir === 1 ? [x1, x2] : [x2, x1]
+  const back = tip - dir * 2.5
+  return {
+    shape: 'path',
+    d: `M ${tail} ${y} L ${tip} ${y} M ${back} ${y - 1.5} L ${tip} ${y} L ${back} ${y + 1.5}`,
+    strokeWidth: STEP_THIN,
+  }
+}
+
+/** 디딤석 90×12. 띠 안에 흩뿌린 작은 석재 점 */
+const STEP_STONE: SymbolPart[] = [
+  { shape: 'rect', x: 0, y: 0, width: 90, height: 12, strokeWidth: STEP_OUTLINE, fill: COLORS.background },
+  ...stoneDots(),
+]
+
+/** 단차 표시 지름 8. 십자가 든 원에서 마주 보는 두 사분면을 검게 채운다. */
+const STEP_LEVEL_MARK: SymbolPart[] = [
+  hitCircle(4, 4, 4),
+  // 왼쪽 위와 오른쪽 아래 사분면
+  {
+    shape: 'path',
+    d: 'M 4 4 L 0 4 C 0 1.79 1.79 0 4 0 Z',
+    strokeWidth: 0,
+    fill: COLORS.line,
+    role: 'trim',
+  },
+  {
+    shape: 'path',
+    d: 'M 4 4 L 8 4 C 8 6.21 6.21 8 4 8 Z',
+    strokeWidth: 0,
+    fill: COLORS.line,
+    role: 'trim',
+  },
+  { shape: 'circle', x: 4, y: 4, radius: 4, strokeWidth: STEP_THIN },
+  { shape: 'line', points: [0, 4, 8, 4], strokeWidth: 0.8 },
+  { shape: 'line', points: [4, 0, 4, 8], strokeWidth: 0.8 },
+]
+
+/**
+ * 경사로 90×30. 세로선 둘로 좌·중·우 세 칸을 나눈다. 양옆 칸에는 바깥 아래 꼭짓점에서
+ * 위쪽 변으로 오르는 날개 대각선과, 가운데를 향하는 선 화살표 4개가 있다.
+ * 가운데 칸에 SLOPE 1/12가 두 줄로 적힌다.
+ */
+const STEP_RAMP: SymbolPart[] = [
+  { shape: 'rect', x: 0, y: 0, width: 90, height: 30, strokeWidth: STEP_OUTLINE, fill: COLORS.background },
+  { shape: 'line', points: [20, 0, 20, 30], strokeWidth: STEP_OUTLINE },
+  { shape: 'line', points: [70, 0, 70, 30], strokeWidth: STEP_OUTLINE },
+  { shape: 'line', points: [0, 30, 9, 0], strokeWidth: STEP_THIN },
+  { shape: 'line', points: [90, 30, 81, 0], strokeWidth: STEP_THIN },
+  ...[6, 12, 18, 24].flatMap((y) => [
+    stepArrow(10, 18, y, 1),
+    stepArrow(72, 80, y, -1),
+  ]),
+  { shape: 'text', x: 45, y: 12, text: 'SLOPE', size: 5.5, strokeWidth: 0 },
+  { shape: 'text', x: 45, y: 19.5, text: '1/12', size: 5.5, strokeWidth: 0 },
+]
+
 export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   // 1인용 소파 뒤로 등받이가 젖혀지고 앞으로 발판이 펼쳐진다.
   recliner: [
@@ -1666,6 +1755,9 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   entry_door_fix_left: entryDoor(125, true, false),
   entry_door_fix_right: entryDoor(125, true, true),
   entry_door_transom: entryDoor(95, true, false),
+  step_stone: STEP_STONE,
+  step_level_mark: STEP_LEVEL_MARK,
+  step_ramp: STEP_RAMP,
   // 문짝이 아래
   shoe_cabinet: [
     outline(100, 40),
