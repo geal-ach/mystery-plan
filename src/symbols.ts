@@ -982,6 +982,179 @@ function swingWardrobe(label: string, inside: SymbolPart[]): SymbolPart[] {
   ]
 }
 
+/** 신발장 기호의 굵은 외곽선(2.5)과 얇은 세부선(1) */
+const SHOE_OUTLINE = 2.5
+const SHOE_THIN = 1
+/** 여닫이문이 열린 각도(도). 살짝만 열린 건축 도면 표기 */
+const SHOE_DOOR_ANGLE = 27
+
+const shoeBox = (x: number, y: number, w: number, h: number): SymbolPart => ({
+  shape: 'rect',
+  x,
+  y,
+  width: w,
+  height: h,
+  strokeWidth: SHOE_OUTLINE,
+  fill: COLORS.background,
+})
+
+const shoeLine = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): SymbolPart => ({
+  shape: 'line',
+  points: [x1, y1, x2, y2],
+  strokeWidth: SHOE_THIN,
+})
+
+const shoeDashed = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): SymbolPart => ({ ...shoeLine(x1, y1, x2, y2), dashed: true, long: true })
+
+/** 칸 안의 X자 대각선 */
+const shoeCross = (x: number, y: number, w: number, h: number): SymbolPart[] => [
+  shoeLine(x, y, x + w, y + h),
+  shoeLine(x, y + h, x + w, y),
+]
+
+/**
+ * 여닫이문 한 짝. 경첩 (hx, hy), 닫힌 문의 자유단 (fx, fy), 열리는 쪽 단위벡터 (nx, ny).
+ * 문짝은 실선, 문이 쓸고 가는 부채꼴 호는 점선이다. 호는 3차 곡선 하나로 근사한다.
+ */
+function shoeDoor(
+  hx: number,
+  hy: number,
+  fx: number,
+  fy: number,
+  nx: number,
+  ny: number,
+  degrees = SHOE_DOOR_ANGLE,
+): SymbolPart[] {
+  const w = Math.hypot(fx - hx, fy - hy)
+  const ux = (fx - hx) / w
+  const uy = (fy - hy) / w
+  const t = (degrees * Math.PI) / 180
+  const ex = hx + w * (ux * Math.cos(t) + nx * Math.sin(t))
+  const ey = hy + w * (uy * Math.cos(t) + ny * Math.sin(t))
+  const k = (4 / 3) * Math.tan(t / 4) * w
+  const c1x = fx + nx * k
+  const c1y = fy + ny * k
+  const c2x = ex - k * (-ux * Math.sin(t) + nx * Math.cos(t))
+  const c2y = ey - k * (-uy * Math.sin(t) + ny * Math.cos(t))
+  const n = (v: number) => +v.toFixed(2)
+  return [
+    shoeLine(hx, hy, n(ex), n(ey)),
+    {
+      shape: 'path',
+      d: `M ${fx} ${fy} C ${n(c1x)} ${n(c1y)} ${n(c2x)} ${n(c2y)} ${n(ex)} ${n(ey)}`,
+      strokeWidth: SHOE_THIN,
+      dashed: true,
+      long: true,
+    },
+  ]
+}
+
+/** 일자형 신발장 150×40. 세 칸 모두 X자, 양끝 칸에만 문이 달린다. */
+const SHOE_STRAIGHT: SymbolPart[] = [
+  shoeBox(0, 0, 150, 40),
+  shoeLine(50, 0, 50, 40),
+  shoeLine(100, 0, 100, 40),
+  ...[0, 50, 100].flatMap((x) => shoeCross(x, 0, 50, 40)),
+  ...shoeDoor(0, 40, 50, 40, 0, 1),
+  ...shoeDoor(150, 40, 100, 40, 0, 1),
+]
+
+/** 하부 띄움형 150×40. 아랫변 밖으로 7 돌출된 점선 띠 위로 양문이 열린다. */
+const SHOE_RAISED: SymbolPart[] = [
+  shoeBox(0, 0, 150, 40),
+  {
+    shape: 'path',
+    d: 'M 0 40 L 0 47 L 150 47 L 150 40',
+    strokeWidth: SHOE_THIN,
+    dashed: true,
+    dash: [4, 2.5],
+  },
+  ...shoeDoor(0, 40, 75, 40, 0, 1, 22),
+  ...shoeDoor(150, 40, 75, 40, 0, 1, 22),
+]
+
+/** 벤치형 192×45. 양쪽 40칸은 X자, 가운데 112는 벤치 좌판. 문은 바깥 끝이 경첩이다. */
+const SHOE_BENCH: SymbolPart[] = [
+  shoeBox(0, 0, 192, 45),
+  shoeLine(40, 0, 40, 45),
+  shoeLine(152, 0, 152, 45),
+  ...shoeCross(0, 0, 40, 45),
+  ...shoeCross(152, 0, 40, 45),
+  { shape: 'rect', x: 46, y: 6, width: 100, height: 33, strokeWidth: SHOE_THIN },
+  ...shoeDoor(0, 45, 40, 45, 0, 1),
+  ...shoeDoor(192, 45, 152, 45, 0, 1),
+]
+
+/** ㄱ자형 코너 150×80, 다리 깊이 40. 코너 칸은 비고, 세로 1칸과 가로 3칸이 X자다. */
+const SHOE_CORNER_CELL = 110 / 3
+const SHOE_CORNER: SymbolPart[] = [
+  {
+    shape: 'polygon',
+    points: [0, 0, 150, 0, 150, 40, 40, 40, 40, 80, 0, 80],
+    strokeWidth: SHOE_OUTLINE,
+    fill: COLORS.background,
+  },
+  shoeLine(40, 0, 40, 40),
+  shoeLine(0, 40, 40, 40),
+  ...shoeCross(0, 40, 40, 40),
+  ...[0, 1, 2].flatMap((i) => {
+    const x = +(40 + i * SHOE_CORNER_CELL).toFixed(2)
+    return [
+      ...(i > 0 ? [shoeLine(x, 0, x, 40)] : []),
+      ...shoeCross(x, 0, SHOE_CORNER_CELL, 40),
+    ]
+  }),
+  ...shoeDoor(40, 40, 40 + SHOE_CORNER_CELL, 40, 0, 1),
+  ...shoeDoor(40 + 2 * SHOE_CORNER_CELL, 40, 40 + SHOE_CORNER_CELL, 40, 0, 1),
+  ...shoeDoor(150, 40, 40 + 2 * SHOE_CORNER_CELL, 40, 0, 1),
+  ...shoeDoor(40, 40, 40, 80, 1, 0),
+]
+
+/**
+ * 팬트리 결합형 240×89. 왼쪽 팬트리 120×85는 위·좌·우 벽과 아래 양쪽 날개벽으로 둘러싸이고,
+ * 안쪽에 ㄱ자 점선 선반이 있다. 입구에는 날개벽에 겹친 슬라이딩 도어 바가 있다.
+ * 오른쪽은 깊이 40의 빈 신발장이고 양문이 열린다.
+ */
+const SHOE_PANTRY: SymbolPart[] = [
+  {
+    shape: 'polygon',
+    points: [0, 0, 120, 0, 120, 85, 0, 85],
+    strokeWidth: 0,
+    fill: COLORS.background,
+    role: 'body',
+  },
+  shoeBox(120, 0, 120, 40),
+  {
+    shape: 'path',
+    d: 'M 25 85 L 0 85 L 0 0 L 120 0 L 120 85 L 85 85',
+    strokeWidth: SHOE_OUTLINE,
+  },
+  shoeDashed(24, 30, 120, 30),
+  shoeDashed(24, 0, 24, 85),
+  {
+    shape: 'rect',
+    x: 65.5,
+    y: 86,
+    width: 50,
+    height: 3,
+    strokeWidth: 1.5,
+    fill: COLORS.background,
+    role: 'trim',
+  },
+  ...shoeDoor(120, 40, 180, 40, 0, 1),
+  ...shoeDoor(240, 40, 180, 40, 0, 1),
+]
+
 export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   // 1인용 소파 뒤로 등받이가 젖혀지고 앞으로 발판이 펼쳐진다.
   recliner: [
@@ -1372,6 +1545,11 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
     outline(60, 10),
     line(6, 6, 54, 6), // 거울면
   ],
+  shoe_cabinet_straight: SHOE_STRAIGHT,
+  shoe_cabinet_raised: SHOE_RAISED,
+  shoe_cabinet_bench: SHOE_BENCH,
+  shoe_cabinet_corner: SHOE_CORNER,
+  shoe_pantry_combo: SHOE_PANTRY,
   // 문짝이 아래
   shoe_cabinet: [
     outline(100, 40),
