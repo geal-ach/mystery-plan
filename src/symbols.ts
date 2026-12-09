@@ -1356,6 +1356,223 @@ const STEP_RAMP: SymbolPart[] = [
   { shape: 'text', x: 45, y: 19.5, text: '1/12', size: 5.5, strokeWidth: 0 },
 ]
 
+/**
+ * 현관 중문 2차(슬라이딩·양개·폴딩) 공통 도구. (ox, oy)만큼 옮겨서 그린다.
+ * 외곽선(문틀)은 1.5, 문짝·레일·호는 1 안팎이다.
+ */
+const mj = (ox: number, oy: number) => {
+  const n = (v: number) => +v.toFixed(2)
+  const rect = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    strokeWidth: number,
+    extra: Partial<SymbolPart> = {},
+  ): SymbolPart =>
+    ({
+      shape: 'rect',
+      x: n(x + ox),
+      y: n(y + oy),
+      width: w,
+      height: h,
+      strokeWidth,
+      fill: COLORS.background,
+      ...extra,
+    }) as SymbolPart
+  const line = (
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    strokeWidth: number,
+    extra: Partial<SymbolPart> = {},
+  ): SymbolPart =>
+    ({
+      shape: 'line',
+      points: [n(x1 + ox), n(y1 + oy), n(x2 + ox), n(y2 + oy)],
+      strokeWidth,
+      ...extra,
+    }) as SymbolPart
+  /** 열린 선 화살표. x2 쪽이 머리 */
+  const arrow = (x1: number, x2: number, y: number): SymbolPart => {
+    const d = x2 > x1 ? 1 : -1
+    const Y = y + oy
+    return {
+      shape: 'path',
+      d: `M ${n(x1 + ox)} ${Y} L ${n(x2 + ox)} ${Y} M ${n(x2 - d * 3 + ox)} ${Y - 2} L ${n(x2 + ox)} ${Y} L ${n(x2 - d * 3 + ox)} ${Y + 2}`,
+      strokeWidth: 1,
+    }
+  }
+  /** 중심 (cx, cy), 반지름 r, a0도에서 a1도까지의 호(화면 좌표계 각도) */
+  const arc = (
+    cx: number,
+    cy: number,
+    r: number,
+    a0: number,
+    a1: number,
+    strokeWidth = 1,
+    extra: Partial<SymbolPart> = {},
+  ): SymbolPart => {
+    const rad = (a: number) => (a * Math.PI) / 180
+    const dir = a1 > a0 ? 1 : -1
+    const k = (4 / 3) * Math.tan(Math.abs(rad(a1 - a0)) / 4) * r
+    const P = (a: number): [number, number] => [
+      cx + r * Math.cos(rad(a)),
+      cy + r * Math.sin(rad(a)),
+    ]
+    const [x0, y0] = P(a0)
+    const [x1, y1] = P(a1)
+    const c1: [number, number] = [
+      x0 - dir * k * Math.sin(rad(a0)),
+      y0 + dir * k * Math.cos(rad(a0)),
+    ]
+    const c2: [number, number] = [
+      x1 + dir * k * Math.sin(rad(a1)),
+      y1 - dir * k * Math.cos(rad(a1)),
+    ]
+    const f = ([x, y]: [number, number]) => `${n(x + ox)} ${n(y + oy)}`
+    return {
+      shape: 'path',
+      d: `M ${f([x0, y0])} C ${f(c1)} ${f(c2)} ${f([x1, y1])}`,
+      strokeWidth,
+      ...extra,
+    } as SymbolPart
+  }
+  /** (x, y)에서 deg 방향으로 length만큼 뻗는 두께 t의 판. 양끝을 trim씩 줄인다. */
+  const slab = (
+    x: number,
+    y: number,
+    deg: number,
+    length: number,
+    t: number,
+    trim: number,
+    extra: Partial<SymbolPart> = {},
+  ): SymbolPart => {
+    const a = (deg * Math.PI) / 180
+    const [ux, uy] = [Math.cos(a), Math.sin(a)]
+    const [vx, vy] = [-uy, ux]
+    const pts = [
+      [trim, -t / 2],
+      [length - trim, -t / 2],
+      [length - trim, t / 2],
+      [trim, t / 2],
+    ].flatMap(([lx, ly]) => [
+      n(x + ox + ux * lx + vx * ly),
+      n(y + oy + uy * lx + vy * ly),
+    ])
+    return {
+      shape: 'polygon',
+      points: pts,
+      strokeWidth: 1,
+      fill: COLORS.background,
+      ...extra,
+    } as SymbolPart
+  }
+  return { rect, line, arrow, arc, slab }
+}
+
+/** ① 3연동 슬라이딩 중문 135×30. 레일 트랙 셋에 패널 셋이 계단식으로 겹친다. */
+const ENTRY_SLIDE3: SymbolPart[] = (() => {
+  const m = mj(0, 7)
+  const w = 123 / 2.66
+  const step = w * 0.83
+  return [
+    hitRect(135, 30),
+    m.rect(0, 0, 6, 16, 1.5),
+    m.rect(129, 0, 6, 16, 1.5),
+    m.line(6, 0, 129, 0, 1),
+    m.line(6, 16, 129, 16, 1),
+    m.line(6, 16 / 3, 129, 16 / 3, 0.6),
+    m.line(6, 32 / 3, 129, 32 / 3, 0.6),
+    ...[0, 1, 2].map((i) =>
+      m.rect(6 + i * step, [8 / 3 - 1.5, 6.5, 40 / 3 - 1.5][i], w, 3, 1),
+    ),
+    m.arrow(40, 12, -5),
+    m.arrow(95, 123, 21),
+  ]
+})()
+
+/** ② 포켓 슬라이딩 중문 110×20. 오른쪽 ㄷ자 포켓 입구까지 문짝 바가 닫힌다. */
+const ENTRY_POCKET: SymbolPart[] = (() => {
+  const m = mj(0, 0)
+  return [
+    hitRect(110, 20),
+    m.rect(0, 0, 14, 14, 1.5),
+    {
+      shape: 'path',
+      d: 'M 14 4 L 11 4 L 11 10 L 14 10',
+      strokeWidth: 1,
+    },
+    {
+      shape: 'polygon',
+      points: [86, 1, 110, 1, 110, 13, 86, 13, 86, 10, 106, 10, 106, 4, 86, 4],
+      strokeWidth: 1.5,
+      fill: COLORS.background,
+    },
+    m.rect(17.5, 5.5, 66.7, 3, 1),
+    m.line(50.85, 4, 86, 4, 0.7),
+    m.line(50.85, 10, 86, 10, 0.7),
+    m.arrow(40, 62, 17),
+  ]
+})()
+
+/** ③④ 양개 중문 120. 문틀 박스는 개구부 바깥, 경계 l에서 두 호가 갈라진다. */
+function entryDouble(l: number, r: number): SymbolPart[] {
+  const m = mj(6, 2)
+  const B = 7
+  return [
+    hitPolygon([0, 0, 132, 0, 132, 14, 0, 14]),
+    m.rect(-6, -2, 6, 14, 1.5),
+    m.rect(120, -2, 6, 14, 1.5),
+    m.line(0, 3, 120, 3, 1),
+    m.line(0, B, 120, B, 1),
+    m.line(l, 3, l, B, 1),
+    m.rect(0, B, 4, l, 1.2),
+    m.rect(116, B, 4, r, 1.2),
+    m.arc(0, B, l, 0, 90),
+    m.arc(120, B, r, 90, 180),
+  ]
+}
+
+/** ⑤ 폴딩 중문 120×36. 왼쪽 W자 4판, 오른쪽 점선 보조 문. */
+const ENTRY_FOLDING: SymbolPart[] = (() => {
+  const m = mj(6, 2)
+  const depth = 25.5
+  const pts: [number, number][] = [
+    [0, 7],
+    [16.5, 7 + depth],
+    [33, 7],
+    [49.5, 7 + depth],
+    [66, 7],
+  ]
+  const slabs = [0, 1, 2, 3].map((i) => {
+    const [x0, y0] = pts[i]
+    const [x1, y1] = pts[i + 1]
+    return m.slab(
+      x0,
+      y0,
+      (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI,
+      Math.hypot(x1 - x0, y1 - y0),
+      2.6,
+      1.5,
+    )
+  })
+  const Ld = depth / Math.sin((50 * Math.PI) / 180)
+  return [
+    hitPolygon([0, 0, 132, 0, 132, 14, 0, 14]),
+    m.rect(-6, -2, 6, 14, 1.5),
+    m.rect(120, -2, 6, 14, 1.5),
+    m.line(0, 3, 84, 3, 0.8),
+    m.line(0, 7, 84, 7, 0.8),
+    m.line(84, 3, 120, 3, 0.8, { dash: [2, 2] }),
+    m.line(84, 7, 120, 7, 0.8, { dash: [2, 2] }),
+    ...slabs,
+    m.slab(120, 7, 130, Ld, 2, 0, { dash: [2, 2] }),
+    m.arc(120, 7, Ld, 180, 130, 1, { dash: [2, 2] }),
+  ]
+})()
+
 export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   // 1인용 소파 뒤로 등받이가 젖혀지고 앞으로 발판이 펼쳐진다.
   recliner: [
@@ -1755,6 +1972,11 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   entry_door_fix_left: entryDoor(125, true, false),
   entry_door_fix_right: entryDoor(125, true, true),
   entry_door_transom: entryDoor(95, true, false),
+  entry_slide3: ENTRY_SLIDE3,
+  entry_pocket: ENTRY_POCKET,
+  entry_double_asym: entryDouble(67.2, 52.8),
+  entry_double_sym: entryDouble(60, 60),
+  entry_folding: ENTRY_FOLDING,
   step_stone: STEP_STONE,
   step_level_mark: STEP_LEVEL_MARK,
   step_ramp: STEP_RAMP,
