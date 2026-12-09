@@ -1155,6 +1155,118 @@ const SHOE_PANTRY: SymbolPart[] = [
   ...shoeDoor(240, 40, 180, 40, 0, 1),
 ]
 
+/** 현관 중문 문고리 치수. 가로(문선)용은 보이는 크기를 세로(문짝)용과 맞추려고 따로 보정했다. */
+const ENTRY_HANDLE_GAP = 3.5
+const ENTRY_HANDLE_LENGTH = 10.5
+const ENTRY_HANDLE_GAP_H = 3
+const ENTRY_HANDLE_LENGTH_H = 9.5
+/** 문 끝(또는 중간 기둥) 테두리 바깥선에서 문고리 부착점까지 */
+const ENTRY_HANDLE_OFFSET = 9.5
+/** 중간 기둥 끝 x. 왼쪽이 픽스창 구간이다. */
+const ENTRY_FIX_END = 35
+
+/**
+ * 현관 중문. 윗변이 문틀 선이고 문은 아래로 열린다.
+ * 양끝은 6×8 문틀 박스이고, 오른쪽 문틀이 경첩인 문짝(두께 4)이 90도로 열려 선다.
+ * 문짝은 실선, 호는 1px 실선이다. 닫힌 문 자리는 수평 이중 실선이다.
+ * fix는 왼쪽 35가 픽스창(문틀·중간 기둥 사이 이중 테두리와 가운데 유리선 2줄)이고,
+ * mirror면 좌우를 뒤집는다. 문고리는 문짝 아래쪽 양면과 닫힌 문선 중간 기둥 옆 위·아래에 둔다.
+ */
+function entryDoor(
+  width: number,
+  fix: boolean,
+  mirror: boolean,
+): SymbolPart[] {
+  // 윗변 위로 문선 문고리가 나오므로 문고리 쪽 여유를 위로 둔다.
+  const oy = fix ? 4 : 0
+  const n = (v: number) => +v.toFixed(2)
+  const X = (x: number) => n(mirror ? width - x : x)
+  const Y = (y: number) => n(y + oy)
+  const box = (x: number, y: number, w: number, h: number): SymbolPart => ({
+    shape: 'rect',
+    x: Math.min(X(x), X(x + w)),
+    y: Y(y),
+    width: w,
+    height: h,
+    strokeWidth: 2,
+    fill: COLORS.background,
+  })
+  const hline = (
+    x1: number,
+    x2: number,
+    y: number,
+    strokeWidth = 1,
+  ): SymbolPart => ({
+    shape: 'line',
+    points: [X(x1), Y(y), X(x2), Y(y)],
+    strokeWidth,
+  })
+  /** 문고리 1개. 부착점 (px, py)에서 바깥(-x)으로 gap, 이어 위(-y)로 length 꺾인다. rot 90이면 시계 방향으로 돈다. */
+  const hook = (
+    px: number,
+    py: number,
+    rot: 0 | 90,
+    flip: boolean,
+    gap: number,
+    length: number,
+  ): SymbolPart => {
+    const pt = (lx: number, ly: number): string => {
+      const fx = flip ? -lx : lx
+      const [rx, ry] = rot === 90 ? [-ly, fx] : [fx, ly]
+      return `${X(px + rx)} ${Y(py + ry)}`
+    }
+    return {
+      shape: 'path',
+      d: `M ${pt(0, 0)} L ${pt(-(gap - 1), 0)} Q ${pt(-gap, 0)} ${pt(-gap, -1)} L ${pt(-gap, -length)}`,
+      strokeWidth: 1.2,
+    }
+  }
+
+  const hinge = width - 6
+  const doorStart = fix ? ENTRY_FIX_END : 6
+  const leaf = hinge - doorStart
+  const k = 0.5523 * leaf
+  const parts: SymbolPart[] = [
+    hitPolygon([0, oy, width, oy, width, oy + 8, 0, oy + 8]),
+    box(0, 0, 6, 8),
+    box(hinge, 0, 6, 8),
+  ]
+  if (fix) {
+    parts.push(
+      box(ENTRY_FIX_END - 6, 0, 6, 8),
+      hline(6, ENTRY_FIX_END - 6, 0),
+      hline(6, ENTRY_FIX_END - 6, 8),
+      hline(6, ENTRY_FIX_END - 6, 3.3, 0.8),
+      hline(6, ENTRY_FIX_END - 6, 4.7, 0.8),
+    )
+  }
+  parts.push(
+    hline(doorStart, hinge, 0),
+    hline(doorStart, hinge, 5),
+    box(hinge - 4, 0, 4, leaf),
+    {
+      shape: 'path',
+      d: `M ${X(doorStart)} ${Y(0)} C ${X(doorStart)} ${Y(k)} ${X(hinge - k)} ${Y(leaf)} ${X(hinge)} ${Y(leaf)}`,
+      strokeWidth: 1,
+    },
+  )
+  // 문짝 문고리: 문짝 외곽선(2px) 바깥 표면에서 시작
+  const ys = leaf + 1 - ENTRY_HANDLE_OFFSET
+  parts.push(
+    hook(hinge - 5, ys, 0, false, ENTRY_HANDLE_GAP, ENTRY_HANDLE_LENGTH),
+    hook(hinge + 1, ys, 0, true, ENTRY_HANDLE_GAP, ENTRY_HANDLE_LENGTH),
+  )
+  if (fix) {
+    // 닫힌 문선 문고리: 문선 외곽선(1px) 바깥 표면에서 시작
+    const hx = ENTRY_FIX_END + 1 + ENTRY_HANDLE_OFFSET
+    parts.push(
+      hook(hx, -0.5, 90, false, ENTRY_HANDLE_GAP_H, ENTRY_HANDLE_LENGTH_H),
+      hook(hx, 5.5, 90, true, ENTRY_HANDLE_GAP_H, ENTRY_HANDLE_LENGTH_H),
+    )
+  }
+  return parts
+}
+
 export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   // 1인용 소파 뒤로 등받이가 젖혀지고 앞으로 발판이 펼쳐진다.
   recliner: [
@@ -1550,6 +1662,10 @@ export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
   shoe_cabinet_bench: SHOE_BENCH,
   shoe_cabinet_corner: SHOE_CORNER,
   shoe_pantry_combo: SHOE_PANTRY,
+  entry_door_basic: entryDoor(90, false, false),
+  entry_door_fix_left: entryDoor(125, true, false),
+  entry_door_fix_right: entryDoor(125, true, true),
+  entry_door_transom: entryDoor(95, true, false),
   // 문짝이 아래
   shoe_cabinet: [
     outline(100, 40),
