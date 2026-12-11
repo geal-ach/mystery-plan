@@ -37,7 +37,7 @@ import {
 } from './sight'
 import { DEFAULT_WALKWAY_WIDTH, WALKWAY_WIDTH_RANGE } from './walkway'
 import { isFloorPattern, isFloorScale } from './floor'
-import { LIBRARY } from './library'
+import { isLibraryItemId } from './library'
 import { LINK_KINDS, pruneLinks } from './links'
 import { MAX_SHEET_NAME, MAX_SHEETS, sheetName as sheetTitle } from './sheets'
 import {
@@ -207,10 +207,7 @@ const EXTRA: Record<
       WINDOW_OPEN_STATES.map((s) => s.state),
     ),
   furniture: (o) =>
-    isOneOf(
-      o.symbol,
-      LIBRARY.map((item) => item.id),
-    ) && typeof o.flipped === 'boolean',
+    isLibraryItemId(o.symbol) && typeof o.flipped === 'boolean',
   // 경로의 설정은 readFootpath가 기본값으로 채운다.
   footpath: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),
   route: (o) => isPoints(o.points, 2, MAX_POLYGON_POINTS),

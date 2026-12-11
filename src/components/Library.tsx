@@ -2,7 +2,7 @@ import { Search, Star } from "lucide-react";
 import { useState, type WheelEvent } from "react";
 import { LIBRARY_CATEGORIES, LISTED, type LibraryItem } from "../library";
 import { useEditorStore } from "../store";
-import { SYMBOLS, type SymbolPart } from "../symbols";
+import { symbolParts, type SymbolPart } from "../symbols";
 import { COLORS } from "../theme";
 import { Button } from "./Button";
 
@@ -24,6 +24,7 @@ function ThumbnailPart({
     vectorEffect: "non-scaling-stroke",
     // 선이 늘지 않으므로 점선 간격은 화면 px이다.
     strokeDasharray: part.dashed ? (part.fine || part.tight ? "1 1" : "2 2") : undefined,
+    fillRule: part.evenOdd ? ("evenodd" as const) : undefined,
   };
   switch (part.shape) {
     case "text":
@@ -88,7 +89,7 @@ export function Thumbnail({ item }: { item: LibraryItem }) {
       viewBox={`0 0 ${item.width} ${item.height}`}
       aria-hidden="true"
     >
-      {SYMBOLS[item.id]
+      {symbolParts(item.id)
         .filter((part) => !part.hit)
         .map((part, index) => (
           <ThumbnailPart key={index} part={part} width={item.width} />

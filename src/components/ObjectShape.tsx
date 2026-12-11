@@ -74,7 +74,7 @@ import { ROOF_FONT_SIZE, roofLines } from '../roof'
 import {
   hasPaintedFace,
   isPainted,
-  SYMBOLS,
+  symbolParts,
   type SymbolPart,
 } from '../symbols'
 import {
@@ -474,6 +474,7 @@ function SymbolShape({
         dash: part.dashed
           ? (customDash(part) ?? (part.fine ? FINE_DASH : SYMBOL_DASH))
           : undefined,
+        fillRule: part.evenOdd ? ('evenodd' as const) : undefined,
       }
   switch (part.shape) {
     case 'text':
@@ -691,7 +692,7 @@ function FurnitureShape({ furniture }: { furniture: FurnitureObject }) {
           }}
         />
       )}
-      {SYMBOLS[item.id]
+      {symbolParts(item.id)
         .filter((part) => !(furniture.roof && part.ridge))
         .map((part, index) => (
           <Fragment key={index}>

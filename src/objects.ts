@@ -94,7 +94,7 @@ import type {
   WindowOpenState,
 } from './types'
 import { regroup } from './groups'
-import { SYMBOLS } from './symbols'
+import { symbolParts } from './symbols'
 import {
   BORDER_WIDTH_RANGE,
   DEFAULT_BORDER_WIDTH,
@@ -1431,7 +1431,7 @@ export function isFillable(object: PlanObject): boolean {
     case 'door':
       return object.kind === 'sliding'
     case 'furniture':
-      return SYMBOLS[object.symbol].some(
+      return symbolParts(object.symbol).some(
         (part) => part.fill !== undefined && part.role !== 'trim',
       )
   }

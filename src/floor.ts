@@ -4,7 +4,7 @@
  */
 import { hexToRgb, parseHex, rgbToHex } from './colors'
 import { libraryItem } from './library'
-import { SYMBOLS } from './symbols'
+import { symbolParts } from './symbols'
 import { COLORS } from './theme'
 import type { FloorPattern, FloorScale, PlanObject } from './types'
 
@@ -130,6 +130,6 @@ export function canHaveFloor(object: PlanObject): boolean {
   return (
     item.area &&
     item.category !== '건물 및 시설' &&
-    SYMBOLS[object.symbol][0]?.shape === 'rect'
+    symbolParts(object.symbol)[0]?.shape === 'rect'
   )
 }

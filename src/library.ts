@@ -1,20 +1,29 @@
-/** 오브젝트 라이브러리의 물건 정의. 모양은 symbols.ts에 있다. */
+/**
+ * 오브젝트 라이브러리의 물건 정의. 코드 기호의 모양은 symbols.ts에 있고,
+ * SVG 기호는 기호 폴더(/symbols)의 파일에서 읽는다(svgSymbols.ts).
+ */
+import { isSvgId, readSvgSymbols } from './svgSymbols'
+import type { SymbolPart } from './symbols'
+
+/** 라이브러리 분류. SVG 기호의 JSON category도 이 가운데 하나다. */
+const CATEGORIES = [
+  '침실',
+  '거실',
+  '주방',
+  '욕실',
+  '사무실',
+  '건물 및 시설',
+  '경계',
+  '식생',
+  '도로 및 교통',
+  '시설물',
+  '설비',
+] as const
 
 interface ItemFields {
   id: string
   name: string
-  category:
-    | '침실'
-    | '거실'
-    | '주방'
-    | '욕실'
-    | '사무실'
-    | '건물 및 시설'
-    | '경계'
-    | '식생'
-    | '도로 및 교통'
-    | '시설물'
-    | '설비'
+  category: (typeof CATEGORIES)[number]
   /** 소속 팩. 'modern'은 현대 기본이다. */
   pack: 'modern'
   /** 방향 0일 때의 크기(도면 px) */
@@ -1749,7 +1758,12 @@ const ITEMS = [
   },
 ] as const satisfies readonly ItemFields[]
 
-export type LibraryItemId = (typeof ITEMS)[number]['id']
+/** 코드로 그리는 기호의 종류 ID */
+export type CodeItemId = (typeof ITEMS)[number]['id']
+/** SVG 파일 기호의 종류 ID. 'svg:'에 파일 이름(확장자 뺀 것)을 붙인다. */
+export type SvgItemId = `svg:${string}`
+/** 도면 파일에 저장하는 물건의 종류 ID */
+export type LibraryItemId = CodeItemId | SvgItemId
 
 export interface LibraryItem extends ItemFields {
   id: LibraryItemId
@@ -1757,7 +1771,76 @@ export interface LibraryItem extends ItemFields {
 
 export type LibraryCategory = ItemFields['category']
 
-export const LIBRARY: readonly LibraryItem[] = ITEMS
+const SVG_SYMBOLS = readSvgSymbols(CATEGORIES)
+
+/** 코드 기호 다음에 SVG 기호. 목록에서는 분류마다 모이므로 같은 분류 끝에 붙는다. */
+export const LIBRARY: readonly LibraryItem[] = [
+  ...ITEMS,
+  ...SVG_SYMBOLS.map(
+    (symbol): LibraryItem => ({
+      id: symbol.id,
+      name: symbol.name,
+      category: symbol.category as LibraryCategory,
+      pack: 'modern',
+      width: symbol.width,
+      height: symbol.height,
+      flippable: symbol.flippable,
+      area: symbol.area,
+    }),
+  ),
+]
+
+const BY_ID = new Map<string, LibraryItem>(LIBRARY.map((item) => [item.id, item]))
+const SVG_PARTS = new Map<string, SymbolPart[]>(
+  SVG_SYMBOLS.map((symbol) => [symbol.id, symbol.parts]),
+)
+
+/** 파일이 빠진 SVG 기호가 도면에 있을 때 대신 그리는 점선 상자의 기준 크기 */
+const MISSING_SIZE = 100
+
+/**
+ * 파일이 빠진 SVG 기호. 도면은 그대로 열리고 놓인 크기의 점선 상자로 보이며,
+ * 다시 저장해도 종류 ID는 남아 파일을 되돌리면 원래 모양으로 돌아온다.
+ */
+const missingItem = (id: SvgItemId): LibraryItem => ({
+  id,
+  name: id.slice('svg:'.length),
+  category: '거실',
+  pack: 'modern',
+  width: MISSING_SIZE,
+  height: MISSING_SIZE,
+  flippable: false,
+  area: false,
+})
+
+const MISSING_PARTS: SymbolPart[] = [
+  {
+    shape: 'rect',
+    x: 0,
+    y: 0,
+    width: MISSING_SIZE,
+    height: MISSING_SIZE,
+    strokeWidth: 1.5,
+    dashed: true,
+  },
+  {
+    shape: 'rect',
+    x: 0,
+    y: 0,
+    width: MISSING_SIZE,
+    height: MISSING_SIZE,
+    strokeWidth: 0,
+    hit: true,
+  },
+]
+
+/** SVG 기호의 설계도. 파일이 빠졌으면 점선 상자다. */
+export const svgParts = (id: SvgItemId): SymbolPart[] =>
+  SVG_PARTS.get(id) ?? MISSING_PARTS
+
+/** 도면 파일에서 읽은 종류 ID가 물건으로 읽히는지. SVG 기호는 파일이 빠져도 읽는다. */
+export const isLibraryItemId = (value: unknown): value is LibraryItemId =>
+  typeof value === 'string' && (BY_ID.has(value) || isSvgId(value))
 
 /**
  * 라이브러리 목록에서 뺀 구형 물건. 이미 도면에 놓인 것은 그대로 열리고 그려져야 하므로
@@ -1781,5 +1864,5 @@ export const LIBRARY_CATEGORIES = [
   ...new Set(LISTED.map((item) => item.category)),
 ]
 
-export const libraryItem = (id: LibraryItemId) =>
-  LIBRARY.find((item) => item.id === id)!
+export const libraryItem = (id: LibraryItemId): LibraryItem =>
+  BY_ID.get(id) ?? missingItem(id as SvgItemId)

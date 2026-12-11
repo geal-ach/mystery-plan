@@ -10,7 +10,12 @@ import {
   uSofa,
 } from './curves'
 import { type Leaf, LARGE_LEAVES, MEDIUM_LEAVES, SMALL_LEAVES } from './leaves'
-import type { LibraryItemId } from './library'
+import {
+  type CodeItemId,
+  type LibraryItemId,
+  svgParts,
+} from './library'
+import { isSvgId } from './svgSymbols'
 import { COLORS, DETAIL_WIDTH, OUTLINE_WIDTH } from './theme'
 
 /** 선 색은 모두 같다. fill이 없으면 안쪽을 채우지 않는다. */
@@ -41,6 +46,8 @@ export type SymbolPart = {
   even?: boolean
   /** 점선의 [대시, 간격]을 직접 정한다. */
   dash?: [number, number]
+  /** 구멍 뚫린 면을 짝홀 규칙으로 채운다(SVG fill-rule="evenodd"). */
+  evenOdd?: boolean
   /**
    * 눈에 보이지 않는 클릭 영역. 점선뿐인 기호는 안쪽을 눌러도 골라지도록 이 면을 깐다.
    * 그려지지도, 라이브러리 썸네일에 나오지도, 채우기 색을 받지도 않는다.
@@ -1573,7 +1580,7 @@ const ENTRY_FOLDING: SymbolPart[] = (() => {
   ]
 })()
 
-export const SYMBOLS: Record<LibraryItemId, SymbolPart[]> = {
+const SYMBOLS: Record<CodeItemId, SymbolPart[]> = {
   // 1인용 소파 뒤로 등받이가 젖혀지고 앞으로 발판이 펼쳐진다.
   recliner: [
     reach(18, 1, 54, 44, 4),
@@ -2452,4 +2459,10 @@ export const isPainted = (part: SymbolPart) =>
  * 칠해진 면이 있는 기호는 채우기 색이 그 면에만 들어가고 흰 면은 그대로다.
  * 흰 면뿐인 기호는 흰 면에 들어간다.
  */
-export const hasPaintedFace = (id: LibraryItemId) => SYMBOLS[id].some(isPainted)
+export const hasPaintedFace = (id: LibraryItemId) =>
+  symbolParts(id).some(isPainted)
+
+/** 물건의 설계도. SVG 기호는 파일에서 읽은 것이고, 나머지는 위의 코드 기호다. */
+export function symbolParts(id: LibraryItemId): SymbolPart[] {
+  return isSvgId(id) ? svgParts(id) : SYMBOLS[id]
+}
