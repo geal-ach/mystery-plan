@@ -955,6 +955,7 @@ const REPLACED_SYMBOLS: Record<string, string> = {
   wardrobe: 'wardrobe_rail_1',
   wardrobe_single: 'wardrobe_rail_1',
   tv: 'tv_stand',
+  entry_door_basic: 'svg:entry_door_swing_90',
 }
 
 /**

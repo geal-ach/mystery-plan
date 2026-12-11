@@ -1847,6 +1847,7 @@ export const isLibraryItemId = (value: unknown): value is LibraryItemId =>
  * 정의와 그리기는 LIBRARY에 남기고, 목록(LISTED)에서만 뺀다.
  */
 const RETIRED: ReadonlySet<LibraryItemId> = new Set([
+  'entry_door_basic',
   'kitchen_sink',
   'sink_single',
   'cooktop',
